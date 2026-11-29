@@ -576,7 +576,7 @@ class StorageWriter @Inject constructor(
                             "confirmation=${confirmation != null}",
                     )
                 }
-                return DeletionResult(deleted = deleted, absent = absent)
+                return@withContext DeletionResult(deleted = deleted, absent = absent)
             }
 
             DeletionResult(deleted, absent, denied, confirmation)

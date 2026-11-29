@@ -55,7 +55,7 @@ class AutoCheckWorker(
         // Repeated failures park the schedule instead of retrying every 15
         // minutes on a network that keeps dropping. "Cek sekarang" passes
         // [FORCE_KEY] so the user can always ask for an immediate attempt.
-        if (!inputData.getBoolean(FORCE_KEY) &&
+        if (!inputData.getBoolean(FORCE_KEY, false) &&
             isAutoCheckDeferred(
                 now = System.currentTimeMillis(),
                 deferUntil = settings.currentAutoCheckDeferUntil(),
