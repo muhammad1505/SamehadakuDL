@@ -2,6 +2,7 @@ package app.samehadaku.dl.data.network
 
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.parser.DownloadLinkParser
+import java.io.IOException
 import java.net.UnknownHostException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -86,14 +87,31 @@ class HtmlFetcher @Inject constructor(
                     Timber.w(error, "Fetch attempt %d failed for %s", attempt, url)
                 }
 
+                // A connection that drops mid-request will not fix itself by
+                // repeating the whole timeout three times. One quick retry is
+                // enough before the caller aborts the whole check.
+                if (lastError is IOException && attempt >= CONNECTIVITY_ATTEMPTS) break
                 if (attempt < MAX_ATTEMPTS) {
                     delay(2_000L * attempt)
                 }
             }
 
+            // Timeouts, resets and SSL failures mean the site cannot be reached,
+            // not that one page is missing. Reporting that as network-unavailable
+            // lets the subscription check stop after the first anime instead of
+            // repeating the same wait for every followed title.
+            val failure = lastError
+            if (failure is IOException) {
+                val host = UrlUtils.hostOf(url) ?: url
+                throw NetworkUnavailableException(
+                    message = "Tidak dapat terhubung ke $host. Periksa koneksi internet.",
+                    cause = failure,
+                )
+            }
+
             throw FetchFailureException(
-                message = "Gagal mengambil halaman: ${lastError?.message ?: "jaringan tidak tersedia"}",
-                cause = lastError,
+                message = "Gagal mengambil halaman: ${failure?.message ?: "jaringan tidak tersedia"}",
+                cause = failure,
             )
         }
 
@@ -119,5 +137,8 @@ class HtmlFetcher @Inject constructor(
 
     private companion object {
         const val MAX_ATTEMPTS = 3
+
+        /** Attempts allowed for connectivity errors before the run gives up. */
+        const val CONNECTIVITY_ATTEMPTS = 2
     }
 }

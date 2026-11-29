@@ -5,6 +5,7 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -563,6 +564,21 @@ class StorageWriter @Inject constructor(
                 DeleteOutcome.DENIED -> denied++
             }
 
+            // A SAF folder inside Download is also indexed by MediaStore. Once one
+            // location really removed the file, a leftover row elsewhere is not a
+            // refused delete; reporting it as "izin ditolak" kept the watched
+            // marker forever even though the episode was already gone.
+            if (deleted > 0) {
+                if (denied > 0 || confirmation != null) {
+                    Log.d(
+                        TAG,
+                        "file already deleted; ignoring leftover denied=$denied " +
+                            "confirmation=${confirmation != null}",
+                    )
+                }
+                return DeletionResult(deleted = deleted, absent = absent)
+            }
+
             DeletionResult(deleted, absent, denied, confirmation)
         }
 
@@ -945,10 +961,33 @@ class StorageWriter @Inject constructor(
     private fun deleteFileInTree(treeUri: Uri, folderName: String, fileName: String): DeleteOutcome {
         val tree = DocumentFile.fromTreeUri(context, treeUri) ?: return DeleteOutcome.ABSENT
         var deleted = false
-        var denied = false
-        for (directory in treeCollectionDirectories(tree, folderName)) {
-            val file = directory.findFile(fileName) ?: continue
-            if (file.delete()) deleted = true else denied = true
+
+        fun attempt(): Boolean {
+            var blocked = false
+            for (directory in treeCollectionDirectories(tree, folderName)) {
+                val file = directory.findFile(fileName) ?: continue
+                if (file.delete()) deleted = true else blocked = true
+            }
+            return blocked
+        }
+
+        var denied = attempt()
+        if (denied) {
+            // The folder picker sometimes leaves only a read grant behind (older
+            // installs, cleared app data). Re-taking read+write costs nothing
+            // when the system already holds it and fixes the "izin ditolak" that
+            // otherwise kept every watched episode from being cleaned up.
+            val retaken = runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }.isSuccess
+            if (retaken) {
+                Log.i(TAG, "retrying tree delete after re-taking folder permission")
+                denied = attempt()
+            }
         }
         return when {
             denied -> DeleteOutcome.DENIED

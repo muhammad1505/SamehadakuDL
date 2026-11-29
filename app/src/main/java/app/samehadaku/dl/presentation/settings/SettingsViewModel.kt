@@ -354,7 +354,8 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun runAutoCheckNow() {
-        autoCheckScheduler.runNow()
+        // The user asked explicitly, so ignore the backoff left by a failed run.
+        autoCheckScheduler.runNow(force = true)
         _state.update {
             it.copy(
                 message = "Cek episode diminta. Pemeriksaan yang sedang berjalan tidak diulang.",

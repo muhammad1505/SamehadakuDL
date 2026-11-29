@@ -17,6 +17,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 
@@ -51,6 +52,19 @@ class AutoCheckWorker(
         val settings = entry.settings()
         if (!settings.currentAutoCheckEnabled()) return Result.success()
 
+        // Repeated failures park the schedule instead of retrying every 15
+        // minutes on a network that keeps dropping. "Cek sekarang" passes
+        // [FORCE_KEY] so the user can always ask for an immediate attempt.
+        if (!inputData.getBoolean(FORCE_KEY) &&
+            isAutoCheckDeferred(
+                now = System.currentTimeMillis(),
+                deferUntil = settings.currentAutoCheckDeferUntil(),
+            )
+        ) {
+            Timber.d("Auto check deferred after repeated failures")
+            return Result.success()
+        }
+
         // The periodic worker and the one-off resume/manual worker are separate
         // WorkManager chains, so both can start at once. Let the first one do the
         // real check and make the duplicate leave the timestamp and notifications
@@ -68,6 +82,8 @@ class AutoCheckWorker(
             val now = System.currentTimeMillis()
             settings.setLastAutoCheckAt(now)
             settings.setLastAutoCheckSuccessAt(now)
+            // The site answered, so the next scheduled check runs normally again.
+            settings.clearAutoCheckFailure()
             if (result.checks.isEmpty()) return Result.success()
 
             val quality = resolveQuality(entry, result)
@@ -89,25 +105,36 @@ class AutoCheckWorker(
             entry.notifier().notifyVerificationNeeded()
             Result.success()
         } catch (offline: NetworkUnavailableException) {
-            // Count the attempt even when no host could be resolved. Leaving the
-            // old timestamp in place made every app resume enqueue another check,
-            // which repeated the DNS timeouts and drained the battery while the
-            // phone was offline. Periodic work still retries on its own schedule
-            // and the user can press "Cek sekarang" after reconnecting.
+            // The site could not be reached at all. Record the attempt so a
+            // resume does not enqueue another one, and back off so the periodic
+            // worker does not repeat the same timeouts every 15 minutes.
             settings.setLastAutoCheckAt(System.currentTimeMillis())
+            recordFailure(settings)
             Timber.w("Auto check skipped: %s", offline.message)
             Result.success()
         } catch (error: Exception) {
             // Per-anime failures are already collected by the use case; this only
-            // catches setup errors. Record the attempt so opening the app again
-            // does not immediately repeat the same failing setup. Do not retry
-            // aggressively in the background.
+            // catches setup errors. Record the attempt and back off instead of
+            // retrying aggressively in the background.
             settings.setLastAutoCheckAt(System.currentTimeMillis())
+            recordFailure(settings)
             Timber.w(error, "Auto check failed")
             Result.success()
         } finally {
             AutoCheckGate.exit()
         }
+    }
+
+    /**
+     * Park the next automatic check further away after each failed run: 30
+     * minutes after the first failure and up to six hours after several. A
+     * success clears both values, so normal scheduling resumes right away.
+     */
+    private suspend fun recordFailure(settings: SettingsRepository) {
+        val now = System.currentTimeMillis()
+        val streak = settings.currentAutoCheckFailureStreak() + 1
+        val waitMinutes = autoCheckBackoffMinutes(streak)
+        settings.recordAutoCheckFailure(now + TimeUnit.MINUTES.toMillis(waitMinutes))
     }
 
     private suspend fun resolveQuality(
@@ -174,5 +201,10 @@ class AutoCheckWorker(
         if (queued > 0) {
             entry.notifier().notifyDownloadsQueued(result, queued, skipped, quality)
         }
+    }
+
+    companion object {
+        /** Set by the "Cek sekarang" button so the backoff is ignored once. */
+        const val FORCE_KEY = "force"
     }
 }

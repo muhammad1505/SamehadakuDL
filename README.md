@@ -713,6 +713,24 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Waktu splash sedikit dilonggarkan agar animasi fade selesai sebelum beranda
   tampil, tanpa menambah beban kerja saat start.
 
+## Rilis 2.7.18
+
+- Cek episode otomatis berhenti lebih cepat saat situs tidak bisa dijangkau.
+  Timeout, koneksi terputus, dan kegagalan SSL kini dicoba ulang sekali saja,
+  lalu pemeriksaan dihentikan alih-alih mengulang waktu tunggu yang sama untuk
+  setiap anime yang diikuti. Log tidak lagi dipenuhi baris percobaan identik.
+- Setelah gagal berulang, cek otomatis beristirahat: 30 menit setelah kegagalan
+  pertama, lalu 1 jam, 2 jam, 4 jam, dan paling lama 6 jam. Jadwal normal kembali
+  otomatis begitu situs berhasil dijangkau, dan tombol “Cek sekarang” tetap
+  berjalan seketika tanpa menunggu jeda.
+- Smart Storage tidak lagi melaporkan “izin ditolak” untuk file yang sebenarnya
+  sudah terhapus. Folder pilihan yang izin tulisnya hilang dicoba ulang setelah
+  izin diambil kembali, dan pesan di layar Kelola episode kini menjelaskan cara
+  memperbaikinya dari Pengaturan › Penyimpanan.
+- Peralihan dari layar splash ke beranda memakai titik potong wallpaper yang sama
+  dengan beranda, dengan fade yang lebih panjang, sehingga latar kosmik tidak
+  terlihat bergeser saat aplikasi selesai memuat.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

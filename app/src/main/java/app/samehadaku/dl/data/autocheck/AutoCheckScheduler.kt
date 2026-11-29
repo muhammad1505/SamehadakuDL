@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import app.samehadaku.dl.data.settings.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
@@ -82,11 +83,12 @@ class AutoCheckScheduler @Inject constructor(
      * maintenance window; if the quota is exhausted WorkManager falls back to a
      * normal request instead of dropping the check.
      */
-    fun runNow() {
+    fun runNow(force: Boolean = false) {
         val request = OneTimeWorkRequestBuilder<AutoCheckWorker>()
             .setConstraints(networkConstraints)
             .addTag(TAG)
             .addTag(NOW_TAG)
+            .setInputData(workDataOf(AutoCheckWorker.FORCE_KEY to force))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
         workManager.enqueueUniqueWork(NOW_WORK, ExistingWorkPolicy.KEEP, request)
@@ -103,7 +105,12 @@ class AutoCheckScheduler @Inject constructor(
             .getOrDefault(DEFAULT_INTERVAL_MINUTES)
             .coerceAtLeast(MIN_INTERVAL_MINUTES)
         val lastCheck = runCatching { settings.currentLastAutoCheckAt() }.getOrDefault(0L)
-        if (isAutoCheckDue(lastCheck, System.currentTimeMillis(), minutes)) runNow()
+        val now = System.currentTimeMillis()
+        // Do not wake the worker while the backoff from earlier failures is
+        // still running; the periodic schedule will pick it up afterwards.
+        val deferUntil = runCatching { settings.currentAutoCheckDeferUntil() }.getOrDefault(0L)
+        if (isAutoCheckDeferred(now, deferUntil)) return
+        if (isAutoCheckDue(lastCheck, now, minutes)) runNow()
     }
 
     private fun intervalTag(minutes: Int) = "auto-check-${minutes}m"

@@ -83,6 +83,16 @@ class SettingsRepository @Inject constructor(
         preferences[KEY_LAST_AUTO_CHECK_SUCCESS_AT] ?: 0L
     }
 
+    /** Consecutive failed checks; 0 means the last run reached the site. */
+    val autoCheckFailureStreak: Flow<Int> = dataStore.data.map { preferences ->
+        (preferences[KEY_AUTO_CHECK_FAILURE_STREAK] ?: 0).coerceAtLeast(0)
+    }
+
+    /** Epoch millis before which automatic checks stay parked. */
+    val autoCheckDeferUntil: Flow<Long> = dataStore.data.map { preferences ->
+        preferences[KEY_AUTO_CHECK_DEFER_UNTIL] ?: 0L
+    }
+
     /** Automatic retry of downloads that failed because a host link was dead. */
     val failedRetryEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[KEY_FAILED_RETRY_ENABLED] ?: true
@@ -215,6 +225,26 @@ class SettingsRepository @Inject constructor(
 
     suspend fun currentLastAutoCheckSuccessAt(): Long = lastAutoCheckSuccessAt.first()
 
+    suspend fun currentAutoCheckFailureStreak(): Int = autoCheckFailureStreak.first()
+
+    suspend fun currentAutoCheckDeferUntil(): Long = autoCheckDeferUntil.first()
+
+    /** One more failed run: the streak grows and the next check is parked until [deferUntil]. */
+    suspend fun recordAutoCheckFailure(deferUntil: Long) {
+        dataStore.edit { preferences ->
+            preferences[KEY_AUTO_CHECK_FAILURE_STREAK] =
+                (preferences[KEY_AUTO_CHECK_FAILURE_STREAK] ?: 0) + 1
+            preferences[KEY_AUTO_CHECK_DEFER_UNTIL] = deferUntil.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun clearAutoCheckFailure() {
+        dataStore.edit { preferences ->
+            preferences.remove(KEY_AUTO_CHECK_FAILURE_STREAK)
+            preferences.remove(KEY_AUTO_CHECK_DEFER_UNTIL)
+        }
+    }
+
     private fun parseQualityPreference(raw: String?): QualityPreference? {
         if (raw.isNullOrBlank()) return null
         return try {
@@ -261,6 +291,8 @@ class SettingsRepository @Inject constructor(
         val KEY_AUTO_CHECK_INTERVAL_HOURS = intPreferencesKey("auto_check_interval_hours")
         val KEY_LAST_AUTO_CHECK_AT = longPreferencesKey("last_auto_check_at")
         val KEY_LAST_AUTO_CHECK_SUCCESS_AT = longPreferencesKey("last_auto_check_success_at")
+        val KEY_AUTO_CHECK_FAILURE_STREAK = intPreferencesKey("auto_check_failure_streak")
+        val KEY_AUTO_CHECK_DEFER_UNTIL = longPreferencesKey("auto_check_defer_until")
         val KEY_FAILED_RETRY_ENABLED = booleanPreferencesKey("failed_retry_enabled")
         val KEY_HISTORY_AUTO_CLEAR_DAYS = intPreferencesKey("history_auto_clear_days")
         val KEY_TURBO_DOWNLOADS = booleanPreferencesKey("turbo_downloads")

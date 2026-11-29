@@ -216,9 +216,13 @@ private fun WatchedEntryCard(
         CleanupIssueReason.SIZE_MISMATCH ->
             "Ukuran file berubah sejak ditandai; hapus manual dari Koleksi bila perlu." to BrandGold
         CleanupIssueReason.NEEDS_CONFIRMATION ->
-            "Android meminta konfirmasi sebelum file bisa dihapus." to Danger
+            "Android minta izin hapus untuk file dari instalasi sebelumnya. Hapus " +
+                "episode ini dari Koleksi, atau pilih ulang folder unduhan di " +
+                "Pengaturan › Penyimpanan." to Danger
         CleanupIssueReason.DENIED ->
-            "Penyimpanan menolak menghapus file ini." to Danger
+            "Penyimpanan menolak menghapus file ini. Pilih ulang folder unduhan di " +
+                "Pengaturan › Penyimpanan (izin tulis bisa hilang setelah folder " +
+                "dipindah atau aplikasi dibersihkan), lalu coba lagi." to Danger
         null -> if (entry.due) {
             "Masa tenggang berakhir; file bisa dihapus sekarang." to BrandMint
         } else {

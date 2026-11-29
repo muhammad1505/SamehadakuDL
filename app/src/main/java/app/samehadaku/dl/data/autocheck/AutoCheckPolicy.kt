@@ -23,3 +23,23 @@ internal fun isAutoCheckDue(
     )
     return now - lastCheckAt >= interval
 }
+
+/** Upper bound for the pause after repeated failures: six hours. */
+internal const val MAX_AUTO_CHECK_BACKOFF_MINUTES = 6 * 60
+
+/**
+ * How long automatic checks stay parked after [streak] consecutive failures.
+ *
+ * One failure waits half an hour, then the wait doubles up to the six hour cap.
+ * A single success clears the streak, so a short outage never pushes the next
+ * check far away once the site answers again.
+ */
+internal fun autoCheckBackoffMinutes(streak: Int): Long {
+    if (streak <= 0) return 0L
+    val minutes = 30L shl (streak - 1).coerceAtMost(4)
+    return minutes.coerceAtMost(MAX_AUTO_CHECK_BACKOFF_MINUTES.toLong())
+}
+
+/** Whether the automatic check is still parked after earlier failures. */
+internal fun isAutoCheckDeferred(now: Long, deferUntil: Long): Boolean =
+    deferUntil > 0L && now < deferUntil

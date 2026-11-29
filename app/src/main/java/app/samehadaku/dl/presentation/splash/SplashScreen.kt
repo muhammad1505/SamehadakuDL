@@ -100,7 +100,9 @@ fun SplashScreen(onFinished: () -> Unit) {
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(horizontalBias = 0.55f, verticalBias = 0f),
+            // Same crop anchor as AppBackground, so the cosmic art does not
+            // visibly shift when the splash crossfades into the home screen.
+            alignment = BiasAlignment(horizontalBias = 0.5f, verticalBias = 0.42f),
             alpha = 0.90f * backdropAlpha,
         )
         Box(

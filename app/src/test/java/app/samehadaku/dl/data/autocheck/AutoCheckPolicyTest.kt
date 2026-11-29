@@ -1,6 +1,7 @@
 package app.samehadaku.dl.data.autocheck
 
 import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,6 +49,24 @@ class AutoCheckPolicyTest {
                 intervalMinutes = intervalMinutes,
             ),
         )
+    }
+
+    @Test
+    fun `failure backoff starts at half an hour and is capped`() {
+        assertEquals(0L, autoCheckBackoffMinutes(0))
+        assertEquals(30L, autoCheckBackoffMinutes(1))
+        assertEquals(60L, autoCheckBackoffMinutes(2))
+        assertEquals(120L, autoCheckBackoffMinutes(3))
+        assertEquals(240L, autoCheckBackoffMinutes(4))
+        assertEquals(MAX_AUTO_CHECK_BACKOFF_MINUTES.toLong(), autoCheckBackoffMinutes(5))
+        assertEquals(MAX_AUTO_CHECK_BACKOFF_MINUTES.toLong(), autoCheckBackoffMinutes(12))
+    }
+
+    @Test
+    fun `deferral blocks checks only until its timestamp`() {
+        assertTrue(isAutoCheckDeferred(now = 1_000L, deferUntil = 2_000L))
+        assertFalse(isAutoCheckDeferred(now = 2_000L, deferUntil = 2_000L))
+        assertFalse(isAutoCheckDeferred(now = 3_000L, deferUntil = 0L))
     }
 
     @Test

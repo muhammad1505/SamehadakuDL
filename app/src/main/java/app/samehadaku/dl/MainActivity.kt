@@ -97,7 +97,10 @@ class MainActivity : ComponentActivity() {
                 }
                 Crossfade(
                     targetState = showSplash,
-                    animationSpec = tween(durationMillis = 260),
+                    // Long enough that the splash backdrop and the home wallpaper
+                    // blend instead of swapping. It runs after the splash has
+                    // already faded its own content in, so start-up feels no slower.
+                    animationSpec = tween(durationMillis = 420),
                     label = "splash-to-app",
                 ) { splashVisible ->
                     if (splashVisible) {
