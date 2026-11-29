@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/app_background" />
+    <!-- 94dp matches the 0.9 of the 104dp BrandMark in SplashScreen.kt, so the
+         mark keeps its size when the window background hands over. -->
     <item
-        android:width="104dp"
-        android:height="104dp"
+        android:width="94dp"
+        android:height="94dp"
         android:drawable="@drawable/ic_brand_mark"
         android:gravity="center" />
 </layer-list>

@@ -702,6 +702,17 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Opsi “Jadikan pemutar default” di Pengaturan dihapus. Video dari aplikasi lain
   tetap bisa dibuka lewat dialog “Buka dengan” seperti biasa.
 
+## Rilis 2.7.17
+
+- Peralihan dari splash sistem ke layar splash kini menyatu. Keduanya memakai
+  warna latar yang sama persis, dan logo brand muncul di posisi yang sama, jadi
+  tidak ada lagi kedipan atau lompatan warna saat aplikasi pertama dibuka.
+- Wallpaper kosmik, teks, dan bilah progres tidak lagi muncul mendadak: semuanya
+  memudar masuk setelah logo tampil, sehingga pembukaan aplikasi terasa seperti
+  satu animasi yang utuh.
+- Waktu splash sedikit dilonggarkan agar animasi fade selesai sebelum beranda
+  tampil, tanpa menambah beban kerja saat start.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

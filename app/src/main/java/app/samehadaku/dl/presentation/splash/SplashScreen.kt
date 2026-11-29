@@ -62,24 +62,31 @@ fun SplashScreen(onFinished: () -> Unit) {
         animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
         label = "splash-progress",
     )
+    // The system splash shows a flat app_background with the brand mark centred.
+    // This composable starts on exactly that frame and only then fades the
+    // wallpaper and the copy in, so the two splashes read as one animation.
+    val backdropAlpha by animateFloatAsState(
+        targetValue = if (started) 1f else 0f,
+        animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+        label = "splash-backdrop",
+    )
     val contentAlpha by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        animationSpec = tween(
+            durationMillis = 340,
+            delayMillis = 170,
+            easing = FastOutSlowInEasing,
+        ),
         label = "splash-alpha",
-    )
-    val logoScale by animateFloatAsState(
-        targetValue = if (started) 1f else 0.88f,
-        animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
-        label = "splash-scale",
     )
 
     LaunchedEffect(Unit) {
         started = true
-        delay(60)
+        delay(80)
         targetProgress = 0.7f
-        delay(380)
+        delay(470)
         targetProgress = 1f
-        delay(170)
+        delay(210)
         onFinished()
     }
 
@@ -94,11 +101,12 @@ fun SplashScreen(onFinished: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
             alignment = BiasAlignment(horizontalBias = 0.55f, verticalBias = 0f),
-            alpha = 0.90f,
+            alpha = 0.90f * backdropAlpha,
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer { alpha = backdropAlpha }
                 .background(
                     Brush.verticalGradient(
                         listOf(
@@ -114,6 +122,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(320.dp)
+                .graphicsLayer { alpha = backdropAlpha }
                 .background(
                     Brush.radialGradient(
                         listOf(
@@ -134,15 +143,9 @@ fun SplashScreen(onFinished: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Box(
-                modifier = Modifier.graphicsLayer {
-                    scaleX = logoScale
-                    scaleY = logoScale
-                    alpha = contentAlpha
-                },
-            ) {
-                BrandMark(size = 104.dp)
-            }
+            // No glow on the first frame: it has to match the flat system
+            // splash exactly. The halo below fades in with the wallpaper.
+            BrandMark(size = 104.dp, glow = false)
             Spacer(Modifier.height(22.dp))
             Text(
                 text = "Samehadaku Downloader",
