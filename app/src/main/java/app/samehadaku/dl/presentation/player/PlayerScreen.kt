@@ -234,8 +234,9 @@ private const val LANDSCAPE_START_MS = 1_500L
  *
  * Controls are split into four zones so nothing overlaps the middle of the
  * picture: a top bar with the back button, title, decoder, playlist and PiP; a
- * centre transport row with ±10s; a bottom bar with lock, time, subtitle, audio,
- * aspect and settings; and a 285dp glass panel on the right with playlist,
+ * centre transport row with previous/next episode and ±10s; a bottom bar with
+ * lock, time, subtitle, audio, aspect and settings; and a 285dp glass panel on
+ * the right with playlist,
  * subtitle, audio and settings tabs. The picture always fills the window, opens
  * in landscape and then follows the sensor, so there is no fullscreen toggle. A
  * feature that is not in
@@ -277,6 +278,7 @@ fun PlayerScreen(
         mutableStateOf(EqPreset.entries.firstOrNull { it.name == preferences.eqPreset } ?: EqPreset.NORMAL)
     }
     var boostPercent by remember { mutableIntStateOf(preferences.loudnessBoost) }
+    var eqBands by remember { mutableStateOf(EqPreset.parseBands(preferences.eqCustomBands)) }
     var backgroundPlay by remember { mutableStateOf(preferences.backgroundPlay) }
     var subtitleSize by remember { mutableFloatStateOf(preferences.subtitleSize) }
     var subtitleSyncMs by remember { mutableLongStateOf(preferences.subtitleSyncMs) }
@@ -669,9 +671,10 @@ fun PlayerScreen(
     }
     LaunchedEffect(subtitleSize) { preferences.subtitleSize = subtitleSize }
     LaunchedEffect(subtitleSyncMs) { preferences.subtitleSyncMs = subtitleSyncMs }
-    LaunchedEffect(eqPreset, boostPercent) {
+    LaunchedEffect(eqPreset, boostPercent, eqBands) {
         preferences.loudnessBoost = boostPercent
-        audioEffects.apply(eqPreset, boostPercent)
+        preferences.eqCustomBands = eqBands.joinToString(",")
+        audioEffects.apply(eqPreset, boostPercent, eqBands)
     }
 
     // The audio session id can arrive late (or be missed by the deprecated
@@ -1387,9 +1390,20 @@ fun PlayerScreen(
             if (controlsVisible && state.uri != null && !ended && !locked) {
                 Row(
                     modifier = Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(22.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Episode navigation stays in reach during playback instead
+                    // of only appearing on the end-of-episode card.
+                    GlassIconButton(
+                        icon = Icons.Rounded.SkipPrevious,
+                        contentDescription = "Episode sebelumnya",
+                        onClick = { openEntry(state.index - 1) },
+                        size = 40.dp,
+                        iconSize = 22.dp,
+                        touchSize = 48.dp,
+                        enabled = state.hasPrevious,
+                    )
                     GlassIconButton(
                         icon = Icons.Rounded.Replay10,
                         contentDescription = "Mundur 10 detik",
@@ -1417,6 +1431,15 @@ fun PlayerScreen(
                         size = 44.dp,
                         iconSize = 24.dp,
                         touchSize = 48.dp,
+                    )
+                    GlassIconButton(
+                        icon = Icons.Rounded.SkipNext,
+                        contentDescription = "Episode berikutnya",
+                        onClick = { openEntry(state.index + 1) },
+                        size = 40.dp,
+                        iconSize = 22.dp,
+                        touchSize = 48.dp,
+                        enabled = state.hasNext,
                     )
                 }
             }
@@ -1822,6 +1845,10 @@ fun PlayerScreen(
                                 onSelect = ::selectAudio,
                                 preset = eqPreset,
                                 onPreset = ::setEq,
+                                bands = eqBands,
+                                onBand = { index, level ->
+                                    eqBands = eqBands.toMutableList().also { it[index] = level }
+                                },
                                 boost = boostPercent,
                                 onBoost = { boostPercent = it },
                             )
@@ -2265,6 +2292,8 @@ private fun ColumnScope.AudioTab(
     onSelect: (AudioOption?) -> Unit,
     preset: EqPreset,
     onPreset: (EqPreset) -> Unit,
+    bands: List<Int>,
+    onBand: (index: Int, level: Int) -> Unit,
     boost: Int,
     onBoost: (Int) -> Unit,
 ) {
@@ -2334,6 +2363,56 @@ private fun ColumnScope.AudioTab(
                     }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        if (preset == EqPreset.CUSTOM) {
+            Text("Band kustom", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+            val maxDb = EqPreset.CUSTOM_MAX_DB
+            EqPreset.CUSTOM_BANDS.forEachIndexed { index, label ->
+                val level = bands.getOrElse(index) { 0 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = label,
+                        color = TextMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.width(34.dp),
+                    )
+                    PlayerScrubber(
+                        value = (level + maxDb).toFloat(),
+                        duration = (maxDb * 2).toFloat(),
+                        onScrub = { onBand(index, it.roundToInt() - maxDb) },
+                        onScrubFinished = {},
+                        modifier = Modifier.weight(1f),
+                        activeColor = BrandMint,
+                        thumbColor = BrandMint,
+                        contentDescription = "Band $label",
+                        stateDescription = "$level dB",
+                    )
+                    Text(
+                        text = if (level > 0) "+$level" else "$level",
+                        color = if (level != 0) BrandMint else TextSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(30.dp),
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "−12 sampai +12 dB per band, disimpan untuk episode berikutnya.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "Rata",
+                    color = BrandMint,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clickable { EqPreset.CUSTOM_BANDS.indices.forEach { onBand(it, 0) } }
+                        .padding(4.dp),
+                )
             }
         }
         Spacer(Modifier.height(4.dp))

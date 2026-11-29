@@ -66,8 +66,7 @@
             </intent-filter>
             <!--
                 Video files opened with "Buka dengan" land here, so the app can be
-                chosen as the default video player. Android owns that choice; the
-                Settings entry only opens the system screen for it.
+                chosen as the default video player. Android owns that choice.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

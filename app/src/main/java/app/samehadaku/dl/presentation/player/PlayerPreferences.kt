@@ -41,6 +41,11 @@ internal class PlayerPreferences(context: Context) {
         get() = preferences.getString(KEY_EQ_PRESET, "NORMAL").orEmpty()
         set(value) = preferences.edit().putString(KEY_EQ_PRESET, value).apply()
 
+    /** Five manual EQ band levels in dB, stored as "0,0,0,0,0". */
+    var eqCustomBands: String
+        get() = preferences.getString(KEY_EQ_CUSTOM, "0,0,0,0,0").orEmpty()
+        set(value) = preferences.edit().putString(KEY_EQ_CUSTOM, value).apply()
+
     var loudnessBoost: Int
         get() = preferences.getInt(KEY_LOUDNESS, 100).coerceIn(100, 150)
         set(value) = preferences.edit().putInt(KEY_LOUDNESS, value).apply()
@@ -67,6 +72,7 @@ internal class PlayerPreferences(context: Context) {
         const val KEY_SUBTITLE_SYNC = "subtitle_sync"
         const val KEY_DECODER = "decoder_mode"
         const val KEY_EQ_PRESET = "eq_preset"
+        const val KEY_EQ_CUSTOM = "eq_custom_bands"
         const val KEY_LOUDNESS = "loudness_boost"
         const val KEY_BACKGROUND_PLAY = "background_play"
         const val KEY_LONG_PRESS_HINT = "long_press_hint_seen"

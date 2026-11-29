@@ -24,15 +24,16 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Riwayat unduhan bisa dibersihkan otomatis setelah 7/14/30 hari; hanya catatan riwayat
   yang hilang, file episode tetap tersimpan.
 - Penyimpanan fleksibel: folder pilihan (SAF), MediaStore, atau penyimpanan aplikasi.
-- Bisa dijadikan pemutar video default: file `video/*` dari file manager atau aplikasi
-  lain dibuka langsung di pemutar internal lengkap dengan resume dan kontrolnya.
+- File `video/*` dari file manager atau aplikasi lain bisa dibuka langsung di pemutar
+  internal lewat dialog “Buka dengan”, lengkap dengan resume dan kontrolnya.
 - Pemutar internal Media3/ExoPlayer dengan resume posisi tonton, tanda tonton otomatis
   setelah 90% video, playlist episode otomatis, kecepatan 0.5x–2x, mode layar
   FIT/ZOOM/FILL, siklus decoder Auto/HW/SW, Picture-in-Picture, pemutar langsung
   terbuka singkat dalam landscape lalu rotasi mengikuti arah HP (portrait maupun
   landscape) walau auto-rotate HP dimatikan, gesture
   kecerahan/volume/scrub, smart screen lock,
-  sleep timer, equalizer + loudness boost, serta mode “Jangan ganggu” selama menonton.
+  sleep timer, equalizer (preset dan lima band kustom) + loudness boost, serta mode
+  “Jangan ganggu” selama menonton.
   Background play memakai MediaSessionService foreground dengan kontrol di
   notifikasi dan jendela PiP, lalu berhenti saat aplikasi digeser keluar dari Recents.
   Subtitle bawaan dan file eksternal SRT/VTT/SSA-ASS
@@ -685,6 +686,21 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   tetap sama, tetapi CPU/GPU dan baterai lebih hemat, terutama di HP kelas bawah.
 - Metadata dependensi tidak lagi ditulis ke APK, dan file lisensi pihak ketiga
   yang tidak diperlukan tidak ikut dipaketkan.
+
+## Rilis 2.7.16
+
+- Logo baru dipakai di seluruh aplikasi: ikon launcher (termasuk ikon bertema),
+  splash screen Android 12+, layar splash, serta lambang kecil di beranda,
+  pengaturan, dan Tentang. Gambar disimpan sebagai WebP 432 px, jadi tampil tajam
+  di layar rapat namun hanya menambah sekitar 140 KB ke APK.
+- Tombol episode sebelumnya dan berikutnya kini selalu tersedia di tengah pemutar,
+  tidak lagi hanya muncul saat episode selesai. Perpindahan memakai posisi tonton
+  tersimpan, sehingga episode yang pernah ditonton sebagian lanjut dari tempatnya.
+- Equalizer dilengkapi: preset Treble Boost dan Rock ditambahkan, plus mode Kustom
+  dengan lima band (60 Hz–14 kHz) yang bisa digeser sendiri antara −12 dan +12 dB.
+  Pilihan band diingat untuk episode berikutnya.
+- Opsi “Jadikan pemutar default” di Pengaturan dihapus. Video dari aplikasi lain
+  tetap bisa dibuka lewat dialog “Buka dengan” seperti biasa.
 
 ## Penyimpanan dan izin
 
