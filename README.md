@@ -835,6 +835,17 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   koneksi lambat tidak memicu gelombang timeout di log dan halaman tetap bisa
   dipakai.
 
+## Rilis 2.7.28
+
+- Tombol Timer di pemutar kini menampilkan hitung mundur sisa waktu (misalnya
+  `12:45`), baik di bar atas landscape maupun di menu tiga titik. Nilai yang
+  sama terlihat di panel setelan, jadi tidak perlu menebak kapan pemutaran
+  akan dijeda.
+- Poster anime di Langganan disimpan ke cache disk, bukan hanya memori. Saat
+  aplikasi dibuka lagi atau koneksi sedang buruk, poster yang pernah dimuat
+  langsung tampil tanpa mengambil ulang halaman anime. Cache dibatasi 300
+  poster dan yang paling lama otomatis dibersihkan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

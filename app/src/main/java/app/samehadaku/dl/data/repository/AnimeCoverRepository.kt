@@ -1,5 +1,6 @@
 package app.samehadaku.dl.data.repository
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import app.samehadaku.dl.core.Names
@@ -7,7 +8,10 @@ import app.samehadaku.dl.core.SiteMirrors
 import app.samehadaku.dl.data.network.HtmlFetcher
 import app.samehadaku.dl.data.network.HttpClientFactory
 import app.samehadaku.dl.data.parser.AnimeCoverParser
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,9 +21,10 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
-/** Loads and memory-caches small anime poster previews for the Koleksi screen. */
+/** Loads and caches (memory + disk) small anime poster previews. */
 @Singleton
 class AnimeCoverRepository @Inject constructor(
+    @ApplicationContext context: Context,
     private val fetcher: HtmlFetcher,
     private val clients: HttpClientFactory,
 ) {
@@ -35,13 +40,18 @@ class AnimeCoverRepository @Inject constructor(
      */
     private val gate = Semaphore(MAX_PARALLEL_LOADS)
 
+    /** Posters survive process restarts, so opening Langganan is instant offline. */
+    private val diskDir = File(context.cacheDir, DISK_DIR_NAME)
+
     suspend fun load(slug: String): Bitmap? {
         val key = Names.toSlug(slug)
         cache[key]?.let { return it }
         if (key in misses) return null
 
         val cover = withContext(Dispatchers.IO) {
-            gate.withPermit { loadFromMirrors(key) }
+            readFromDisk(key) ?: gate.withPermit {
+                loadFromMirrors(key)?.also { saveToDisk(key, it) }
+            }
         }
         if (cover == null) misses += key else cache[key] = cover
         return cover
@@ -82,6 +92,40 @@ class AnimeCoverRepository @Inject constructor(
         return null
     }
 
+    private fun readFromDisk(key: String): Bitmap? {
+        val file = coverFile(key)
+        if (!file.exists()) return null
+        val decoded = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        // A half-written or incompatible cache file must not hide the poster forever.
+        if (decoded == null) runCatching { file.delete() }
+        return decoded
+    }
+
+    private fun saveToDisk(key: String, bitmap: Bitmap) {
+        runCatching {
+            if (!diskDir.exists()) diskDir.mkdirs()
+            FileOutputStream(coverFile(key)).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, POSTER_QUALITY, out)
+            }
+            pruneDiskCache()
+        }
+    }
+
+    /** Keeps the cache bounded; the oldest posters go first. */
+    private fun pruneDiskCache() {
+        val files = diskDir.listFiles() ?: return
+        if (files.size <= MAX_DISK_FILES) return
+        files.sortedBy { it.lastModified() }
+            .take(files.size - MAX_DISK_FILES)
+            .forEach { file -> runCatching { file.delete() } }
+    }
+
+    private fun coverFile(key: String): File {
+        val safe = key.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(64)
+        val hash = key.hashCode().toUInt().toString(16)
+        return File(diskDir, "$safe-$hash.jpg")
+    }
+
     private fun decodePreview(bytes: ByteArray): Bitmap? {
         if (bytes.isEmpty()) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -105,5 +149,8 @@ class AnimeCoverRepository @Inject constructor(
         const val MAX_MIRRORS = 3
         const val PREVIEW_SIZE = 256
         const val MAX_PARALLEL_LOADS = 2
+        const val DISK_DIR_NAME = "anime-covers"
+        const val MAX_DISK_FILES = 300
+        const val POSTER_QUALITY = 85
     }
 }
