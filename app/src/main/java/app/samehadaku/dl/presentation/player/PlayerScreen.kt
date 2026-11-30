@@ -1896,24 +1896,24 @@ fun PlayerScreen(
                     }
 
                     if (isLandscape) {
-                        Box(
+                        // Equal side slots instead of layering the transport in
+                        // the middle of the row: on a phone held sideways the
+                        // centred transport used to sit on top of the left
+                        // pills. Lock lives in the left rail here, so the deck
+                        // only carries the episode list and the audio preset.
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(56.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .align(Alignment.CenterStart)
+                                    .weight(1f)
                                     .padding(start = 2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                PlayerPillButton(
-                                    icon = Icons.Rounded.Lock,
-                                    text = "Kunci",
-                                    contentDescription = "Kunci layar",
-                                    onClick = ::toggleLock,
-                                )
                                 PlayerPillButton(
                                     icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                                     text = "Episode",
@@ -1936,7 +1936,6 @@ fun PlayerScreen(
                             }
                             if (playerError == null) {
                                 PlayerTransport(
-                                    modifier = Modifier.align(Alignment.Center),
                                     isPlaying = isPlaying,
                                     hasPrevious = state.hasPrevious,
                                     hasNext = state.hasNext,
@@ -1953,16 +1952,19 @@ fun PlayerScreen(
                                     },
                                 )
                             }
-                            if (!compactBar) {
-                                VolumeControl(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .width(148.dp),
-                                    level = volumeLevel,
-                                    muted = volumeLevel <= 0f,
-                                    onMute = ::toggleMute,
-                                    onVolume = { setVolume(it / 100f) },
-                                )
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                if (!compactBar) {
+                                    VolumeControl(
+                                        modifier = Modifier.width(148.dp),
+                                        level = volumeLevel,
+                                        muted = volumeLevel <= 0f,
+                                        onMute = ::toggleMute,
+                                        onVolume = { setVolume(it / 100f) },
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -3421,13 +3423,14 @@ private fun PlayerPillButton(
         Modifier.pressable(pressedScale = 0.94f, onClick = onClick)
     }
     Box(
-        modifier = modifier.defaultMinSize(minHeight = 44.dp),
+        modifier = modifier
+            .defaultMinSize(minHeight = 44.dp)
+            .then(gesture),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier
                 .height(height)
-                .then(gesture)
                 .clip(shape)
                 .background(
                     if (active) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f),

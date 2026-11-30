@@ -812,6 +812,16 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   pemutar dan tersimpan untuk episode berikutnya. Seluruh fitur lama tetap ada,
   termasuk screenshot, PiP, DND, sleep timer, background play, dan equalizer.
 
+## Rilis 2.7.26
+
+- Dek bawah pemutar di mode landscape tidak lagi saling menimpa: tombol
+  Episode/Audio, transport, dan slider volume sekarang punya kolom sendiri,
+  jadi HP yang diputar menyamping (sekitar 640–760 dp) tetap rapi.
+- Tombol Kunci di dek landscape dihapus karena aksi yang sama sudah tersedia di
+  rail aksi kiri; di portrait tombolnya tetap ada di dek bawah.
+- Area sentuh pill kecepatan, Episode, Audio, dan badge dekoder diperluas ke
+  44 dp sehingga lebih mudah ditekan, tanpa mengubah ukuran tampilannya.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
