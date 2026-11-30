@@ -49,12 +49,6 @@ import app.samehadaku.dl.presentation.theme.TextSecondary
 import app.samehadaku.dl.presentation.util.formatBytes
 import java.io.File
 
-/**
- * Announcement card for a new release: what changed, one button to download,
- * one to be reminded tomorrow. Download and install both happen here, so the
- * user never has to find the release page in a browser.
- */
-@Composable
 /** Right-aligned pill actions so every phase of the dialog uses the same shapes. */
 @Composable
 private fun DialogActions(content: @Composable RowScope.() -> Unit) {
@@ -66,6 +60,11 @@ private fun DialogActions(content: @Composable RowScope.() -> Unit) {
     )
 }
 
+/**
+ * Announcement card for a new release: what changed, one button to download,
+ * one to be reminded tomorrow. Download and install both happen here, so the
+ * user never has to find the release page in a browser.
+ */
 @Composable
 fun UpdateDialog(
     state: UpdateCoordinator.UiState,
