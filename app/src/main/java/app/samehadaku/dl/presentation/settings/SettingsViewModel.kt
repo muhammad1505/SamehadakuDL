@@ -12,6 +12,7 @@ import app.samehadaku.dl.domain.model.QualityPreference
 import app.samehadaku.dl.domain.model.VideoFormat
 import app.samehadaku.dl.domain.usecase.CleanWatchedFilesUseCase
 import app.samehadaku.dl.domain.usecase.SmartStorageCleanupResult
+import app.samehadaku.dl.presentation.update.UpdateCoordinator
 import app.samehadaku.dl.presentation.util.formatBytes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -56,7 +57,11 @@ class SettingsViewModel @Inject constructor(
     private val smartStorage: SmartStorageManager,
     private val cleanWatchedFiles: CleanWatchedFilesUseCase,
     private val smartStorageScheduler: SmartStorageScheduler,
+    private val updates: UpdateCoordinator,
 ) : ViewModel() {
+
+    /** Shared with the launch check so the same dialog answers either request. */
+    val updateState: StateFlow<UpdateCoordinator.UiState> = updates.state
 
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -351,6 +356,11 @@ class SettingsViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /** Manual app-update check from Pengaturan; the announcement dialog answers it. */
+    fun checkForUpdate() {
+        updates.checkNow()
     }
 
     fun runAutoCheckNow() {

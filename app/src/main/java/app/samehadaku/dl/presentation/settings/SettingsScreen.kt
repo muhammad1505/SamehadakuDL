@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
@@ -107,9 +108,22 @@ import app.samehadaku.dl.presentation.theme.TextMuted
 import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
 import app.samehadaku.dl.presentation.theme.Warning
+import app.samehadaku.dl.presentation.update.UpdateCoordinator
 import app.samehadaku.dl.presentation.util.formatBytes
 import app.samehadaku.dl.presentation.util.shortDateTime
 import kotlinx.coroutines.launch
+
+private fun updateStatusLabel(state: UpdateCoordinator.UiState): String = when (state.phase) {
+    UpdateCoordinator.Phase.CHECKING -> "Menghubungi server pembaruan…"
+    UpdateCoordinator.Phase.AVAILABLE,
+    UpdateCoordinator.Phase.DOWNLOADING,
+    UpdateCoordinator.Phase.READY,
+    -> "Versi ${state.release?.version ?: "baru"} sedang diproses di dialog pembaruan."
+
+    UpdateCoordinator.Phase.ERROR -> state.message ?: "Tidak bisa memeriksa pembaruan."
+    UpdateCoordinator.Phase.IDLE ->
+        "Terpasang v${BuildConfig.VERSION_NAME}. Ketuk periksa untuk mencari rilis baru."
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -122,6 +136,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showCleanupConfirm by remember { mutableStateOf(false) }
@@ -632,6 +647,46 @@ fun SettingsScreen(
                                 "diatur di panel “Latar belakang & autostart” di bawah.",
                         )
                     }
+                }
+            }
+
+            item {
+                SettingSection(
+                    title = "Pembaruan aplikasi",
+                    subtitle = "Versi baru yang dirilis di GitHub",
+                    icon = Icons.Rounded.SystemUpdateAlt,
+                    tint = BrandPrimary,
+                    badge = "v${BuildConfig.VERSION_NAME}",
+                ) {
+                    Text(
+                        text = updateStatusLabel(updateState),
+                        color = if (updateState.phase == UpdateCoordinator.Phase.ERROR) {
+                            Danger
+                        } else {
+                            TextSecondary
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    GlassButton(
+                        text = when (updateState.phase) {
+                            UpdateCoordinator.Phase.CHECKING -> "Memeriksa pembaruan…"
+                            else -> "Periksa pembaruan"
+                        },
+                        onClick = viewModel::checkForUpdate,
+                        icon = Icons.Rounded.SystemUpdateAlt,
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 44.dp,
+                        enabled = updateState.phase != UpdateCoordinator.Phase.CHECKING &&
+                            updateState.phase != UpdateCoordinator.Phase.DOWNLOADING,
+                        tint = BrandPrimary,
+                    )
+                    Spacer(Modifier.height(9.dp))
+                    Caption(
+                        "Pemeriksaan otomatis berjalan sekali sehari saat aplikasi dibuka. " +
+                            "Bila ada versi baru, unduhan APK berjalan di dalam aplikasi, " +
+                            "dicek dengan SHA-256 rilis resmi, lalu pemasang Android dibuka.",
+                    )
                 }
             }
 

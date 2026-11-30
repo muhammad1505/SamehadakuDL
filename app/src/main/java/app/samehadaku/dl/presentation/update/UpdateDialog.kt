@@ -56,7 +56,7 @@ import java.io.File
  */
 @Composable
 fun UpdateDialog(
-    state: UpdateViewModel.UiState,
+    state: UpdateCoordinator.UiState,
     onDownload: () -> Unit,
     onRemindLater: () -> Unit,
     onRetry: () -> Unit,
@@ -68,7 +68,7 @@ fun UpdateDialog(
     // label must follow the grant the user just gave without extra state.
     val canInstall = ApkInstaller.canInstall(context)
     var installError by remember(state.phase) { mutableStateOf<String?>(null) }
-    val downloading = state.phase == UpdateViewModel.Phase.DOWNLOADING
+    val downloading = state.phase == UpdateCoordinator.Phase.DOWNLOADING
 
     fun startInstall() {
         val file = state.apkPath?.let { path -> File(path) }
@@ -123,7 +123,7 @@ fun UpdateDialog(
                 ReleaseSummary(state)
 
                 when (state.phase) {
-                    UpdateViewModel.Phase.IDLE, UpdateViewModel.Phase.CHECKING -> {
+                    UpdateCoordinator.Phase.IDLE, UpdateCoordinator.Phase.CHECKING -> {
                         Text(
                             text = "Memeriksa rilis terbaru…",
                             color = TextSecondary,
@@ -140,7 +140,7 @@ fun UpdateDialog(
                         )
                     }
 
-                    UpdateViewModel.Phase.AVAILABLE -> {
+                    UpdateCoordinator.Phase.AVAILABLE -> {
                         GradientButton(
                             text = "Unduh pembaruan",
                             onClick = onDownload,
@@ -154,9 +154,9 @@ fun UpdateDialog(
                         )
                     }
 
-                    UpdateViewModel.Phase.DOWNLOADING -> DownloadProgress(state)
+                    UpdateCoordinator.Phase.DOWNLOADING -> DownloadProgress(state)
 
-                    UpdateViewModel.Phase.READY -> {
+                    UpdateCoordinator.Phase.READY -> {
                         Text(
                             text = "Unduhan selesai dan berkas sudah diverifikasi. Android " +
                                 "akan menampilkan konfirmasi pemasangan.",
@@ -193,7 +193,7 @@ fun UpdateDialog(
                         )
                     }
 
-                    UpdateViewModel.Phase.ERROR -> {
+                    UpdateCoordinator.Phase.ERROR -> {
                         Text(
                             text = state.message ?: "Terjadi kesalahan saat memeriksa pembaruan.",
                             color = Danger,
@@ -217,15 +217,15 @@ fun UpdateDialog(
     }
 }
 
-private fun dialogTitle(state: UpdateViewModel.UiState): String = when {
+private fun dialogTitle(state: UpdateCoordinator.UiState): String = when {
     state.release != null -> "Pembaruan tersedia"
-    state.phase == UpdateViewModel.Phase.ERROR -> "Pembaruan"
-    state.phase == UpdateViewModel.Phase.CHECKING -> "Memeriksa pembaruan"
+    state.phase == UpdateCoordinator.Phase.ERROR -> "Pembaruan"
+    state.phase == UpdateCoordinator.Phase.CHECKING -> "Memeriksa pembaruan"
     else -> "Pembaruan"
 }
 
 @Composable
-private fun ReleaseSummary(state: UpdateViewModel.UiState) {
+private fun ReleaseSummary(state: UpdateCoordinator.UiState) {
     val release = state.release ?: return
     Text(
         text = "Versi ${release.version} sudah dirilis",
@@ -265,7 +265,7 @@ private fun ReleaseSummary(state: UpdateViewModel.UiState) {
 }
 
 @Composable
-private fun DownloadProgress(state: UpdateViewModel.UiState) {
+private fun DownloadProgress(state: UpdateCoordinator.UiState) {
     val fraction = if (state.totalBytes > 0L) {
         (state.downloadedBytes.toFloat() / state.totalBytes).coerceIn(0f, 1f)
     } else {

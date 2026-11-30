@@ -1,17 +1,18 @@
 package app.samehadaku.dl.presentation.update
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.BuildConfig
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.update.AppRelease
 import app.samehadaku.dl.data.update.AppVersion
 import app.samehadaku.dl.data.update.UpdateDownloader
 import app.samehadaku.dl.data.update.UpdateRepository
-import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,17 +21,16 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
- * Drives the in-app updater: look up the newest release once a day, announce it
- * in a dialog, download the APK with progress and hand it to the package
- * installer. Nothing here opens a browser; only the final Android install
- * confirmation is a system dialog that cannot be replaced by an app.
+ * Single owner of the updater state, shared by the daily launch check and the
+ * manual "Periksa pembaruan" entry in Tentang, so both feed the same dialog
+ * that the activity shows above every screen.
  */
-@HiltViewModel
-class UpdateViewModel @Inject constructor(
+@Singleton
+class UpdateCoordinator @Inject constructor(
     private val repository: UpdateRepository,
     private val downloader: UpdateDownloader,
     private val settings: SettingsRepository,
-) : ViewModel() {
+) {
 
     enum class Phase { IDLE, CHECKING, AVAILABLE, DOWNLOADING, READY, ERROR }
 
@@ -44,6 +44,8 @@ class UpdateViewModel @Inject constructor(
         val message: String? = null,
     )
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -53,7 +55,7 @@ class UpdateViewModel @Inject constructor(
     fun checkForUpdateOnLaunch() {
         if (launchCheckDone) return
         launchCheckDone = true
-        viewModelScope.launch {
+        scope.launch {
             val now = System.currentTimeMillis()
             if (now < settings.currentUpdateSnoozeUntil()) return@launch
             if (now - settings.currentUpdateLastCheckAt() < CHECK_INTERVAL_MS) return@launch
@@ -61,10 +63,15 @@ class UpdateViewModel @Inject constructor(
         }
     }
 
+    /** Explicit request from the Tentang card; always answers instead of staying quiet. */
+    fun checkNow() {
+        scope.launch { check(manual = true) }
+    }
+
     fun download() {
         val release = _state.value.release ?: return
         if (_state.value.phase == Phase.DOWNLOADING) return
-        viewModelScope.launch {
+        scope.launch {
             _state.update {
                 it.copy(
                     phase = Phase.DOWNLOADING,
@@ -97,7 +104,7 @@ class UpdateViewModel @Inject constructor(
     /** "Ingatkan nanti": stop asking for this version until tomorrow. */
     fun remindLater() {
         val release = _state.value.release
-        viewModelScope.launch {
+        scope.launch {
             if (release != null) {
                 settings.snoozeUpdate(
                     version = release.version,
@@ -115,12 +122,12 @@ class UpdateViewModel @Inject constructor(
 
     /** After a failed download the release is still known, so only retry that step. */
     fun retry() {
-        val state = _state.value
-        if (state.phase == Phase.ERROR && state.release != null) {
+        val current = _state.value
+        if (current.phase == Phase.ERROR && current.release != null) {
             download()
             return
         }
-        viewModelScope.launch { check(manual = true) }
+        checkNow()
     }
 
     private suspend fun check(manual: Boolean) {

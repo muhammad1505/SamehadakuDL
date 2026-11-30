@@ -746,6 +746,15 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Pemeriksaan berjalan paling sering sekali sehari. “Ingatkan nanti” menunda
   pengingat versi tersebut selama sehari.
 
+## Rilis 2.7.20
+
+- Menambahkan menu “Pembaruan aplikasi” di Pengaturan, tepat di bawah “Cek
+  otomatis”. Menu ini menampilkan versi terpasang dan tombol “Periksa
+  pembaruan” yang langsung memberi tahu hasilnya: sudah versi terbaru, ada
+  rilis baru, atau server tidak bisa dihubungi.
+- Pemeriksaan manual memakai dialog pembaruan yang sama dengan pemeriksaan
+  otomatis, jadi tidak ada menu kembar di Tentang maupun Pengaturan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

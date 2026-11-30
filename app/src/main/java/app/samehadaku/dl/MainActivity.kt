@@ -23,7 +23,6 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samehadaku.dl.data.autocheck.AutoCheckScheduler
 import app.samehadaku.dl.data.settings.SettingsRepository
@@ -35,8 +34,8 @@ import app.samehadaku.dl.presentation.navigation.SamehadakuNavHost
 import app.samehadaku.dl.presentation.player.PlayerPip
 import app.samehadaku.dl.presentation.splash.SplashScreen
 import app.samehadaku.dl.presentation.theme.SamehadakuTheme
+import app.samehadaku.dl.presentation.update.UpdateCoordinator
 import app.samehadaku.dl.presentation.update.UpdateDialog
-import app.samehadaku.dl.presentation.update.UpdateViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -58,6 +57,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var smartStorageScheduler: SmartStorageScheduler
 
+    @Inject
+    lateinit var updateCoordinator: UpdateCoordinator
+
     private var sharedUrl by mutableStateOf<String?>(null)
     private var pendingRoute by mutableStateOf<String?>(null)
     private var externalVideoUri by mutableStateOf<String?>(null)
@@ -73,9 +75,6 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             SamehadakuTheme {
-                // Activity-scoped: the announcement survives navigation and
-                // recomposition, and is checked once per process start.
-                val updateViewModel: UpdateViewModel = hiltViewModel()
                 // WorkManager runs are inexact and OEMs may freeze them; catch up when
                 // the app becomes visible so new episodes show up without a manual check.
                 val checkScope = rememberCoroutineScope()
@@ -100,7 +99,7 @@ class MainActivity : ComponentActivity() {
                     if (showSplash) return@LaunchedEffect
                     // Checked once the brand splash is gone, so a new release is
                     // announced over the app instead of covering the logo.
-                    updateViewModel.checkForUpdateOnLaunch()
+                    updateCoordinator.checkForUpdateOnLaunch()
                     if (settingsRepository.shouldShowChangelog(BuildConfig.VERSION_NAME)) {
                         updateNotes = withContext(Dispatchers.IO) { readReleaseNotes(this@MainActivity) }
                         showUpdateChangelog = true
@@ -143,13 +142,13 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
-                val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+                val updateState by updateCoordinator.state.collectAsStateWithLifecycle()
                 UpdateDialog(
                     state = updateState,
-                    onDownload = updateViewModel::download,
-                    onRemindLater = updateViewModel::remindLater,
-                    onRetry = updateViewModel::retry,
-                    onDismiss = updateViewModel::dismiss,
+                    onDownload = updateCoordinator::download,
+                    onRemindLater = updateCoordinator::remindLater,
+                    onRetry = updateCoordinator::retry,
+                    onDismiss = updateCoordinator::dismiss,
                 )
             }
         }
