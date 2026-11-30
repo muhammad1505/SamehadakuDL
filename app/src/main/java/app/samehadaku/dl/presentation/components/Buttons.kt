@@ -178,6 +178,62 @@ fun GlassButton(
     }
 }
 
+/**
+ * One pill shape for every update action: the settings entry and all dialog
+ * buttons share it so the updater never shows three different button styles.
+ */
+@Composable
+fun CompactActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    tint: Color = TextPrimary,
+    filled: Boolean = false,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = modifier
+            .pressable(
+                enabled = enabled,
+                role = Role.Button,
+                pressedScale = 0.97f,
+                onClick = onClick,
+            )
+            .height(36.dp)
+            .clip(shape)
+            .background(
+                if (filled) tint.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.09f),
+            )
+            .border(
+                width = 1.dp,
+                color = if (filled) tint.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.16f),
+                shape = shape,
+            )
+            .padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) tint else TextMuted,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+        Text(
+            text = text,
+            color = if (enabled) tint else TextMuted,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 fun PillChip(
     label: String,

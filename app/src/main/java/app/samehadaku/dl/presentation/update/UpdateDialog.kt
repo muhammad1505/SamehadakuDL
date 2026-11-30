@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,9 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.samehadaku.dl.BuildConfig
-import app.samehadaku.dl.presentation.components.GlassButton
+import app.samehadaku.dl.presentation.components.CompactActionButton
 import app.samehadaku.dl.presentation.components.GlassCard
-import app.samehadaku.dl.presentation.components.GradientButton
 import app.samehadaku.dl.presentation.components.IconDot
 import app.samehadaku.dl.presentation.components.StatusPill
 import app.samehadaku.dl.presentation.theme.BrandAccent
@@ -54,6 +54,18 @@ import java.io.File
  * one to be reminded tomorrow. Download and install both happen here, so the
  * user never has to find the release page in a browser.
  */
+@Composable
+/** Right-aligned pill actions so every phase of the dialog uses the same shapes. */
+@Composable
+private fun DialogActions(content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        content = content,
+    )
+}
+
 @Composable
 fun UpdateDialog(
     state: UpdateCoordinator.UiState,
@@ -141,17 +153,20 @@ fun UpdateDialog(
                     }
 
                     UpdateCoordinator.Phase.AVAILABLE -> {
-                        GradientButton(
-                            text = "Unduh pembaruan",
-                            onClick = onDownload,
-                            icon = Icons.Rounded.Download,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        GlassButton(
-                            text = "Ingatkan nanti",
-                            onClick = onRemindLater,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        DialogActions {
+                            CompactActionButton(
+                                text = "Nanti",
+                                onClick = onRemindLater,
+                                tint = TextSecondary,
+                            )
+                            CompactActionButton(
+                                text = "Unduh",
+                                onClick = onDownload,
+                                icon = Icons.Rounded.Download,
+                                tint = BrandPrimary,
+                                filled = true,
+                            )
+                        }
                     }
 
                     UpdateCoordinator.Phase.DOWNLOADING -> DownloadProgress(state)
@@ -164,10 +179,20 @@ fun UpdateDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Spacer(Modifier.height(12.dp))
-                        GradientButton(
-                            text = if (canInstall) "Pasang sekarang" else "Izinkan pemasangan",
-                            onClick = { startInstall() },
-                        )
+                        DialogActions {
+                            CompactActionButton(
+                                text = "Nanti",
+                                onClick = onRemindLater,
+                                tint = TextSecondary,
+                            )
+                            CompactActionButton(
+                                text = if (canInstall) "Pasang" else "Izinkan",
+                                onClick = { startInstall() },
+                                icon = Icons.Rounded.SystemUpdateAlt,
+                                tint = BrandPrimary,
+                                filled = true,
+                            )
+                        }
                         if (!canInstall) {
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -185,12 +210,6 @@ fun UpdateDialog(
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
-                        GlassButton(
-                            text = "Nanti saja",
-                            onClick = onRemindLater,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                     }
 
                     UpdateCoordinator.Phase.ERROR -> {
@@ -200,16 +219,20 @@ fun UpdateDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Spacer(Modifier.height(12.dp))
-                        GradientButton(
-                            text = if (state.release != null) "Coba unduh lagi" else "Periksa lagi",
-                            onClick = onRetry,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        GlassButton(
-                            text = "Tutup",
-                            onClick = onDismiss,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        DialogActions {
+                            CompactActionButton(
+                                text = "Tutup",
+                                onClick = onDismiss,
+                                tint = TextSecondary,
+                            )
+                            CompactActionButton(
+                                text = if (state.release != null) "Coba lagi" else "Periksa lagi",
+                                onClick = onRetry,
+                                icon = Icons.Rounded.SystemUpdateAlt,
+                                tint = BrandPrimary,
+                                filled = true,
+                            )
+                        }
                     }
                 }
             }

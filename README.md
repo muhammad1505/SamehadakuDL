@@ -761,6 +761,13 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   berada dalam satu baris ringkas dengan tombol pil kecil, tanpa tombol
   selebar kartu dan paragraf panjang di bawahnya.
 
+## Rilis 2.7.22
+
+- Menyeragamkan seluruh tombol pembaruan ke satu gaya pil yang sama: tombol
+  “Periksa” di Pengaturan dan tombol Unduh, Nanti, Pasang, Coba lagi, serta
+  Tutup di dialog pembaruan kini satu ukuran, satu sudut, satu tipografi, dan
+  berjajar rapi di kanan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

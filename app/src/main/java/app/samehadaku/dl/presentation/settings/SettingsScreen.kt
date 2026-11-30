@@ -86,6 +86,7 @@ import app.samehadaku.dl.domain.model.VideoFormat
 import app.samehadaku.dl.presentation.components.AppBottomBar
 import app.samehadaku.dl.presentation.components.AppTab
 import app.samehadaku.dl.presentation.components.BrandMark
+import app.samehadaku.dl.presentation.components.CompactActionButton
 import app.samehadaku.dl.presentation.components.GlassButton
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
@@ -681,10 +682,11 @@ fun SettingsScreen(
                         Spacer(Modifier.width(10.dp))
                         CompactActionButton(
                             text = actionLabel,
+                            onClick = viewModel::checkForUpdate,
                             icon = Icons.Rounded.SystemUpdateAlt,
                             enabled = !busy,
                             tint = BrandPrimary,
-                            onClick = viewModel::checkForUpdate,
+                            filled = true,
                         )
                     }
                 }
@@ -1438,42 +1440,6 @@ internal fun SettingSection(
         }
         Spacer(Modifier.height(13.dp))
         content()
-    }
-}
-
-/** Compact trailing action so announcement rows stay calm instead of stacking huge buttons. */
-@Composable
-private fun CompactActionButton(
-    text: String,
-    icon: ImageVector,
-    enabled: Boolean,
-    tint: Color,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(11.dp)
-    Row(
-        modifier = Modifier
-            .pressable(enabled = enabled, onClick = onClick)
-            .height(34.dp)
-            .clip(shape)
-            .background(tint.copy(alpha = if (enabled) 0.16f else 0.07f))
-            .border(1.dp, tint.copy(alpha = if (enabled) 0.32f else 0.16f), shape)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (enabled) tint else TextMuted,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = text,
-            color = if (enabled) tint else TextMuted,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
     }
 }
 
