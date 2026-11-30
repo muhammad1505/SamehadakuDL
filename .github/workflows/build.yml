@@ -128,8 +128,30 @@ jobs:
           ASSET="samehadaku-dl-${TAG}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$ASSET"
           sha256sum "$ASSET" > SHA256SUMS
+
+          # The in-app updater lists the bullets of the release body, so publish
+          # the README section for this version instead of GitHub's generated
+          # commit links. Falls back to generated notes when no section exists.
+          VERSION="${TAG#v}"
+          awk -v heading="## Rilis ${VERSION}" '
+            $0 == heading { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' README.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Catatan rilis ${VERSION} tidak ditemukan di README; memakai catatan otomatis"
+          fi
+
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" SHA256SUMS --clobber
+            if [ -s release-notes.md ]; then
+              gh release edit "$TAG" --notes-file release-notes.md
+            fi
+          elif [ -s release-notes.md ]; then
+            gh release create "$TAG" "$ASSET" SHA256SUMS \
+              --title "Samehadaku DL $TAG" \
+              --notes-file release-notes.md \
+              --verify-tag
           else
             gh release create "$TAG" "$ASSET" SHA256SUMS \
               --title "Samehadaku DL $TAG" \
