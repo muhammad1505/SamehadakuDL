@@ -168,6 +168,7 @@ fun SettingsScreen(
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshSession()
+        viewModel.refreshPosterCache()
     }
 
     LaunchedEffect(state.message) {
@@ -235,6 +236,48 @@ fun SettingsScreen(
                         "File episode disimpan ke folder yang dipilih setelah unduhan selesai. " +
                             "Folder pilihan juga menjadi cadangan untuk membaca file lama bila " +
                             "izin akses file tidak diberikan.",
+                    )
+                }
+            }
+
+            item {
+                SettingSection(
+                    title = "Cache poster",
+                    subtitle = "Cover anime yang sudah pernah dibuka",
+                    icon = Icons.Rounded.DeleteSweep,
+                    tint = BrandGold,
+                    badge = formatBytes(state.posterCacheBytes),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Poster tersimpan lokal",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text = "${state.posterCacheCount} poster. Cover dibaca dari cache " +
+                                    "agar Langganan dan pencarian tetap ringan.",
+                                color = TextMuted,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        CompactActionButton(
+                            text = if (state.posterCacheClearing) "Membersihkan" else "Bersihkan",
+                            onClick = viewModel::clearPosterCache,
+                            icon = Icons.Rounded.DeleteSweep,
+                            enabled = !state.posterCacheClearing && state.posterCacheBytes > 0L,
+                            tint = BrandGold,
+                        )
+                    }
+                    Spacer(Modifier.height(9.dp))
+                    Caption(
+                        "Cache otomatis menyisakan 300 poster terbaru. Membersihkannya tidak " +
+                            "menyentuh video unduhan; poster akan diunduh lagi saat dibutuhkan.",
                     )
                 }
             }

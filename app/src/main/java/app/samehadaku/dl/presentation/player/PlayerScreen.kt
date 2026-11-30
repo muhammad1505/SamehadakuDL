@@ -57,6 +57,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bedtime
@@ -81,6 +82,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
@@ -189,15 +191,18 @@ private enum class PanelTab(val label: String, val icon: ImageVector) {
     SETTINGS("Setelan", Icons.Rounded.Settings),
 }
 
-private enum class SleepOption(val minutes: Int, val label: String) {
-    OFF(0, "Mati"),
-    MIN_15(15, "15 mnt"),
-    MIN_30(30, "30 mnt"),
-    MIN_60(60, "60 mnt"),
-    ;
+/** Sleep timer choices in minutes; 0 is off. The chips and the pill share them. */
+private val SleepPresets = listOf(0, 15, 30, 45, 60, 90, 120)
+private const val SLEEP_MIN_MINUTES = 5
+private const val SLEEP_MAX_MINUTES = 180
+private const val SLEEP_STEP_MINUTES = 5
 
-    fun next(): SleepOption = entries[(ordinal + 1) % entries.size]
-}
+private fun sleepLabel(minutes: Int): String =
+    if (minutes <= 0) "Mati" else "$minutes mnt"
+
+/** Next preset above the current value, wrapping back to off. */
+private fun nextSleepMinutes(minutes: Int): Int =
+    SleepPresets.firstOrNull { it > minutes } ?: 0
 
 private enum class SubtitleMode { AUTO, OFF, EMBEDDED, EXTERNAL }
 
@@ -343,7 +348,7 @@ fun PlayerScreen(
     var scrubPosition by remember { mutableLongStateOf(0L) }
     var autoNextCancelled by remember { mutableStateOf(false) }
     var autoNextCountdown by remember { mutableIntStateOf(-1) }
-    var sleepOption by remember { mutableStateOf(SleepOption.OFF) }
+    var sleepMinutes by remember { mutableIntStateOf(0) }
     var sleepRemainingMs by remember { mutableLongStateOf(0L) }
 
     var audioOptions by remember { mutableStateOf<List<AudioOption>>(emptyList()) }
@@ -391,6 +396,19 @@ fun PlayerScreen(
     fun showBanner(icon: ImageVector, title: String, message: String) {
         banner = PlayerBanner(icon, title, message)
         bannerToken++
+    }
+
+    fun setSleepTimer(minutes: Int) {
+        sleepMinutes = minutes.coerceIn(0, SLEEP_MAX_MINUTES)
+        if (sleepMinutes <= 0) {
+            showBanner(Icons.Rounded.Timer, "Sleep timer mati", "Tidak ada jeda otomatis")
+        } else {
+            showBanner(
+                Icons.Rounded.Bedtime,
+                "Sleep timer: ${sleepLabel(sleepMinutes)}",
+                "Pemutaran dijeda otomatis saat waktu habis",
+            )
+        }
     }
 
     fun setBrightness(value: Float) {
@@ -1235,15 +1253,17 @@ fun PlayerScreen(
         }
     }
 
-    // Sleep timer: Off -> 15 -> 30 -> 60 minutes. The remaining time is kept as
-    // state so the player button and the menu can show a live countdown.
-    LaunchedEffect(sleepOption) {
-        if (sleepOption == SleepOption.OFF) {
+    // Sleep timer: any duration between 5 and 180 minutes. Picking a new value
+    // restarts the deadline from that moment, and the countdown stays in state
+    // so the player button and the menu show the live remaining time.
+    LaunchedEffect(sleepMinutes) {
+        if (sleepMinutes <= 0) {
             sleepRemainingMs = 0L
             return@LaunchedEffect
         }
-        val deadline = SystemClock.elapsedRealtime() + sleepOption.minutes * 60_000L
-        sleepRemainingMs = sleepOption.minutes * 60_000L
+        val total = sleepMinutes * 60_000L
+        val deadline = SystemClock.elapsedRealtime() + total
+        sleepRemainingMs = total
         while (true) {
             val remaining = deadline - SystemClock.elapsedRealtime()
             sleepRemainingMs = remaining.coerceAtLeast(0L)
@@ -1251,7 +1271,7 @@ fun PlayerScreen(
             delay(1_000L)
         }
         exoPlayer.pause()
-        sleepOption = SleepOption.OFF
+        sleepMinutes = 0
         showBanner(Icons.Rounded.Bedtime, "Sleep timer", "Waktu habis, pemutaran dijeda")
     }
 
@@ -1575,33 +1595,20 @@ fun PlayerScreen(
                             PlayerPillButton(
                                 icon = Icons.Rounded.Bedtime,
                                 text = "Timer",
-                                value = if (sleepOption == SleepOption.OFF) {
+                                value = if (sleepMinutes <= 0) {
                                     null
                                 } else {
                                     formatTime(sleepRemainingMs)
                                 },
-                                contentDescription = if (sleepOption == SleepOption.OFF) {
+                                contentDescription = if (sleepMinutes <= 0) {
                                     "Sleep timer mati, ketuk untuk menyalakan"
                                 } else {
-                                    "Sleep timer ${sleepOption.label}, sisa ${formatTime(sleepRemainingMs)}"
+                                    "Sleep timer ${sleepLabel(sleepMinutes)}, sisa " +
+                                        formatTime(sleepRemainingMs)
                                 },
-                                onClick = {
-                                    sleepOption = sleepOption.next()
-                                    showBanner(
-                                        Icons.Rounded.Bedtime,
-                                        if (sleepOption == SleepOption.OFF) {
-                                            "Sleep timer mati"
-                                        } else {
-                                            "Sleep timer: ${sleepOption.label}"
-                                        },
-                                        if (sleepOption == SleepOption.OFF) {
-                                            "Tidak ada jeda otomatis"
-                                        } else {
-                                            "Pemutaran dijeda otomatis saat waktu habis"
-                                        },
-                                    )
-                                },
-                                active = sleepOption != SleepOption.OFF,
+                                onClick = { setSleepTimer(nextSleepMinutes(sleepMinutes)) },
+                                onLongClick = { panelTab = PanelTab.SETTINGS },
+                                active = sleepMinutes > 0,
                                 height = 30.dp,
                             )
                             Spacer(Modifier.width(4.dp))
@@ -1777,28 +1784,15 @@ fun PlayerScreen(
                         MenuRow(
                             icon = Icons.Rounded.Bedtime,
                             title = "Sleep timer",
-                            value = if (sleepOption == SleepOption.OFF) {
+                            value = if (sleepMinutes <= 0) {
                                 "Mati"
                             } else {
-                                "Sisa ${formatTime(sleepRemainingMs)}"
+                                "${sleepMinutes} mnt • ${formatTime(sleepRemainingMs)}"
                             },
-                            active = sleepOption != SleepOption.OFF,
+                            active = sleepMinutes > 0,
                             onClick = {
                                 menuOpen = false
-                                sleepOption = sleepOption.next()
-                                showBanner(
-                                    Icons.Rounded.Bedtime,
-                                    if (sleepOption == SleepOption.OFF) {
-                                        "Sleep timer mati"
-                                    } else {
-                                        "Sleep timer: ${sleepOption.label}"
-                                    },
-                                    if (sleepOption == SleepOption.OFF) {
-                                        "Tidak ada jeda otomatis"
-                                    } else {
-                                        "Pemutaran dijeda otomatis saat waktu habis"
-                                    },
-                                )
+                                setSleepTimer(nextSleepMinutes(sleepMinutes))
                             },
                         )
                         MenuRow(
@@ -2421,20 +2415,9 @@ fun PlayerScreen(
                                         },
                                     )
                                 },
-                                sleepOption = sleepOption,
+                                sleepMinutes = sleepMinutes,
                                 sleepRemainingMs = sleepRemainingMs,
-                                onSleep = {
-                                    sleepOption = sleepOption.next()
-                                    if (sleepOption != SleepOption.OFF) {
-                                        showBanner(
-                                            Icons.Rounded.Bedtime,
-                                            "Sleep timer: ${sleepOption.label}",
-                                            "Pemutaran dijeda otomatis saat waktu habis",
-                                        )
-                                    } else {
-                                        showBanner(Icons.Rounded.Timer, "Sleep timer mati", "Tidak ada jeda otomatis")
-                                    }
-                                },
+                                onSleep = ::setSleepTimer,
                                 dndActive = dndActive,
                                 onDnd = ::toggleDnd,
                                 resizeMode = resizeMode,
@@ -3069,9 +3052,9 @@ private fun ColumnScope.SettingsTab(
     backgroundPlay: Boolean,
     onMessage: (String) -> Unit,
     onBackgroundPlay: () -> Unit,
-    sleepOption: SleepOption,
+    sleepMinutes: Int,
     sleepRemainingMs: Long,
-    onSleep: () -> Unit,
+    onSleep: (Int) -> Unit,
     dndActive: Boolean,
     onDnd: () -> Unit,
     resizeMode: Int,
@@ -3196,17 +3179,90 @@ private fun ColumnScope.SettingsTab(
                 onMessage = onMessage,
             )
         }
-        UtilityCard(
+        SettingRow(
             icon = Icons.Rounded.Bedtime,
             title = "Sleep timer",
-            value = if (sleepOption == SleepOption.OFF) {
+            value = if (sleepMinutes <= 0) {
                 "Mati"
             } else {
-                "Jeda otomatis • ${formatTime(sleepRemainingMs)} tersisa"
+                "${sleepLabel(sleepMinutes)} • ${formatTime(sleepRemainingMs)}"
             },
-            active = sleepOption != SleepOption.OFF,
-            onClick = onSleep,
+            active = sleepMinutes > 0,
+            expanded = expanded == SettingsSection.SLEEP,
+            onClick = {
+                expanded = if (expanded == SettingsSection.SLEEP) null else SettingsSection.SLEEP
+            },
         )
+        if (expanded == SettingsSection.SLEEP) {
+            SleepPresets.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { minutes ->
+                        GridChip(
+                            text = if (minutes <= 0) "Mati" else "${minutes}m",
+                            selected = sleepMinutes == minutes,
+                            onClick = { onSleep(minutes) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Durasi sendiri",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                PlayerCircleButton(
+                    icon = Icons.Rounded.Remove,
+                    contentDescription = "Kurangi 5 menit",
+                    size = 28.dp,
+                    iconSize = 15.dp,
+                    touchSize = 34.dp,
+                    onClick = {
+                        onSleep(
+                            if (sleepMinutes <= 0) {
+                                0
+                            } else {
+                                (sleepMinutes - SLEEP_STEP_MINUTES).coerceAtLeast(0)
+                            },
+                        )
+                    },
+                )
+                Text(
+                    text = if (sleepMinutes <= 0) "Mati" else "${sleepMinutes} mnt",
+                    color = if (sleepMinutes > 0) playerAccent else TextPrimary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.widthIn(min = 52.dp),
+                    textAlign = TextAlign.Center,
+                )
+                PlayerCircleButton(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = "Tambah 5 menit",
+                    size = 28.dp,
+                    iconSize = 15.dp,
+                    touchSize = 34.dp,
+                    onClick = {
+                        onSleep(
+                            if (sleepMinutes <= 0) {
+                                SLEEP_MIN_MINUTES
+                            } else {
+                                (sleepMinutes + SLEEP_STEP_MINUTES)
+                                    .coerceAtMost(SLEEP_MAX_MINUTES)
+                            },
+                        )
+                    },
+                )
+            }
+            Text(
+                text = "Pilih 5–$SLEEP_MAX_MINUTES menit. Mengganti durasi menghitung ulang " +
+                    "sisa waktu dari awal; pill Timer di bar atas juga berganti cepat.",
+                color = TextMuted,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
         UtilityCard(
             icon = Icons.Rounded.DoNotDisturbOn,
             title = "Cinema DND",
@@ -3228,7 +3284,7 @@ private fun ColumnScope.SettingsTab(
 }
 
 /** Sections that open their chips inline inside the settings list. */
-private enum class SettingsSection { QUALITY, SPEED, RATIO }
+private enum class SettingsSection { QUALITY, SPEED, RATIO, SLEEP }
 
 /**
  * One settings entry: icon, label, current value and a chevron that turns down

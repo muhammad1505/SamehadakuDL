@@ -57,6 +57,26 @@ class AnimeCoverRepository @Inject constructor(
         return cover
     }
 
+    /** Total size of the poster files kept on disk, for the settings screen. */
+    suspend fun diskCacheSize(): Long = withContext(Dispatchers.IO) {
+        diskDir.listFiles()?.sumOf { it.length() } ?: 0L
+    }
+
+    /** Number of poster files kept on disk. */
+    suspend fun diskCacheCount(): Int = withContext(Dispatchers.IO) {
+        diskDir.listFiles()?.count { it.isFile } ?: 0
+    }
+
+    /**
+     * Drops every cached poster, memory included, so the next screen load fetches
+     * them again. Used by the manual clear button in Settings.
+     */
+    suspend fun clearCache() = withContext(Dispatchers.IO) {
+        cache.clear()
+        misses.clear()
+        diskDir.listFiles()?.forEach { file -> runCatching { file.delete() } }
+    }
+
     /** Loads a poster URL that was already extracted from a schedule/search card. */
     suspend fun loadImage(imageUrl: String, referer: String? = null): Bitmap? {
         val key = imageUrl.trim()

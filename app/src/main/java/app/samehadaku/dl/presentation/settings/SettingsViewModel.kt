@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.data.autocheck.AutoCheckScheduler
 import app.samehadaku.dl.data.network.CloudflareSession
+import app.samehadaku.dl.data.repository.AnimeCoverRepository
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.smartstorage.SmartStorageManager
 import app.samehadaku.dl.data.smartstorage.SmartStorageScheduler
@@ -44,6 +45,9 @@ data class SettingsUiState(
     val smartReclaimedBytes: Long = 0L,
     val smartLastCleanupAt: Long = 0L,
     val smartCleaning: Boolean = false,
+    val posterCacheBytes: Long = 0L,
+    val posterCacheCount: Int = 0,
+    val posterCacheClearing: Boolean = false,
     val sessionActive: Boolean = false,
     val loading: Boolean = true,
     val message: String? = null,
@@ -57,6 +61,7 @@ class SettingsViewModel @Inject constructor(
     private val smartStorage: SmartStorageManager,
     private val cleanWatchedFiles: CleanWatchedFilesUseCase,
     private val smartStorageScheduler: SmartStorageScheduler,
+    private val covers: AnimeCoverRepository,
     private val updates: UpdateCoordinator,
 ) : ViewModel() {
 
@@ -139,6 +144,36 @@ class SettingsViewModel @Inject constructor(
                         )
                     }
                 }
+        }
+        refreshPosterCache()
+    }
+
+    /** Reads the poster cache size off the main thread; the settings row shows it. */
+    fun refreshPosterCache() {
+        viewModelScope.launch {
+            val bytes = runCatching { covers.diskCacheSize() }.getOrDefault(0L)
+            val count = runCatching { covers.diskCacheCount() }.getOrDefault(0)
+            _state.update {
+                it.copy(posterCacheBytes = bytes, posterCacheCount = count)
+            }
+        }
+    }
+
+    fun clearPosterCache() {
+        if (_state.value.posterCacheClearing) return
+        viewModelScope.launch {
+            _state.update { it.copy(posterCacheClearing = true) }
+            runCatching { covers.clearCache() }
+            val bytes = runCatching { covers.diskCacheSize() }.getOrDefault(0L)
+            val count = runCatching { covers.diskCacheCount() }.getOrDefault(0)
+            _state.update {
+                it.copy(
+                    posterCacheBytes = bytes,
+                    posterCacheCount = count,
+                    posterCacheClearing = false,
+                    message = "Cache poster dibersihkan; poster diunduh lagi saat dibutuhkan.",
+                )
+            }
         }
     }
 

@@ -846,6 +846,16 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   langsung tampil tanpa mengambil ulang halaman anime. Cache dibatasi 300
   poster dan yang paling lama otomatis dibersihkan.
 
+## Rilis 2.7.29
+
+- Durasi sleep timer kini bebas: pilih 15, 30, 45, 60, 90, atau 120 menit di
+  panel setelan pemutar, atau atur sendiri 5–180 menit dengan tombol −5/+5.
+  Mengganti durasi menghitung ulang sisa waktu dari awal. Pill Timer di bar atas
+  tetap berganti cepat, dan menahannya membuka panel pilihan.
+- Pengaturan kini punya baris “Cache poster” yang menunjukkan jumlah dan ukuran
+  poster yang tersimpan, lengkap dengan tombol bersihkan. Menghapus cache tidak
+  menyentuh video unduhan; poster diunduh lagi saat dibutuhkan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
