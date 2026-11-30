@@ -731,6 +731,21 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   dengan beranda, dengan fade yang lebih panjang, sehingga latar kosmik tidak
   terlihat bergeser saat aplikasi selesai memuat.
 
+## Rilis 2.7.19
+
+- Menambahkan pemeriksaan pembaruan otomatis. Saat ada rilis baru, aplikasi
+  menampilkan pengumuman berisi nomor versi, ringkasan perubahan, ukuran
+  unduhan, serta tombol “Unduh pembaruan” dan “Ingatkan nanti”.
+- APK pembaruan diunduh langsung di dalam aplikasi dengan progres dan persentase,
+  lalu dicocokkan dengan SHA-256 dari berkas `SHA256SUMS` rilis resmi sebelum
+  boleh dipasang. Unduhan yang terpotong atau berkas yang berubah ditolak.
+- Setelah unduhan selesai, tombol “Pasang sekarang” membuka pemasang Android.
+  Bila izin “Instal aplikasi tak dikenal” belum diberikan, aplikasi mengarahkan
+  ke pengaturan izinnya dan melanjutkan dari layar yang sama, tanpa membuka
+  browser atau halaman rilis.
+- Pemeriksaan berjalan paling sering sekali sehari. “Ingatkan nanti” menunda
+  pengingat versi tersebut selama sehari.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

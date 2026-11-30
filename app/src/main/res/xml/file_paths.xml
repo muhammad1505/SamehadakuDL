@@ -6,6 +6,10 @@
     <files-path
         name="internal_downloads"
         path="." />
+    <!-- Verified release APK downloaded by the in-app updater. -->
+    <cache-path
+        name="updates"
+        path="updates/" />
     <!-- Android 10 legacy storage downloads straight into public Download/SamehadakuDL. -->
     <external-path
         name="public_downloads"

@@ -93,6 +93,16 @@ class SettingsRepository @Inject constructor(
         preferences[KEY_AUTO_CHECK_DEFER_UNTIL] ?: 0L
     }
 
+    /** Last time the updater looked up the newest release on GitHub. */
+    val updateLastCheckAt: Flow<Long> = dataStore.data.map { preferences ->
+        preferences[KEY_UPDATE_LAST_CHECK_AT] ?: 0L
+    }
+
+    /** Version the user asked to be reminded about later, and when to do it. */
+    val updateSnoozeUntil: Flow<Long> = dataStore.data.map { preferences ->
+        preferences[KEY_UPDATE_SNOOZE_UNTIL] ?: 0L
+    }
+
     /** Automatic retry of downloads that failed because a host link was dead. */
     val failedRetryEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[KEY_FAILED_RETRY_ENABLED] ?: true
@@ -245,6 +255,22 @@ class SettingsRepository @Inject constructor(
         }
     }
 
+    suspend fun currentUpdateLastCheckAt(): Long = updateLastCheckAt.first()
+
+    suspend fun setUpdateLastCheckAt(epochMillis: Long) {
+        dataStore.edit { preferences -> preferences[KEY_UPDATE_LAST_CHECK_AT] = epochMillis }
+    }
+
+    suspend fun currentUpdateSnoozeUntil(): Long = updateSnoozeUntil.first()
+
+    /** "Ingatkan nanti": the same version stays quiet until [until]. */
+    suspend fun snoozeUpdate(version: String, until: Long) {
+        dataStore.edit { preferences ->
+            preferences[KEY_UPDATE_SNOOZED_VERSION] = version
+            preferences[KEY_UPDATE_SNOOZE_UNTIL] = until.coerceAtLeast(0L)
+        }
+    }
+
     private fun parseQualityPreference(raw: String?): QualityPreference? {
         if (raw.isNullOrBlank()) return null
         return try {
@@ -293,6 +319,9 @@ class SettingsRepository @Inject constructor(
         val KEY_LAST_AUTO_CHECK_SUCCESS_AT = longPreferencesKey("last_auto_check_success_at")
         val KEY_AUTO_CHECK_FAILURE_STREAK = intPreferencesKey("auto_check_failure_streak")
         val KEY_AUTO_CHECK_DEFER_UNTIL = longPreferencesKey("auto_check_defer_until")
+        val KEY_UPDATE_LAST_CHECK_AT = longPreferencesKey("update_last_check_at")
+        val KEY_UPDATE_SNOOZED_VERSION = stringPreferencesKey("update_snoozed_version")
+        val KEY_UPDATE_SNOOZE_UNTIL = longPreferencesKey("update_snooze_until")
         val KEY_FAILED_RETRY_ENABLED = booleanPreferencesKey("failed_retry_enabled")
         val KEY_HISTORY_AUTO_CLEAR_DAYS = intPreferencesKey("history_auto_clear_days")
         val KEY_TURBO_DOWNLOADS = booleanPreferencesKey("turbo_downloads")
