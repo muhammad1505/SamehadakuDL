@@ -1,14 +1,18 @@
 package app.samehadaku.dl.presentation.player
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.view.LayoutInflater
+import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,6 +71,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
@@ -113,6 +118,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -233,7 +239,7 @@ private const val LANDSCAPE_START_MS = 1_500L
  * Full-screen internal player.
  *
  * Controls are split into three zones so the middle of the picture stays clear:
- * a top bar with the back button, title, decoder, DND and PiP; a centre
+ * a top bar with the back button, title, decoder, screenshot, DND and PiP; a centre
  * transport row with previous/next episode, ±10s and play; and a bottom bar
  * with the clock above the seek track and a quick-action row for lock,
  * subtitle, audio, episodes and settings. Frame ratio, speed, quality, sleep
@@ -265,6 +271,7 @@ fun PlayerScreen(
 
     var decoderMode by remember { mutableStateOf(DecoderMode.from(preferences.decoderMode)) }
     val exoPlayer = remember(decoderMode) { buildPlayer(context, decoderMode) }
+    val playerViewRef = remember { mutableStateOf<PlayerView?>(null) }
     val audioEffects = remember { PlayerAudioEffects() }
 
     // Hand the player to the foreground media service; this is what keeps audio
@@ -307,6 +314,8 @@ fun PlayerScreen(
     var lastPanelTab by remember { mutableStateOf(PanelTab.EPISODES) }
     var banner by remember { mutableStateOf<PlayerBanner?>(null) }
     var bannerToken by remember { mutableIntStateOf(0) }
+    var screenshotToken by remember { mutableIntStateOf(0) }
+    var screenshotSaving by remember { mutableStateOf(false) }
     var levelOverlay by remember { mutableStateOf<LevelOverlay?>(null) }
     var seekPreview by remember { mutableStateOf<SeekPreview?>(null) }
     var scrubbing by remember { mutableStateOf(false) }
@@ -611,6 +620,36 @@ fun PlayerScreen(
         unlockVisible = false
     }
 
+    val screenshotPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            screenshotToken++
+        } else {
+            showBanner(
+                Icons.Rounded.PhotoCamera,
+                "Screenshot butuh izin",
+                "Izinkan penyimpanan agar gambar bisa masuk galeri",
+            )
+        }
+    }
+
+    fun takeScreenshot() {
+        if (screenshotSaving) return
+        // Android 10+ writes screenshots through MediaStore without a runtime
+        // permission. Android 8-9 still needs the legacy write grant.
+        val needsLegacyPermission = Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needsLegacyPermission) {
+            screenshotPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            screenshotToken++
+        }
+    }
+
     val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching {
@@ -634,6 +673,42 @@ fun PlayerScreen(
         if (banner != null) {
             delay(1_500)
             banner = null
+        }
+    }
+
+    LaunchedEffect(screenshotToken) {
+        if (screenshotToken == 0) return@LaunchedEffect
+        val textureView = playerViewRef.value?.videoSurfaceView as? TextureView
+        val bitmap = textureView?.bitmap
+        if (bitmap == null) {
+            showBanner(
+                Icons.Rounded.PhotoCamera,
+                "Screenshot belum siap",
+                "Tunggu gambar video muncul lalu coba lagi",
+            )
+            return@LaunchedEffect
+        }
+        screenshotSaving = true
+        val saved = try {
+            withContext(Dispatchers.IO) {
+                PlayerScreenshots.save(context, bitmap, state.title)
+            }
+        } finally {
+            bitmap.recycle()
+            screenshotSaving = false
+        }
+        if (saved != null) {
+            showBanner(
+                Icons.Rounded.PhotoCamera,
+                "Screenshot tersimpan",
+                PlayerScreenshots.GALLERY_PATH,
+            )
+        } else {
+            showBanner(
+                Icons.Rounded.PhotoCamera,
+                "Screenshot gagal",
+                "Penyimpanan tidak bisa ditulis",
+            )
         }
     }
 
@@ -1143,6 +1218,7 @@ fun PlayerScreen(
                     }
                 },
                 update = { playerView ->
+                    playerViewRef.value = playerView
                     playerView.player = exoPlayer
                     playerView.resizeMode = resizeMode
                     // Only hold the display awake while something is actually
@@ -1368,7 +1444,17 @@ fun PlayerScreen(
                         iconSize = 18.dp,
                         touchSize = 46.dp,
                     )
+                    Spacer(Modifier.width(4.dp))
+                    GlassIconButton(
+                        icon = Icons.Rounded.PhotoCamera,
+                        contentDescription = "Simpan screenshot frame video",
+                        onClick = ::takeScreenshot,
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        touchSize = 46.dp,
+                    )
                     if (pipSupported) {
+                        Spacer(Modifier.width(4.dp))
                         GlassIconButton(
                             icon = Icons.Rounded.PictureInPictureAlt,
                             contentDescription = "Kecilkan ke Picture-in-Picture",

@@ -39,6 +39,8 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   Subtitle bawaan dan file eksternal SRT/VTT/SSA-ASS
   digabung dalam satu daftar dengan pemilihan track presisi dan sinkronisasi
   ±0.1s; pemutar eksternal tetap tersedia dari menu folder.
+- Screenshot frame video langsung dari kontrol pemutar. Hasilnya disimpan ke
+  `Pictures/SamehadakuDL` dan muncul di galeri tanpa menjeda tontonan.
 - Smart Storage opsional: menandai episode yang sudah ditonton dan menghapus videonya
   otomatis setelah masa tenggang 1/3/7/14 hari, atau langsung lewat tombol manual
   dengan konfirmasi. Batas penyimpanan 5/10/20 GB dapat diaktifkan, dan layar
@@ -782,6 +784,17 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   kualitas, supaya pilihan yang jarang dipakai tidak menempati bar cepat.
 - Kontrol muncul dan menghilang dengan fade halus; jarak tombol transport
   menyesuaikan orientasi layar.
+
+## Rilis 2.7.24
+
+- Menambahkan tombol screenshot di bar atas pemutar. Sekali ketuk menyimpan
+  frame video yang sedang tampil ke `Pictures/SamehadakuDL` dan langsung
+  memunculkannya di galeri tanpa menjeda atau menutup kontrol.
+- Android 10 ke atas menyimpan lewat MediaStore tanpa izin tambahan. Android
+  8–9 meminta izin penyimpanan saat tombol pertama kali dipakai; jika ditolak,
+  pemutar menjelaskan alasannya lewat pemberitahuan singkat.
+- Jika frame belum tersedia, pemutar tidak menyimpan gambar kosong dan meminta
+  pengguna mencoba lagi setelah video tampil.
 
 ## Penyimpanan dan izin
 
