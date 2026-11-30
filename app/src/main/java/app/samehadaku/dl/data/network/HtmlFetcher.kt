@@ -84,7 +84,19 @@ class HtmlFetcher @Inject constructor(
                     throw error
                 } catch (error: Exception) {
                     lastError = error
-                    Timber.w(error, "Fetch attempt %d failed for %s", attempt, url)
+                    // A timeout or reset is retried right away; printing the full
+                    // stack for every subscription made the log unreadable and the
+                    // retry usually succeeds anyway. Keep the detail as one line.
+                    if (error is IOException) {
+                        Timber.w(
+                            "Fetch attempt %d failed for %s: %s",
+                            attempt,
+                            url,
+                            error.message ?: error.javaClass.simpleName,
+                        )
+                    } else {
+                        Timber.w(error, "Fetch attempt %d failed for %s", attempt, url)
+                    }
                 }
 
                 // A connection that drops mid-request will not fix itself by

@@ -12,6 +12,8 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
@@ -25,13 +27,21 @@ class AnimeCoverRepository @Inject constructor(
     private val cache = ConcurrentHashMap<String, Bitmap>()
     private val misses = ConcurrentHashMap.newKeySet<String>()
 
+    /**
+     * Poster loading is only cosmetic, but the subscriptions screen asks for
+     * every poster at once. Without a gate a dozen anime pages were fetched
+     * simultaneously, each with a 45 s read timeout, which is what filled the
+     * log with matching SocketTimeoutException traces on a slow connection.
+     */
+    private val gate = Semaphore(MAX_PARALLEL_LOADS)
+
     suspend fun load(slug: String): Bitmap? {
         val key = Names.toSlug(slug)
         cache[key]?.let { return it }
         if (key in misses) return null
 
         val cover = withContext(Dispatchers.IO) {
-            loadFromMirrors(key)
+            gate.withPermit { loadFromMirrors(key) }
         }
         if (cover == null) misses += key else cache[key] = cover
         return cover
@@ -94,5 +104,6 @@ class AnimeCoverRepository @Inject constructor(
     private companion object {
         const val MAX_MIRRORS = 3
         const val PREVIEW_SIZE = 256
+        const val MAX_PARALLEL_LOADS = 2
     }
 }

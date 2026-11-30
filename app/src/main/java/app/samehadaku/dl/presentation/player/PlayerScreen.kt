@@ -252,8 +252,10 @@ private const val LANDSCAPE_START_MS = 1_500L
  * in landscape — the volume slider. On phones held sideways the labelled lock,
  * PiP, screenshot and DND buttons sit in a rail on the left; portrait keeps
  * them in the overflow menu. Quality, speed, ratio, subtitle, audio, theme,
- * sleep timer and background play live in the settings panel, which slides in
- * from the right in landscape and from the bottom in portrait. The picture
+ * sleep timer and background play sit in the top bar on landscape and in the
+ * overflow menu everywhere, with the full explanations in the settings panel,
+ * which slides in from the right in landscape and from the bottom in portrait.
+ * The picture
  * always fills the window, opens in landscape and then follows the sensor, so
  * there is no fullscreen toggle. A feature that is not in its default state
  * marks its button with the player accent, and the banner in the middle of the
@@ -1290,16 +1292,12 @@ fun PlayerScreen(
     val audioSummary = selectedAudio?.label ?: "Default"
 
     // Resolution badge next to the title, using the chosen cap when the user
-    // picked one and the best track in the file otherwise.
+    // picked one and the best track in the file otherwise. The exact height is
+    // shown instead of the SD/HD/FHD/4K bands, which read as unexplained
+    // abbreviations next to an episode title.
     val qualityLabel = remember(qualityHeight, videoHeights) {
         val height = if (qualityHeight > 0) qualityHeight else videoHeights.maxOrNull() ?: 0
-        when {
-            height >= 2160 -> "4K"
-            height >= 1080 -> "FHD"
-            height >= 720 -> "HD"
-            height >= 480 -> "SD"
-            else -> null
-        }
+        height.takeIf { it > 0 }?.let { "${it}p" }
     }
     // Phones held sideways can still be only 568dp wide; there the deck drops
     // the audio pill and the volume slider instead of overlapping the transport.
@@ -1556,6 +1554,68 @@ fun PlayerScreen(
                             height = 30.dp,
                         )
                         Spacer(Modifier.width(4.dp))
+                        // Timer and background play used to be reachable only
+                        // from the settings panel. On a narrow landscape phone
+                        // the title needs the width, so the bar keeps them for
+                        // the same screens where the audio pill is shown.
+                        if (!compactBar) {
+                            PlayerCircleButton(
+                                icon = Icons.Rounded.Bedtime,
+                                contentDescription = if (sleepOption == SleepOption.OFF) {
+                                    "Sleep timer mati, ketuk untuk menyalakan"
+                                } else {
+                                    "Sleep timer ${sleepOption.label}, ketuk untuk mengganti"
+                                },
+                                onClick = {
+                                    sleepOption = sleepOption.next()
+                                    showBanner(
+                                        Icons.Rounded.Bedtime,
+                                        if (sleepOption == SleepOption.OFF) {
+                                            "Sleep timer mati"
+                                        } else {
+                                            "Sleep timer: ${sleepOption.label}"
+                                        },
+                                        if (sleepOption == SleepOption.OFF) {
+                                            "Tidak ada jeda otomatis"
+                                        } else {
+                                            "Pemutaran dijeda otomatis saat waktu habis"
+                                        },
+                                    )
+                                },
+                                active = sleepOption != SleepOption.OFF,
+                                size = 36.dp,
+                                iconSize = 19.dp,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            PlayerCircleButton(
+                                icon = Icons.Rounded.Headphones,
+                                contentDescription = if (backgroundPlay) {
+                                    "Background play aktif, ketuk untuk mematikan"
+                                } else {
+                                    "Background play mati, ketuk untuk menyalakan"
+                                },
+                                onClick = {
+                                    backgroundPlay = !backgroundPlay
+                                    showBanner(
+                                        Icons.Rounded.Headphones,
+                                        if (backgroundPlay) {
+                                            "Background play aktif"
+                                        } else {
+                                            "Background play mati"
+                                        },
+                                        if (backgroundPlay) {
+                                            "Audio tetap berbunyi saat aplikasi ke latar belakang"
+                                        } else {
+                                            "Video dijeda saat aplikasi ditinggalkan"
+                                        },
+                                    )
+                                },
+                                active = backgroundPlay,
+                                size = 36.dp,
+                                iconSize = 19.dp,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
                     }
                     PlayerCircleButton(
                         icon = Icons.Rounded.ClosedCaption,
@@ -1704,13 +1764,42 @@ fun PlayerScreen(
                             onClick = {
                                 menuOpen = false
                                 sleepOption = sleepOption.next()
-                                if (sleepOption != SleepOption.OFF) {
-                                    showBanner(
-                                        Icons.Rounded.Bedtime,
-                                        "Sleep timer: ${sleepOption.label}",
-                                        "Pemutaran dijeda otomatis saat waktu habis",
-                                    )
-                                }
+                                showBanner(
+                                    Icons.Rounded.Bedtime,
+                                    if (sleepOption == SleepOption.OFF) {
+                                        "Sleep timer mati"
+                                    } else {
+                                        "Sleep timer: ${sleepOption.label}"
+                                    },
+                                    if (sleepOption == SleepOption.OFF) {
+                                        "Tidak ada jeda otomatis"
+                                    } else {
+                                        "Pemutaran dijeda otomatis saat waktu habis"
+                                    },
+                                )
+                            },
+                        )
+                        MenuRow(
+                            icon = Icons.Rounded.Headphones,
+                            title = "Background play",
+                            value = if (backgroundPlay) "Aktif" else "Mati",
+                            active = backgroundPlay,
+                            onClick = {
+                                menuOpen = false
+                                backgroundPlay = !backgroundPlay
+                                showBanner(
+                                    Icons.Rounded.Headphones,
+                                    if (backgroundPlay) {
+                                        "Background play aktif"
+                                    } else {
+                                        "Background play mati"
+                                    },
+                                    if (backgroundPlay) {
+                                        "Audio tetap berbunyi saat aplikasi ke latar belakang"
+                                    } else {
+                                        "Video dijeda saat aplikasi ditinggalkan"
+                                    },
+                                )
                             },
                         )
                         if (!isLandscape) {
@@ -3677,7 +3766,7 @@ private fun MenuRow(
     }
 }
 
-/** Small resolution badge next to the title (HD, FHD, 4K, SD). */
+/** Small resolution badge next to the title (for example 720p or 1080p). */
 @Composable
 private fun QualityBadge(label: String) {
     val accent = playerAccent

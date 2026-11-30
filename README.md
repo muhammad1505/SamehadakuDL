@@ -822,6 +822,19 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Area sentuh pill kecepatan, Episode, Audio, dan badge dekoder diperluas ke
   44 dp sehingga lebih mudah ditekan, tanpa mengubah ukuran tampilannya.
 
+## Rilis 2.7.27
+
+- Sleep timer dan background play kini punya tombol cepat di rail aksi kiri
+  saat landscape (Timer dan Latar, menyala saat aktif); di portrait keduanya
+  tersedia di menu tiga titik. Sebelumnya hanya bisa diubah dari panel setelan.
+- Badge di samping judul episode tidak lagi memakai singkatan SD/HD/FHD/4K,
+  melainkan resolusi sebenarnya (misalnya 480p atau 720p), sama seperti yang
+  tampil di menu Kualitas video.
+- Membuka Langganan tidak lagi mengunduh belasan halaman anime sekaligus hanya
+  untuk poster. Pemuatan poster dibatasi dua permintaan paralel, sehingga
+  koneksi lambat tidak memicu gelombang timeout di log dan halaman tetap bisa
+  dipakai.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
