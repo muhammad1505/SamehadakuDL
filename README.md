@@ -796,6 +796,22 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Jika frame belum tersedia, pemutar tidak menyimpan gambar kosong dan meminta
   pengguna mencoba lagi setelah video tampil.
 
+## Rilis 2.7.25
+
+- Tata letak kontrol pemutar mengikuti satu dek yang lebih rapi: bar atas berisi
+  judul episode, badge resolusi (HD/FHD/4K), pill kecepatan, tombol subtitle,
+  setelan, dan menu; baris timeline menampilkan posisi/durasi, seek bar, badge
+  dekoder, dan tombol mode tampilan dalam satu baris.
+- Tombol play/pause, sebelumnya/berikutnya, dan ±10 detik kini berada di dek
+  bawah bersama tombol Kunci, Episode, dan Audio. Di mode landscape ada slider
+  volume dan rail aksi berlabel di sisi kiri (Kunci, PiP, Screenshot, DND); di
+  portrait aksi tersebut dipindah ke menu tiga titik agar video tetap lega.
+- Panel setelan menjadi daftar baris dengan nilai saat ini: kualitas, kecepatan,
+  mode tampilan, subtitle, dan track audio bisa dibuka langsung dari barisnya.
+- Menambahkan pilihan Tema Player (Neon, Ungu, Pink) yang mengubah warna aksen
+  pemutar dan tersimpan untuk episode berikutnya. Seluruh fitur lama tetap ada,
+  termasuk screenshot, PiP, DND, sleep timer, background play, dan equalizer.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

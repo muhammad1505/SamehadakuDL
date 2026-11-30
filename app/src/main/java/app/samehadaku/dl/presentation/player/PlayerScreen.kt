@@ -23,6 +23,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -59,6 +61,7 @@ import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
@@ -70,6 +73,8 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
@@ -88,6 +93,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -105,6 +111,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -115,6 +122,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -146,7 +154,7 @@ import app.samehadaku.dl.presentation.components.SystemOptimizationHint
 import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.components.pressableCombined
 import app.samehadaku.dl.presentation.theme.BrandGold
-import app.samehadaku.dl.presentation.theme.BrandMint
+import app.samehadaku.dl.presentation.theme.accent
 import app.samehadaku.dl.presentation.theme.TextMuted
 import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
@@ -238,17 +246,19 @@ private const val LANDSCAPE_START_MS = 1_500L
 /**
  * Full-screen internal player.
  *
- * Controls are split into three zones so the middle of the picture stays clear:
- * a top bar with the back button, title, decoder, screenshot, DND and PiP; a centre
- * transport row with previous/next episode, ±10s and play; and a bottom bar
- * with the clock above the seek track and a quick-action row for lock,
- * subtitle, audio, episodes and settings. Frame ratio, speed, quality, sleep
- * timer and background play live in the 285dp glass panel, which slides in from
- * the right in landscape and from the bottom in portrait. The picture always
- * fills the window, opens in landscape and then follows the sensor, so there is
- * no fullscreen toggle. A feature that is not in its default state marks its
- * button with a mint tint, and the banner in the middle of the screen says what
- * the last switch did.
+ * The chrome follows one control deck: a top bar with the back button, title,
+ * resolution badge, speed, subtitles, settings and the overflow menu; then a
+ * timeline row with position / duration, the seek track, the decoder badge and
+ * the fit mode; and finally a row with the quick actions, the transport and —
+ * in landscape — the volume slider. On phones held sideways the labelled lock,
+ * PiP, screenshot and DND buttons sit in a rail on the left; portrait keeps
+ * them in the overflow menu. Quality, speed, ratio, subtitle, audio, theme,
+ * sleep timer and background play live in the settings panel, which slides in
+ * from the right in landscape and from the bottom in portrait. The picture
+ * always fills the window, opens in landscape and then follows the sensor, so
+ * there is no fullscreen toggle. A feature that is not in its default state
+ * marks its button with the player accent, and the banner in the middle of the
+ * screen says what the last switch did.
  *
  * Gestures: vertical drag on the left half sets brightness, on the right half
  * sets system volume, horizontal drag scrubs with a time preview, single tap
@@ -290,6 +300,15 @@ fun PlayerScreen(
     var backgroundPlay by remember { mutableStateOf(preferences.backgroundPlay) }
     var subtitleSize by remember { mutableFloatStateOf(preferences.subtitleSize) }
     var subtitleSyncMs by remember { mutableLongStateOf(preferences.subtitleSyncMs) }
+    // The player keeps its own accent palette so the cinema chrome can follow
+    // the reference design without touching the brand cyan of the rest of the app.
+    var playerTheme by remember {
+        mutableStateOf(
+            PlayerTheme.entries.firstOrNull { it.name == preferences.playerTheme } ?: PlayerTheme.NEON,
+        )
+    }
+    val accent = playerTheme.accent
+    var menuOpen by remember { mutableStateOf(false) }
 
     var playerError by remember { mutableStateOf<String?>(null) }
     var decoderFallbackTried by remember { mutableStateOf(false) }
@@ -347,6 +366,19 @@ fun PlayerScreen(
     }
     val maxVolume = remember { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }
 
+    // Mirrors the media stream so the deck slider shows the real level, including
+    // changes made with the hardware keys or the brightness/volume drag gesture.
+    var volumeLevel by remember {
+        mutableFloatStateOf(
+            if (maxVolume <= 0) {
+                0f
+            } else {
+                audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+            },
+        )
+    }
+    var lastAudibleVolume by remember { mutableFloatStateOf(0.5f) }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     val dnd = remember(context) { DoNotDisturb(context) }
     var dndActive by remember { mutableStateOf(dnd.isActive()) }
@@ -373,6 +405,16 @@ fun PlayerScreen(
     fun setVolume(value: Float) {
         val target = (value.coerceIn(0f, 1f) * maxVolume).roundToInt()
         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        volumeLevel = if (maxVolume <= 0) 0f else target.toFloat() / maxVolume
+    }
+
+    fun toggleMute() {
+        if (volumeLevel > 0f) {
+            lastAudibleVolume = volumeLevel
+            setVolume(0f)
+        } else {
+            setVolume(lastAudibleVolume.coerceAtLeast(0.15f))
+        }
     }
 
     fun seekTo(targetMs: Long) {
@@ -554,6 +596,27 @@ fun PlayerScreen(
         setEq(presets[(presets.indexOf(eqPreset) + 1) % presets.size])
     }
 
+    fun cycleSpeed() {
+        val index = PlaybackSpeeds.indexOf(speed).takeIf { it >= 0 } ?: 0
+        speed = PlaybackSpeeds[(index + 1) % PlaybackSpeeds.size]
+        showBanner(
+            Icons.Rounded.Speed,
+            "Kecepatan ${speedLabel(speed)}",
+            "Ketuk pill kecepatan lagi untuk mengganti, tahan untuk panel",
+        )
+    }
+
+    fun cycleResize() {
+        val index = ResizeModes.indexOfFirst { it.first == resizeMode }
+        val (mode, label) = ResizeModes[((index + 1).coerceAtLeast(0)) % ResizeModes.size]
+        resizeMode = mode
+        showBanner(
+            Icons.Rounded.AspectRatio,
+            "Rasio $label",
+            "Ketuk lagi untuk berpindah FIT, ZOOM, dan FILL",
+        )
+    }
+
     fun toggleSubtitles() {
         if (embeddedSubtitles.isEmpty() && subtitleCues.isEmpty()) {
             // Hardsub: nothing to toggle, so the click opens the file loader instead.
@@ -664,6 +727,7 @@ fun PlayerScreen(
     BackHandler {
         when {
             locked -> locked = false
+            menuOpen -> menuOpen = false
             panelTab != null -> panelTab = null
             else -> leave()
         }
@@ -735,6 +799,7 @@ fun PlayerScreen(
 
     // Preferences persist so the next episode keeps the chosen look and sound.
     LaunchedEffect(resizeMode) { preferences.resizeMode = resizeMode }
+    LaunchedEffect(playerTheme) { preferences.playerTheme = playerTheme.name }
     LaunchedEffect(exoPlayer, speed) {
         preferences.speed = speed
         // A decoder switch builds a new player, which starts at 1x.
@@ -885,6 +950,11 @@ fun PlayerScreen(
                 durationMs = exoPlayer.duration.coerceAtLeast(0L)
                 bufferedMs = exoPlayer.bufferedPosition.coerceAtLeast(0L)
                 if (!scrubbing) positionMs = exoPlayer.currentPosition
+                volumeLevel = if (maxVolume <= 0) {
+                    0f
+                } else {
+                    audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+                }
             }
             if (playing) {
                 viewModel.onPosition(
@@ -1171,8 +1241,10 @@ fun PlayerScreen(
         showBanner(Icons.Rounded.Bedtime, "Sleep timer", "Waktu habis, pemutaran dijeda")
     }
 
-    LaunchedEffect(controlsVisible, isPlaying, scrubbing, locked, panelTab, seekPreview) {
-        if (controlsVisible && isPlaying && !scrubbing && !locked && panelTab == null && seekPreview == null) {
+    LaunchedEffect(controlsVisible, isPlaying, scrubbing, locked, panelTab, seekPreview, menuOpen) {
+        if (controlsVisible && isPlaying && !scrubbing && !locked && panelTab == null &&
+            seekPreview == null && !menuOpen
+        ) {
             delay(HUD_HIDE_DELAY_MS)
             controlsVisible = false
         }
@@ -1199,11 +1271,45 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(panelTab) {
-        panelTab?.let { lastPanelTab = it }
+        panelTab?.let {
+            lastPanelTab = it
+            menuOpen = false
+        }
     }
 
     val currentCue = activeTextCue(subtitleCues, positionMs, subtitleSyncMs)
 
+    // Short states for the settings rows, so the panel shows the current value
+    // without opening each tab.
+    val subtitleSummary = when {
+        subtitleMode == SubtitleMode.EXTERNAL -> subtitleLabel ?: "File"
+        subtitleMode == SubtitleMode.OFF -> "Mati"
+        selectedEmbeddedSubtitle != null -> selectedEmbeddedSubtitle?.label ?: "Bawaan"
+        embeddedSubtitles.isNotEmpty() -> "Bawaan"
+        else -> "Hardsub"
+    }
+    val audioSummary = selectedAudio?.label ?: "Default"
+
+    // Resolution badge next to the title, using the chosen cap when the user
+    // picked one and the best track in the file otherwise.
+    val qualityLabel = remember(qualityHeight, videoHeights) {
+        val height = if (qualityHeight > 0) qualityHeight else videoHeights.maxOrNull() ?: 0
+        when {
+            height >= 2160 -> "4K"
+            height >= 1080 -> "FHD"
+            height >= 720 -> "HD"
+            height >= 480 -> "SD"
+            else -> null
+        }
+    }
+    // Phones held sideways can still be only 568dp wide; there the deck drops
+    // the audio pill and the volume slider instead of overlapping the transport.
+    val compactBar = isLandscape && configuration.screenWidthDp < 640
+
+    CompositionLocalProvider(
+        LocalPlayerAccent provides playerTheme.accent,
+        LocalPlayerAccentSecondary provides playerTheme.secondary,
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1309,7 +1415,10 @@ fun PlayerScreen(
                     .pointerInput(locked, panelTab) {
                         if (locked || panelTab != null) return@pointerInput
                         detectTapGestures(
-                            onTap = { controlsVisible = !controlsVisible },
+                            onTap = {
+                                controlsVisible = !controlsVisible
+                                menuOpen = false
+                            },
                             onDoubleTap = { offset ->
                                 val forward = offset.x > size.width / 2f
                                 seekTo(exoPlayer.currentPosition + if (forward) SEEK_STEP_MS else -SEEK_STEP_MS)
@@ -1347,7 +1456,11 @@ fun PlayerScreen(
                         .padding(
                             start = 20.dp,
                             end = 20.dp,
-                            bottom = if (controlsVisible) 132.dp else 44.dp,
+                            bottom = if (controlsVisible) {
+                                if (isLandscape) 136.dp else 186.dp
+                            } else {
+                                44.dp
+                            },
                         ),
                 )
             }
@@ -1360,16 +1473,23 @@ fun PlayerScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(bottom = 96.dp)
+                        .padding(
+                            bottom = if (controlsVisible) {
+                                if (isLandscape) 150.dp else 200.dp
+                            } else {
+                                72.dp
+                            },
+                        )
                         .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
 
-            // Zone 1: top bar. A soft scrim replaces the old floating pill: the
-            // title stays readable over any frame without a dark box sitting in
-            // the middle of the picture. It stays on the end card too so back,
-            // decoder, DND and PiP remain reachable with the system bars hidden.
+            // Zone 1: top bar. Title and episode line sit over a soft scrim,
+            // with the playback speed, subtitles, settings and the overflow
+            // menu on the right. The remaining quick actions move to the left
+            // rail in landscape and into that menu in portrait, so the bar
+            // never crowds a narrow phone.
             AnimatedVisibility(
                 visible = controlsVisible && state.uri != null && !locked,
                 modifier = Modifier.align(Alignment.TopCenter),
@@ -1381,31 +1501,37 @@ fun PlayerScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.80f), Color.Transparent),
+                                listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent),
                             ),
                         )
                         .statusBarsPadding()
-                        .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 14.dp),
+                        .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GlassIconButton(
+                    PlayerCircleButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Kembali dari pemutar",
                         onClick = ::leave,
                         size = 36.dp,
                         iconSize = 19.dp,
-                        touchSize = 46.dp,
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = state.title,
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = state.title,
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            qualityLabel?.let { badge ->
+                                Spacer(Modifier.width(6.dp))
+                                QualityBadge(badge)
+                            }
+                        }
                         Text(
                             text = buildString {
                                 if (state.folderLabel.isNotBlank()) append(state.folderLabel)
@@ -1421,43 +1547,73 @@ fun PlayerScreen(
                         )
                     }
                     Spacer(Modifier.width(6.dp))
-                    // Only the decoder keeps a text badge: its mode is the one
-                    // thing that must be readable without opening a panel.
-                    StateIconButton(
-                        icon = Icons.Rounded.Memory,
-                        contentDescription = "Ganti dekoder, sekarang ${decoderMode.label}",
-                        label = decoderMode.badge,
-                        active = decoderMode != DecoderMode.AUTO,
-                        onClick = ::cycleDecoder,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    GlassIconButton(
-                        icon = Icons.Rounded.DoNotDisturbOn,
-                        contentDescription = if (dndActive) {
-                            "Jangan ganggu aktif, ketuk untuk mematikan"
+                    if (isLandscape) {
+                        PlayerPillButton(
+                            icon = Icons.Rounded.Speed,
+                            text = speedLabel(speed),
+                            contentDescription = "Kecepatan ${speedLabel(speed)}, ketuk untuk mengganti",
+                            onClick = ::cycleSpeed,
+                            onLongClick = { panelTab = PanelTab.SETTINGS },
+                            height = 30.dp,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    PlayerCircleButton(
+                        icon = Icons.Rounded.ClosedCaption,
+                        contentDescription = if (subtitleMode == SubtitleMode.OFF) {
+                            "Subtitle mati, ketuk untuk menyalakan"
                         } else {
-                            "Aktifkan jangan ganggu"
+                            "Subtitle aktif, ketuk untuk mematikan"
                         },
-                        onClick = ::toggleDnd,
-                        tint = if (dndActive) BrandMint else Color.White,
+                        onClick = ::toggleSubtitles,
+                        onLongClick = { panelTab = PanelTab.SUBTITLE },
+                        active = subtitleMode != SubtitleMode.OFF,
                         size = 36.dp,
-                        iconSize = 18.dp,
-                        touchSize = 46.dp,
+                        iconSize = 19.dp,
                     )
                     Spacer(Modifier.width(4.dp))
-                    GlassIconButton(
-                        icon = Icons.Rounded.PhotoCamera,
-                        contentDescription = "Simpan screenshot frame video",
-                        onClick = ::takeScreenshot,
+                    PlayerCircleButton(
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = "Buka setelan pemutar",
+                        onClick = { panelTab = PanelTab.SETTINGS },
                         size = 36.dp,
-                        iconSize = 18.dp,
-                        touchSize = 46.dp,
+                        iconSize = 19.dp,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    PlayerCircleButton(
+                        icon = Icons.Rounded.MoreVert,
+                        contentDescription = "Menu pemutar lainnya",
+                        onClick = { menuOpen = !menuOpen },
+                        active = menuOpen,
+                        size = 36.dp,
+                        iconSize = 19.dp,
+                    )
+                }
+            }
+
+            // Left rail (landscape only): labelled actions that used to be
+            // four anonymous icons in the top bar. Portrait keeps them in the
+            // overflow menu instead, because the video needs that width.
+            if (isLandscape && controlsVisible && state.uri != null && !locked) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 10.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 3.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    RailAction(
+                        icon = Icons.Rounded.Lock,
+                        label = "Kunci",
+                        onClick = ::toggleLock,
                     )
                     if (pipSupported) {
-                        Spacer(Modifier.width(4.dp))
-                        GlassIconButton(
+                        RailAction(
                             icon = Icons.Rounded.PictureInPictureAlt,
-                            contentDescription = "Kecilkan ke Picture-in-Picture",
+                            label = "PiP",
                             onClick = {
                                 if (!PlayerPip.enter(activity)) {
                                     showBanner(
@@ -1467,76 +1623,142 @@ fun PlayerScreen(
                                     )
                                 }
                             },
-                            size = 36.dp,
-                            iconSize = 18.dp,
-                            touchSize = 46.dp,
                         )
                     }
+                    RailAction(
+                        icon = Icons.Rounded.PhotoCamera,
+                        label = "Screenshot",
+                        onClick = ::takeScreenshot,
+                    )
+                    RailAction(
+                        icon = Icons.Rounded.DoNotDisturbOn,
+                        label = "DND",
+                        onClick = ::toggleDnd,
+                        active = dndActive,
+                    )
                 }
             }
 
-            // Zone 2: centre transport. The gap between the five buttons widens
-            // in landscape and stays tight in portrait, so the row never runs
-            // past the edges of a narrow phone.
-            AnimatedVisibility(
-                visible = controlsVisible && state.uri != null && !ended && !locked &&
-                    playerError == null,
-                modifier = Modifier.align(Alignment.Center),
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 18.dp else 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            // Overflow menu: the same settings the reference design keeps in
+            // its gear panel, plus the rail actions on portrait screens.
+            if (menuOpen) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) { detectTapGestures { menuOpen = false } },
+                )
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 58.dp, end = 10.dp)
+                        .width(248.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xF210151C),
+                    contentColor = TextPrimary,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                    shadowElevation = 18.dp,
                 ) {
-                    // Episode navigation stays in reach during playback instead
-                    // of only appearing on the end-of-episode card.
-                    GlassIconButton(
-                        icon = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Episode sebelumnya",
-                        onClick = { openEntry(state.index - 1) },
-                        size = 40.dp,
-                        iconSize = 22.dp,
-                        touchSize = 48.dp,
-                        enabled = state.hasPrevious,
-                    )
-                    GlassIconButton(
-                        icon = Icons.Rounded.Replay10,
-                        contentDescription = "Mundur 10 detik",
-                        onClick = { seekTo(exoPlayer.currentPosition - SEEK_STEP_MS) },
-                        size = 44.dp,
-                        iconSize = 24.dp,
-                        touchSize = 48.dp,
-                    )
-                    GlassIconButton(
-                        icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isPlaying) "Jeda" else "Putar",
-                        onClick = {
-                            if (isPlaying) exoPlayer.pause() else {
-                                if (ended) replay() else exoPlayer.play()
+                    Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                        MenuRow(
+                            icon = Icons.Rounded.HighQuality,
+                            title = "Kualitas video",
+                            value = if (qualityHeight > 0) "${qualityHeight}p" else "Auto",
+                            onClick = {
+                                menuOpen = false
+                                panelTab = PanelTab.SETTINGS
+                            },
+                        )
+                        MenuRow(
+                            icon = Icons.Rounded.Speed,
+                            title = "Kecepatan putaran",
+                            value = speedLabel(speed),
+                            onClick = {
+                                menuOpen = false
+                                panelTab = PanelTab.SETTINGS
+                            },
+                        )
+                        MenuRow(
+                            icon = Icons.Rounded.AspectRatio,
+                            title = "Mode tampilan",
+                            value = resizeLabel(resizeMode),
+                            onClick = {
+                                menuOpen = false
+                                cycleResize()
+                            },
+                        )
+                        MenuRow(
+                            icon = Icons.Rounded.Memory,
+                            title = "Dekoder",
+                            value = decoderMode.label,
+                            active = decoderMode != DecoderMode.AUTO,
+                            onClick = {
+                                menuOpen = false
+                                cycleDecoder()
+                            },
+                        )
+                        MenuRow(
+                            icon = Icons.Rounded.Bedtime,
+                            title = "Sleep timer",
+                            value = sleepOption.label,
+                            active = sleepOption != SleepOption.OFF,
+                            onClick = {
+                                menuOpen = false
+                                sleepOption = sleepOption.next()
+                                if (sleepOption != SleepOption.OFF) {
+                                    showBanner(
+                                        Icons.Rounded.Bedtime,
+                                        "Sleep timer: ${sleepOption.label}",
+                                        "Pemutaran dijeda otomatis saat waktu habis",
+                                    )
+                                }
+                            },
+                        )
+                        if (!isLandscape) {
+                            MenuRow(
+                                icon = Icons.Rounded.Lock,
+                                title = "Kunci layar",
+                                onClick = {
+                                    menuOpen = false
+                                    toggleLock()
+                                },
+                            )
+                            MenuRow(
+                                icon = Icons.Rounded.PhotoCamera,
+                                title = "Screenshot",
+                                onClick = {
+                                    menuOpen = false
+                                    takeScreenshot()
+                                },
+                            )
+                            if (pipSupported) {
+                                MenuRow(
+                                    icon = Icons.Rounded.PictureInPictureAlt,
+                                    title = "Picture-in-Picture",
+                                    onClick = {
+                                        menuOpen = false
+                                        if (!PlayerPip.enter(activity)) {
+                                            showBanner(
+                                                Icons.Rounded.PictureInPictureAlt,
+                                                "PiP tidak bisa dibuka",
+                                                "Perangkat atau pengaturan sistem menolak mode kecil",
+                                            )
+                                        }
+                                    },
+                                )
                             }
-                        },
-                        tint = BrandMint,
-                        size = 58.dp,
-                        iconSize = 30.dp,
-                    )
-                    GlassIconButton(
-                        icon = Icons.Rounded.Forward10,
-                        contentDescription = "Maju 10 detik",
-                        onClick = { seekTo(exoPlayer.currentPosition + SEEK_STEP_MS) },
-                        size = 44.dp,
-                        iconSize = 24.dp,
-                        touchSize = 48.dp,
-                    )
-                    GlassIconButton(
-                        icon = Icons.Rounded.SkipNext,
-                        contentDescription = "Episode berikutnya",
-                        onClick = { openEntry(state.index + 1) },
-                        size = 40.dp,
-                        iconSize = 22.dp,
-                        touchSize = 48.dp,
-                        enabled = state.hasNext,
-                    )
+                            MenuRow(
+                                icon = Icons.Rounded.DoNotDisturbOn,
+                                title = "Jangan ganggu",
+                                value = if (dndActive) "Aktif" else "Mati",
+                                active = dndActive,
+                                onClick = {
+                                    menuOpen = false
+                                    toggleDnd()
+                                },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1556,7 +1778,7 @@ fun PlayerScreen(
                     )
                     Text(
                         text = formatDelta(preview.deltaMs),
-                        color = BrandMint,
+                        color = accent,
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
@@ -1588,10 +1810,10 @@ fun PlayerScreen(
                 }
             }
 
-            // Zone 3: bottom bar. The clock sits above the track, so the action
-            // row spreads edge to edge instead of squeezing the time text until
-            // it disappears. Lock and the two state pills stay on the left;
-            // episodes and settings anchor the right corner.
+            // Zone 3: control deck. The timeline row reads position / duration,
+            // the seek track, then the decoder badge and fit-mode button where
+            // the reference design keeps HW+ and fullscreen. The row below
+            // holds the quick actions, the transport and the volume slider.
             AnimatedVisibility(
                 visible = controlsVisible && state.uri != null && !ended && !locked,
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -1603,121 +1825,200 @@ fun PlayerScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.94f)),
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.95f)),
                             ),
                         )
                         .navigationBarsPadding()
-                        .padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 4.dp),
+                        .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 2.dp),
                 ) {
                     val currentMs = if (scrubbing) scrubPosition else positionMs
                     val remainingMs = (durationMs - currentMs).coerceAtLeast(0L)
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = formatTime(currentMs),
-                            color = Color.White.copy(alpha = 0.92f),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        // Tapping the total swaps it for the time left.
+                        // One clock string; tapping the total swaps it for the
+                        // time left, so the timeline never eats two rows.
                         Text(
                             text = if (showRemaining) {
-                                "-${formatTime(remainingMs)}"
+                                "${formatTime(currentMs)} / -${formatTime(remainingMs)}"
                             } else {
-                                formatTime(durationMs)
+                                "${formatTime(currentMs)} / ${formatTime(durationMs)}"
                             },
-                            color = if (showRemaining) BrandMint else Color.White.copy(alpha = 0.92f),
-                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { showRemaining = !showRemaining }
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                                .padding(horizontal = 2.dp, vertical = 6.dp),
                         )
-                    }
-                    PlayerScrubber(
-                        value = currentMs.toFloat()
-                            .coerceIn(0f, durationMs.coerceAtLeast(1L).toFloat()),
-                        duration = durationMs.coerceAtLeast(1L).toFloat(),
-                        buffered = bufferedMs.toFloat(),
-                        onScrub = {
-                            scrubbing = true
-                            scrubPosition = it.toLong()
-                        },
-                        onScrubFinished = {
-                            seekTo(scrubPosition)
-                            scrubbing = false
-                        },
-                        enabled = durationMs > 0L,
-                        activeColor = BrandMint,
-                        thumbColor = BrandMint,
-                        touchHeight = 36.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                        contentDescription = "Posisi pemutaran video",
-                        stateDescription = "${formatTime(currentMs)} dari ${formatTime(durationMs)}",
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GlassIconButton(
-                            icon = Icons.Rounded.Lock,
-                            contentDescription = "Kunci layar",
-                            onClick = ::toggleLock,
-                            size = 34.dp,
-                            iconSize = 17.dp,
-                            touchSize = 44.dp,
+                        PlayerScrubber(
+                            value = currentMs.toFloat()
+                                .coerceIn(0f, durationMs.coerceAtLeast(1L).toFloat()),
+                            duration = durationMs.coerceAtLeast(1L).toFloat(),
+                            buffered = bufferedMs.toFloat(),
+                            onScrub = {
+                                scrubbing = true
+                                scrubPosition = it.toLong()
+                            },
+                            onScrubFinished = {
+                                seekTo(scrubPosition)
+                                scrubbing = false
+                            },
+                            enabled = durationMs > 0L,
+                            activeColor = accent,
+                            thumbColor = accent,
+                            touchHeight = 32.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 6.dp),
+                            contentDescription = "Posisi pemutaran video",
+                            stateDescription = "${formatTime(currentMs)} dari ${formatTime(durationMs)}",
+                        )
+                        PlayerPillButton(
+                            icon = Icons.Rounded.Memory,
+                            text = decoderMode.badge,
+                            contentDescription = "Dekoder ${decoderMode.label}, ketuk untuk mengganti",
+                            active = decoderMode != DecoderMode.AUTO,
+                            onClick = ::cycleDecoder,
+                            height = 26.dp,
                         )
                         Spacer(Modifier.width(2.dp))
-                        // Hardsub files carry no text track, so the button has to
-                        // stay available: it is also where an external file loads.
-                        StateIconButton(
-                            icon = Icons.Rounded.ClosedCaption,
-                            contentDescription = "Subtitle, tahan untuk pengaturan",
-                            label = when {
-                                embeddedSubtitles.isEmpty() && subtitleCues.isEmpty() -> "HARD"
-                                subtitleMode == SubtitleMode.OFF -> "OFF"
-                                subtitleMode == SubtitleMode.EXTERNAL -> "FILE"
-                                subtitleMode == SubtitleMode.EMBEDDED -> "ON"
-                                else -> "AUTO"
-                            },
-                            active = subtitleMode != SubtitleMode.OFF,
-                            onClick = ::toggleSubtitles,
-                            onLongClick = { panelTab = PanelTab.SUBTITLE },
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        StateIconButton(
-                            icon = Icons.Rounded.GraphicEq,
-                            contentDescription = "Audio ${eqPreset.label}, tahan untuk panel",
-                            label = eqPreset.badge,
-                            active = eqPreset != EqPreset.NORMAL || boostPercent > 100,
-                            onClick = ::cycleEq,
-                            onLongClick = { panelTab = PanelTab.AUDIO },
-                        )
-                        Spacer(Modifier.weight(1f))
-                        StateIconButton(
-                            icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                            contentDescription = "Buka daftar ${state.entries.size} episode",
-                            label = state.entries.size.toString(),
-                            active = panelTab == PanelTab.EPISODES,
-                            onClick = { panelTab = PanelTab.EPISODES },
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        GlassIconButton(
-                            icon = Icons.Rounded.Settings,
-                            contentDescription = "Buka setelan pemutar",
-                            onClick = { panelTab = PanelTab.SETTINGS },
-                            size = 34.dp,
+                        PlayerCircleButton(
+                            icon = Icons.Rounded.AspectRatio,
+                            contentDescription = "Mode ${resizeLabel(resizeMode)}, ketuk untuk mengganti",
+                            onClick = ::cycleResize,
+                            size = 32.dp,
                             iconSize = 17.dp,
-                            touchSize = 44.dp,
+                            touchSize = 40.dp,
                         )
+                    }
+
+                    if (isLandscape) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .padding(start = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                PlayerPillButton(
+                                    icon = Icons.Rounded.Lock,
+                                    text = "Kunci",
+                                    contentDescription = "Kunci layar",
+                                    onClick = ::toggleLock,
+                                )
+                                PlayerPillButton(
+                                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                    text = "Episode",
+                                    value = state.entries.size.toString(),
+                                    contentDescription = "Buka daftar ${state.entries.size} episode",
+                                    active = panelTab == PanelTab.EPISODES,
+                                    onClick = { panelTab = PanelTab.EPISODES },
+                                )
+                                if (!compactBar) {
+                                    PlayerPillButton(
+                                        icon = Icons.Rounded.GraphicEq,
+                                        text = "Audio",
+                                        value = eqPreset.badge,
+                                        contentDescription = "Audio ${eqPreset.label}, tahan untuk panel",
+                                        active = eqPreset != EqPreset.NORMAL || boostPercent > 100,
+                                        onClick = ::cycleEq,
+                                        onLongClick = { panelTab = PanelTab.AUDIO },
+                                    )
+                                }
+                            }
+                            if (playerError == null) {
+                                PlayerTransport(
+                                    modifier = Modifier.align(Alignment.Center),
+                                    isPlaying = isPlaying,
+                                    hasPrevious = state.hasPrevious,
+                                    hasNext = state.hasNext,
+                                    onPrevious = { openEntry(state.index - 1) },
+                                    onNext = { openEntry(state.index + 1) },
+                                    onRewind = { seekTo(exoPlayer.currentPosition - SEEK_STEP_MS) },
+                                    onForward = { seekTo(exoPlayer.currentPosition + SEEK_STEP_MS) },
+                                    onPlayPause = {
+                                        if (isPlaying) {
+                                            exoPlayer.pause()
+                                        } else {
+                                            if (ended) replay() else exoPlayer.play()
+                                        }
+                                    },
+                                )
+                            }
+                            if (!compactBar) {
+                                VolumeControl(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .width(148.dp),
+                                    level = volumeLevel,
+                                    muted = volumeLevel <= 0f,
+                                    onMute = ::toggleMute,
+                                    onVolume = { setVolume(it / 100f) },
+                                )
+                            }
+                        }
+                    } else {
+                        if (playerError == null) {
+                            PlayerTransport(
+                                modifier = Modifier.fillMaxWidth(),
+                                arrangement = Arrangement.Center,
+                                isPlaying = isPlaying,
+                                hasPrevious = state.hasPrevious,
+                                hasNext = state.hasNext,
+                                onPrevious = { openEntry(state.index - 1) },
+                                onNext = { openEntry(state.index + 1) },
+                                onRewind = { seekTo(exoPlayer.currentPosition - SEEK_STEP_MS) },
+                                onForward = { seekTo(exoPlayer.currentPosition + SEEK_STEP_MS) },
+                                onPlayPause = {
+                                    if (isPlaying) {
+                                        exoPlayer.pause()
+                                    } else {
+                                        if (ended) replay() else exoPlayer.play()
+                                    }
+                                },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            PlayerPillButton(
+                                icon = Icons.Rounded.Lock,
+                                text = "Kunci",
+                                contentDescription = "Kunci layar",
+                                onClick = ::toggleLock,
+                            )
+                            PlayerPillButton(
+                                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                text = "Episode",
+                                value = state.entries.size.toString(),
+                                contentDescription = "Buka daftar ${state.entries.size} episode",
+                                active = panelTab == PanelTab.EPISODES,
+                                onClick = { panelTab = PanelTab.EPISODES },
+                            )
+                            PlayerPillButton(
+                                icon = Icons.Rounded.GraphicEq,
+                                text = "Audio",
+                                value = eqPreset.badge,
+                                contentDescription = "Audio ${eqPreset.label}, tahan untuk panel",
+                                active = eqPreset != EqPreset.NORMAL || boostPercent > 100,
+                                onClick = ::cycleEq,
+                                onLongClick = { panelTab = PanelTab.AUDIO },
+                            )
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -1738,7 +2039,7 @@ fun PlayerScreen(
                     Icon(
                         current.icon,
                         contentDescription = null,
-                        tint = BrandMint,
+                        tint = accent,
                         modifier = Modifier.size(15.dp),
                     )
                     Spacer(Modifier.width(7.dp))
@@ -1781,7 +2082,7 @@ fun PlayerScreen(
                     if (state.hasNext && autoNextCountdown > 0) {
                         Text(
                             text = "Episode berikutnya dalam ${autoNextCountdown} detik",
-                            color = BrandMint,
+                            color = accent,
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
@@ -1801,7 +2102,7 @@ fun PlayerScreen(
                                     text = "Putar sekarang",
                                     icon = Icons.Rounded.SkipNext,
                                     onClick = { openEntry(state.index + 1) },
-                                    tint = BrandMint,
+                                    tint = accent,
                                     height = 48.dp,
                                 )
                             }
@@ -1873,7 +2174,7 @@ fun PlayerScreen(
                             unlockVisible = false
                             controlsVisible = true
                         },
-                        tint = BrandMint,
+                        tint = accent,
                         height = 48.dp,
                         modifier = Modifier.align(Alignment.Center),
                     )
@@ -1980,6 +2281,18 @@ fun PlayerScreen(
                                 heights = videoHeights,
                                 qualityHeight = qualityHeight,
                                 onQuality = ::setQuality,
+                                subtitleSummary = subtitleSummary,
+                                audioSummary = audioSummary,
+                                onTab = { panelTab = it },
+                                theme = playerTheme,
+                                onTheme = { chosen ->
+                                    playerTheme = chosen
+                                    showBanner(
+                                        Icons.Rounded.Palette,
+                                        "Tema ${chosen.label}",
+                                        "Warna aksen pemutar berubah, layar lain tetap",
+                                    )
+                                },
                                 backgroundPlay = backgroundPlay,
                                 onMessage = { message ->
                                     showBanner(Icons.Rounded.BatterySaver, "Optimasi sistem", message)
@@ -2027,6 +2340,7 @@ fun PlayerScreen(
             }
         }
     }
+    }
 }
 
 /** Side panel in landscape, bottom sheet in portrait; both expose the same tabs. */
@@ -2062,7 +2376,7 @@ private fun BoxScope.PlayerSidePanel(
         color = Color(0xF210151C),
         contentColor = TextPrimary,
         shape = shape,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
     ) {
         Column(
             modifier = Modifier
@@ -2076,12 +2390,27 @@ private fun BoxScope.PlayerSidePanel(
                     .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(playerAccent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = null,
+                        tint = playerAccent,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
                 Text(
                     text = when (tab) {
                         PanelTab.EPISODES -> "Daftar episode"
                         PanelTab.SUBTITLE -> "Subtitle"
                         PanelTab.AUDIO -> "Audio & EQ"
-                        PanelTab.SETTINGS -> "Setelan"
+                        PanelTab.SETTINGS -> "Pengaturan video"
                     },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -2109,7 +2438,7 @@ private fun BoxScope.PlayerSidePanel(
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
                             .background(
-                                if (selected) BrandMint.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f),
+                                if (selected) playerAccent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f),
                             )
                             .clickable { onTab(item) }
                             .padding(vertical = 7.dp),
@@ -2118,13 +2447,13 @@ private fun BoxScope.PlayerSidePanel(
                         Icon(
                             imageVector = item.icon,
                             contentDescription = null,
-                            tint = if (selected) BrandMint else TextSecondary,
+                            tint = if (selected) playerAccent else TextSecondary,
                             modifier = Modifier.size(17.dp),
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = item.label,
-                            color = if (selected) BrandMint else TextSecondary,
+                            color = if (selected) playerAccent else TextSecondary,
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                         )
@@ -2183,7 +2512,7 @@ private fun ColumnScope.EpisodesTab(
             ) {
                 Text(
                     text = "${index + 1}",
-                    color = if (current) BrandMint else TextMuted,
+                    color = if (current) playerAccent else TextMuted,
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.width(28.dp),
                 )
@@ -2198,7 +2527,7 @@ private fun ColumnScope.EpisodesTab(
                     )
                     Text(
                         text = if (current) "Sedang diputar" else formatBytes(entry.size),
-                        color = if (current) BrandMint else TextSecondary,
+                        color = if (current) playerAccent else TextSecondary,
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
@@ -2206,7 +2535,7 @@ private fun ColumnScope.EpisodesTab(
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
-                        tint = BrandMint,
+                        tint = playerAccent,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -2248,7 +2577,7 @@ private fun ColumnScope.SubtitleTab(
             } else {
                 "Softsub • ${embedded.size} trek teks terbaca"
             },
-            color = if (embedded.isEmpty()) BrandGold else BrandMint,
+            color = if (embedded.isEmpty()) BrandGold else playerAccent,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
         )
@@ -2334,7 +2663,7 @@ private fun ColumnScope.SubtitleTab(
                 )
                 Text(
                     text = formatSync(syncMs),
-                    color = BrandMint,
+                    color = playerAccent,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
@@ -2382,7 +2711,7 @@ private fun SubtitleChoiceRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) BrandMint.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.04f))
+            .background(if (selected) playerAccent.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.04f))
             .clickable(onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2390,7 +2719,7 @@ private fun SubtitleChoiceRow(
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = if (selected) BrandMint else TextPrimary,
+                color = if (selected) playerAccent else TextPrimary,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
@@ -2402,7 +2731,7 @@ private fun SubtitleChoiceRow(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
-                tint = BrandMint,
+                tint = playerAccent,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -2461,11 +2790,11 @@ private fun ColumnScope.AudioTab(
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .background(
-                                if (preset == item) BrandMint.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f),
+                                if (preset == item) playerAccent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f),
                             )
                             .border(
                                 1.dp,
-                                if (preset == item) BrandMint.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.08f),
+                                if (preset == item) playerAccent.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.08f),
                                 RoundedCornerShape(12.dp),
                             )
                             .clickable { onPreset(item) }
@@ -2473,7 +2802,7 @@ private fun ColumnScope.AudioTab(
                     ) {
                         Text(
                             text = item.label,
-                            color = if (preset == item) BrandMint else TextPrimary,
+                            color = if (preset == item) playerAccent else TextPrimary,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -2507,14 +2836,14 @@ private fun ColumnScope.AudioTab(
                         onScrub = { onBand(index, it.roundToInt() - maxDb) },
                         onScrubFinished = {},
                         modifier = Modifier.weight(1f),
-                        activeColor = BrandMint,
-                        thumbColor = BrandMint,
+                        activeColor = playerAccent,
+                        thumbColor = playerAccent,
                         contentDescription = "Band $label",
                         stateDescription = "$level dB",
                     )
                     Text(
                         text = if (level > 0) "+$level" else "$level",
-                        color = if (level != 0) BrandMint else TextSecondary,
+                        color = if (level != 0) playerAccent else TextSecondary,
                         style = MaterialTheme.typography.labelSmall,
                         textAlign = TextAlign.End,
                         modifier = Modifier.width(30.dp),
@@ -2530,7 +2859,7 @@ private fun ColumnScope.AudioTab(
                 )
                 Text(
                     text = "Rata",
-                    color = BrandMint,
+                    color = playerAccent,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
@@ -2549,7 +2878,7 @@ private fun ColumnScope.AudioTab(
             )
             Text(
                 text = "$boost%",
-                color = if (boost > 100) BrandMint else TextSecondary,
+                color = if (boost > 100) playerAccent else TextSecondary,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -2560,8 +2889,8 @@ private fun ColumnScope.AudioTab(
             duration = 50f,
             onScrub = { onBoost(100 + it.roundToInt().coerceIn(0, 50)) },
             onScrubFinished = {},
-            activeColor = BrandMint,
-            thumbColor = BrandMint,
+            activeColor = playerAccent,
+            thumbColor = playerAccent,
             contentDescription = "Loudness boost",
             stateDescription = "$boost%",
         )
@@ -2585,7 +2914,7 @@ private fun AudioRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) BrandMint.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.04f))
+            .background(if (selected) playerAccent.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.04f))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2593,7 +2922,7 @@ private fun AudioRow(
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = if (selected) BrandMint else TextPrimary,
+                color = if (selected) playerAccent else TextPrimary,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -2605,7 +2934,7 @@ private fun AudioRow(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
-                tint = BrandMint,
+                tint = playerAccent,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -2619,6 +2948,11 @@ private fun ColumnScope.SettingsTab(
     heights: List<Int>,
     qualityHeight: Int,
     onQuality: (Int) -> Unit,
+    subtitleSummary: String,
+    audioSummary: String,
+    onTab: (PanelTab) -> Unit,
+    theme: PlayerTheme,
+    onTheme: (PlayerTheme) -> Unit,
     backgroundPlay: Boolean,
     onMessage: (String) -> Unit,
     onBackgroundPlay: () -> Unit,
@@ -2629,64 +2963,110 @@ private fun ColumnScope.SettingsTab(
     resizeMode: Int,
     onResize: (Int) -> Unit,
 ) {
+    // One section opens at a time: the panel stays a short list of rows that
+    // shows the current value, like the reference design, instead of a wall of
+    // chips the user has to scroll past.
+    var expanded by remember { mutableStateOf<SettingsSection?>(null) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .weight(1f)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("Kecepatan", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
-        PlaybackSpeeds.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { value ->
-                    GridChip(
-                        text = speedLabel(value),
-                        selected = speed == value,
-                        onClick = { onSpeed(value) },
-                        modifier = Modifier.weight(1f),
-                    )
+        SettingRow(
+            icon = Icons.Rounded.HighQuality,
+            title = "Kualitas video",
+            value = if (qualityHeight > 0) "${qualityHeight}p" else "Auto",
+            expanded = expanded == SettingsSection.QUALITY,
+            onClick = {
+                expanded = if (expanded == SettingsSection.QUALITY) null else SettingsSection.QUALITY
+            },
+        )
+        if (expanded == SettingsSection.QUALITY) {
+            val qualityOptions = listOf(0) + heights
+            qualityOptions.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { height ->
+                        GridChip(
+                            text = if (height == 0) "Auto" else "${height}p",
+                            selected = qualityHeight == height,
+                            onClick = { onQuality(height) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("Kualitas video", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
-        val qualityOptions = listOf(0) + heights
-        qualityOptions.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { height ->
-                    GridChip(
-                        text = if (height == 0) "Auto" else "${height}p",
-                        selected = qualityHeight == height,
-                        onClick = { onQuality(height) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-        if (heights.size <= 1) {
-            Text(
-                text = "File lokal umumnya hanya punya satu resolusi; pilihan mengikuti track " +
-                    "yang tersedia.",
-                color = TextMuted,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("Rasio layar", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ResizeModes.forEach { (mode, label) ->
-                GridChip(
-                    text = label,
-                    selected = resizeMode == mode,
-                    onClick = { onResize(mode) },
-                    modifier = Modifier.weight(1f),
+            if (heights.size <= 1) {
+                Text(
+                    text = "File lokal umumnya hanya punya satu resolusi; pilihan mengikuti track " +
+                        "yang tersedia.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        SettingRow(
+            icon = Icons.Rounded.Speed,
+            title = "Kecepatan putaran",
+            value = speedLabel(speed),
+            expanded = expanded == SettingsSection.SPEED,
+            onClick = {
+                expanded = if (expanded == SettingsSection.SPEED) null else SettingsSection.SPEED
+            },
+        )
+        if (expanded == SettingsSection.SPEED) {
+            PlaybackSpeeds.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { value ->
+                        GridChip(
+                            text = speedLabel(value),
+                            selected = speed == value,
+                            onClick = { onSpeed(value) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        SettingRow(
+            icon = Icons.Rounded.AspectRatio,
+            title = "Mode tampilan",
+            value = resizeLabel(resizeMode),
+            expanded = expanded == SettingsSection.RATIO,
+            onClick = {
+                expanded = if (expanded == SettingsSection.RATIO) null else SettingsSection.RATIO
+            },
+        )
+        if (expanded == SettingsSection.RATIO) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ResizeModes.forEach { (mode, label) ->
+                    GridChip(
+                        text = label,
+                        selected = resizeMode == mode,
+                        onClick = { onResize(mode) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        SettingRow(
+            icon = Icons.Rounded.ClosedCaption,
+            title = "Subtitle / CC",
+            value = subtitleSummary,
+            onClick = { onTab(PanelTab.SUBTITLE) },
+        )
+        SettingRow(
+            icon = Icons.Rounded.GraphicEq,
+            title = "Track audio",
+            value = audioSummary,
+            onClick = { onTab(PanelTab.AUDIO) },
+        )
+        ThemeSettingRow(theme = theme, onTheme = onTheme)
+        Spacer(Modifier.height(4.dp))
         UtilityCard(
             icon = Icons.Rounded.Headphones,
             title = "Background play",
@@ -2720,14 +3100,153 @@ private fun ColumnScope.SettingsTab(
         Text(
             text = "Background play berjalan lewat layanan media foreground saat aplikasi " +
                 "di rumah atau layar mati; menggeser aplikasi keluar dari Recents " +
-                "menghentikan pemutaran. Tekan lama pill CC/Audio di bar bawah untuk " +
-                "membuka opsi lengkap. Pada perangkat dengan penghemat agresif, izin " +
+                "menghentikan pemutaran. Tahan lama tombol CC atau Audio di dek bawah " +
+                "untuk membuka opsi lengkap. Pada perangkat dengan penghemat agresif, izin " +
                 "baterai di atas tetap diperlukan.",
             color = TextMuted,
             style = MaterialTheme.typography.labelSmall,
         )
     }
 }
+
+/** Sections that open their chips inline inside the settings list. */
+private enum class SettingsSection { QUALITY, SPEED, RATIO }
+
+/**
+ * One settings entry: icon, label, current value and a chevron that turns down
+ * when the chips underneath are open. Rows without [expanded] navigate instead.
+ */
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    value: String,
+    onClick: () -> Unit,
+    expanded: Boolean = false,
+    active: Boolean = false,
+) {
+    val accent = playerAccent
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (active) accent.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.045f))
+            .border(1.dp, Color.White.copy(alpha = 0.07f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(accent.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = title,
+            color = TextPrimary,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            color = TextSecondary,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 104.dp),
+        )
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = TextMuted,
+            modifier = Modifier
+                .padding(start = 2.dp)
+                .size(16.dp)
+                .graphicsLayer { rotationZ = if (expanded) 90f else 0f },
+        )
+    }
+}
+
+/** Theme swatches: the three accent pairs of [PlayerTheme], set in one tap. */
+@Composable
+private fun ThemeSettingRow(
+    theme: PlayerTheme,
+    onTheme: (PlayerTheme) -> Unit,
+) {
+    val accent = playerAccent
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.045f))
+            .border(1.dp, Color.White.copy(alpha = 0.07f), shape)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(accent.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Palette,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = "Tema player",
+            color = TextPrimary,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        PlayerTheme.entries.forEach { entry ->
+            val selected = entry == theme
+            Box(
+                modifier = Modifier
+                    .padding(start = 6.dp)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .clickable { onTheme(entry) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(if (selected) 20.dp else 15.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(entry.accent, entry.secondary)))
+                        .then(
+                            if (selected) {
+                                Modifier.border(1.5.dp, Color.White, CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun UtilityCard(
@@ -2741,10 +3260,10 @@ private fun UtilityCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (active) BrandMint.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.05f))
+            .background(if (active) playerAccent.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.05f))
             .border(
                 1.dp,
-                if (active) BrandMint.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f),
+                if (active) playerAccent.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f),
                 RoundedCornerShape(12.dp),
             )
             .clickable(onClick = onClick)
@@ -2754,7 +3273,7 @@ private fun UtilityCard(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (active) BrandMint else TextSecondary,
+            tint = if (active) playerAccent else TextSecondary,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(10.dp))
@@ -2769,7 +3288,7 @@ private fun UtilityCard(
         }
         Text(
             text = if (active) "AKTIF" else "OFF",
-            color = if (active) BrandMint else TextMuted,
+            color = if (active) playerAccent else TextMuted,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
         )
@@ -2795,18 +3314,18 @@ private fun GridChip(
                 .height(34.dp)
                 .clip(RoundedCornerShape(9.dp))
                 .background(
-                    if (selected) BrandMint.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f),
+                    if (selected) playerAccent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f),
                 )
                 .border(
                     1.dp,
-                    if (selected) BrandMint.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f),
+                    if (selected) playerAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f),
                     RoundedCornerShape(9.dp),
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = text,
-                color = if (selected) BrandMint else TextPrimary,
+                color = if (selected) playerAccent else TextPrimary,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
@@ -2815,23 +3334,84 @@ private fun GridChip(
     }
 }
 
-/**
- * Compact 32dp glass pill holding an icon plus its current mode in 9sp type, so
- * the state is readable straight from the button without a caption hanging
- * under it. Its 44dp touch box keeps the quick-action row reachable without
- * making the pills look heavy over the picture. A long press opens the related
- * panel for the options a cycle cannot reach.
- */
+/** Rounded glass circle used by the top bar, ticker row and transport. */
 @Composable
-private fun StateIconButton(
+private fun PlayerCircleButton(
     icon: ImageVector,
     contentDescription: String,
-    label: String,
-    active: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    tint: Color = Color.White,
+    size: Dp = 38.dp,
+    iconSize: Dp = 19.dp,
+    touchSize: Dp = 46.dp,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val accent = playerAccent
+    val gesture = if (onLongClick != null) {
+        Modifier.pressableCombined(
+            pressedScale = 0.92f,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+    } else {
+        Modifier.pressable(enabled = enabled, pressedScale = 0.92f, onClick = onClick)
+    }
+    Box(
+        modifier = modifier
+            .then(gesture)
+            .defaultMinSize(minWidth = touchSize, minHeight = touchSize),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(
+                    if (active) accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.07f),
+                )
+                .border(
+                    width = 1.dp,
+                    color = if (active) accent.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.10f),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = when {
+                    !enabled -> tint.copy(alpha = 0.35f)
+                    active -> accent
+                    else -> tint
+                },
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
+/**
+ * Labelled glass pill for the deck and the top bar. [value] shows a short mode
+ * next to the label (decoder badge, episode count, EQ preset) and the whole
+ * pill tints with the player accent when [active].
+ */
+@Composable
+private fun PlayerPillButton(
+    icon: ImageVector,
+    text: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    value: String? = null,
+    active: Boolean = false,
+    height: Dp = 34.dp,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val accent = playerAccent
+    val shape = RoundedCornerShape(11.dp)
     val gesture = if (onLongClick != null) {
         Modifier.pressableCombined(
             pressedScale = 0.94f,
@@ -2842,42 +3422,279 @@ private fun StateIconButton(
         Modifier.pressable(pressedScale = 0.94f, onClick = onClick)
     }
     Box(
-        modifier = gesture.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
+        modifier = modifier.defaultMinSize(minHeight = 44.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier
-                .height(32.dp)
+                .height(height)
+                .then(gesture)
                 .clip(shape)
                 .background(
-                    if (active) BrandMint.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f),
+                    if (active) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f),
                 )
                 .border(
                     width = 1.dp,
-                    color = if (active) BrandMint.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f),
+                    color = if (active) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f),
                     shape = shape,
                 )
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (active) BrandMint else Color.White,
+                tint = if (active) accent else Color.White,
                 modifier = Modifier.size(14.dp),
             )
             Text(
-                text = label,
-                color = if (active) BrandMint else Color.White.copy(alpha = 0.92f),
-                fontSize = 9.sp,
+                text = text,
+                color = if (active) accent else Color.White.copy(alpha = 0.95f),
+                fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.3.sp,
+                maxLines = 1,
+            )
+            if (value != null) {
+                Text(
+                    text = value,
+                    color = if (active) accent else TextSecondary,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Gradient play/pause disc at the centre of the deck, as in the reference. */
+@Composable
+private fun PlayButton(
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+) {
+    val accent = playerAccent
+    val secondary = playerAccentSecondary
+    Box(
+        modifier = Modifier
+            .pressable(pressedScale = 0.92f, onClick = onClick)
+            .size(50.dp)
+            .shadow(
+                elevation = 16.dp,
+                shape = CircleShape,
+                ambientColor = accent.copy(alpha = 0.55f),
+                spotColor = secondary.copy(alpha = 0.45f),
+            )
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(accent, secondary)))
+            .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            contentDescription = if (isPlaying) "Jeda" else "Putar",
+            tint = Color.White,
+            modifier = Modifier.size(26.dp),
+        )
+    }
+}
+
+/** Previous, ±10s, play and next; centred in landscape, full row in portrait. */
+@Composable
+private fun PlayerTransport(
+    isPlaying: Boolean,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onRewind: () -> Unit,
+    onForward: () -> Unit,
+    onPlayPause: () -> Unit,
+    modifier: Modifier = Modifier,
+    arrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp),
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = arrangement,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayerCircleButton(
+            icon = Icons.Rounded.SkipPrevious,
+            contentDescription = "Episode sebelumnya",
+            onClick = onPrevious,
+            enabled = hasPrevious,
+            size = 34.dp,
+            iconSize = 20.dp,
+            touchSize = 44.dp,
+        )
+        PlayerCircleButton(
+            icon = Icons.Rounded.Replay10,
+            contentDescription = "Mundur 10 detik",
+            onClick = onRewind,
+            size = 40.dp,
+            iconSize = 22.dp,
+            touchSize = 44.dp,
+        )
+        PlayButton(isPlaying = isPlaying, onClick = onPlayPause)
+        PlayerCircleButton(
+            icon = Icons.Rounded.Forward10,
+            contentDescription = "Maju 10 detik",
+            onClick = onForward,
+            size = 40.dp,
+            iconSize = 22.dp,
+            touchSize = 44.dp,
+        )
+        PlayerCircleButton(
+            icon = Icons.Rounded.SkipNext,
+            contentDescription = "Episode berikutnya",
+            onClick = onNext,
+            enabled = hasNext,
+            size = 34.dp,
+            iconSize = 20.dp,
+            touchSize = 44.dp,
+        )
+    }
+}
+
+/** Mute toggle plus a slim slider for the media stream, landscape only. */
+@Composable
+private fun VolumeControl(
+    level: Float,
+    muted: Boolean,
+    onMute: () -> Unit,
+    onVolume: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = playerAccent
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        PlayerCircleButton(
+            icon = Icons.AutoMirrored.Rounded.VolumeUp,
+            contentDescription = if (muted) "Nyalakan suara" else "Bisukan suara",
+            onClick = onMute,
+            tint = if (muted) TextSecondary else Color.White,
+            size = 30.dp,
+            iconSize = 17.dp,
+            touchSize = 38.dp,
+        )
+        PlayerScrubber(
+            value = (level * 100f).coerceIn(0f, 100f),
+            duration = 100f,
+            onScrub = onVolume,
+            onScrubFinished = {},
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 2.dp),
+            trackColor = Color.White.copy(alpha = 0.22f),
+            activeColor = accent,
+            thumbColor = accent,
+            trackHeight = 3.dp,
+            thumbRadius = 4.dp,
+            touchHeight = 34.dp,
+            contentDescription = "Volume media",
+            stateDescription = "${(level * 100).roundToInt()}%",
+        )
+    }
+}
+
+/** One labelled action in the landscape rail. */
+@Composable
+private fun RailAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    active: Boolean = false,
+) {
+    val accent = playerAccent
+    Column(
+        modifier = Modifier
+            .width(58.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .pressable(pressedScale = 0.92f, onClick = onClick)
+            .padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (active) accent else Color.White,
+            modifier = Modifier.size(19.dp),
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = if (active) accent else Color.White.copy(alpha = 0.88f),
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Row inside the overflow menu; [value] shows the current state on the right. */
+@Composable
+private fun MenuRow(
+    icon: ImageVector,
+    title: String,
+    onClick: () -> Unit,
+    value: String? = null,
+    active: Boolean = false,
+) {
+    val accent = playerAccent
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (active) accent else TextSecondary,
+            modifier = Modifier.size(17.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = title,
+            color = TextPrimary,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (value != null) {
+            Text(
+                text = value,
+                color = if (active) accent else TextSecondary,
+                style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
             )
         }
     }
 }
+
+/** Small resolution badge next to the title (HD, FHD, 4K, SD). */
+@Composable
+private fun QualityBadge(label: String) {
+    val accent = playerAccent
+    val shape = RoundedCornerShape(5.dp)
+    Text(
+        text = label,
+        color = accent,
+        fontSize = 8.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.4.sp,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(shape)
+            .background(accent.copy(alpha = 0.18f))
+            .border(1.dp, accent.copy(alpha = 0.45f), shape)
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+}
+
 
 /** Video codec failures that a software retry can plausibly fix. */
 private fun PlaybackException.isDecoderError(): Boolean = when (errorCode) {
