@@ -154,7 +154,6 @@ import app.samehadaku.dl.presentation.components.SystemOptimizationHint
 import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.components.pressableCombined
 import app.samehadaku.dl.presentation.theme.BrandGold
-import app.samehadaku.dl.presentation.theme.accent
 import app.samehadaku.dl.presentation.theme.TextMuted
 import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
