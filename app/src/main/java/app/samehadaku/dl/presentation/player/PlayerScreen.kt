@@ -232,16 +232,17 @@ private const val LANDSCAPE_START_MS = 1_500L
 /**
  * Full-screen internal player.
  *
- * Controls are split into four zones so nothing overlaps the middle of the
- * picture: a top bar with the back button, title, decoder, playlist and PiP; a
- * centre transport row with previous/next episode and ±10s; a bottom bar with
- * lock, time, subtitle, audio, aspect and settings; and a 285dp glass panel on
- * the right with playlist,
- * subtitle, audio and settings tabs. The picture always fills the window, opens
- * in landscape and then follows the sensor, so there is no fullscreen toggle. A
- * feature that is not in
- * its default state marks its button with a mint tint and a small dot, and the
- * banner in the middle of the screen says what the last switch did.
+ * Controls are split into three zones so the middle of the picture stays clear:
+ * a top bar with the back button, title, decoder, DND and PiP; a centre
+ * transport row with previous/next episode, ±10s and play; and a bottom bar
+ * with the clock above the seek track and a quick-action row for lock,
+ * subtitle, audio, episodes and settings. Frame ratio, speed, quality, sleep
+ * timer and background play live in the 285dp glass panel, which slides in from
+ * the right in landscape and from the bottom in portrait. The picture always
+ * fills the window, opens in landscape and then follows the sensor, so there is
+ * no fullscreen toggle. A feature that is not in its default state marks its
+ * button with a mint tint, and the banner in the middle of the screen says what
+ * the last switch did.
  *
  * Gestures: vertical drag on the left half sets brightness, on the right half
  * sets system volume, horizontal drag scrubs with a time preview, single tap
@@ -436,11 +437,6 @@ fun PlayerScreen(
         preferences.decoderMode = next.name
         controlsVisible = true
         showBanner(Icons.Rounded.Memory, "Dekoder ${next.label}", next.description)
-    }
-
-    fun cycleAspect() {
-        resizeMode = nextResizeMode(resizeMode)
-        showBanner(Icons.Rounded.AspectRatio, "Rasio ${resizeLabel(resizeMode)}", "Tahan ikon untuk panel setelan")
     }
 
     fun setEq(preset: EqPreset) {
@@ -1275,7 +1271,7 @@ fun PlayerScreen(
                         .padding(
                             start = 20.dp,
                             end = 20.dp,
-                            bottom = if (controlsVisible) 116.dp else 44.dp,
+                            bottom = if (controlsVisible) 132.dp else 44.dp,
                         ),
                 )
             }
@@ -1288,34 +1284,43 @@ fun PlayerScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(bottom = 80.dp)
+                        .padding(bottom = 96.dp)
                         .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
 
-            // Zone 1: top bar, at most three icons on the right. It stays on the
-            // end card too so back/playlist/PiP remain reachable with the system
-            // bars hidden.
-            if (controlsVisible && state.uri != null && !locked) {
+            // Zone 1: top bar. A soft scrim replaces the old floating pill: the
+            // title stays readable over any frame without a dark box sitting in
+            // the middle of the picture. It stays on the end card too so back,
+            // decoder, DND and PiP remain reachable with the system bars hidden.
+            AnimatedVisibility(
+                visible = controlsVisible && state.uri != null && !locked,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.80f), Color.Transparent),
+                            ),
+                        )
                         .statusBarsPadding()
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                        .background(Color.Black.copy(alpha = 0.38f), RoundedCornerShape(18.dp))
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                        .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GlassIconButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Kembali dari pemutar",
                         onClick = ::leave,
-                        size = 38.dp,
-                        iconSize = 20.dp,
-                        touchSize = 48.dp,
+                        size = 36.dp,
+                        iconSize = 19.dp,
+                        touchSize = 46.dp,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = state.title,
@@ -1340,6 +1345,8 @@ fun PlayerScreen(
                         )
                     }
                     Spacer(Modifier.width(6.dp))
+                    // Only the decoder keeps a text badge: its mode is the one
+                    // thing that must be readable without opening a panel.
                     StateIconButton(
                         icon = Icons.Rounded.Memory,
                         contentDescription = "Ganti dekoder, sekarang ${decoderMode.label}",
@@ -1347,23 +1354,19 @@ fun PlayerScreen(
                         active = decoderMode != DecoderMode.AUTO,
                         onClick = ::cycleDecoder,
                     )
-                    StateIconButton(
-                        icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                        contentDescription = "Buka playlist ${state.entries.size} episode",
-                        label = state.entries.size.toString(),
-                        active = panelTab == PanelTab.EPISODES,
-                        onClick = { panelTab = PanelTab.EPISODES },
-                    )
-                    StateIconButton(
+                    Spacer(Modifier.width(4.dp))
+                    GlassIconButton(
                         icon = Icons.Rounded.DoNotDisturbOn,
                         contentDescription = if (dndActive) {
                             "Jangan ganggu aktif, ketuk untuk mematikan"
                         } else {
                             "Aktifkan jangan ganggu"
                         },
-                        label = if (dndActive) "DND" else "OFF",
-                        active = dndActive,
                         onClick = ::toggleDnd,
+                        tint = if (dndActive) BrandMint else Color.White,
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        touchSize = 46.dp,
                     )
                     if (pipSupported) {
                         GlassIconButton(
@@ -1378,19 +1381,26 @@ fun PlayerScreen(
                                     )
                                 }
                             },
-                            size = 38.dp,
-                            iconSize = 19.dp,
-                            touchSize = 48.dp,
+                            size = 36.dp,
+                            iconSize = 18.dp,
+                            touchSize = 46.dp,
                         )
                     }
                 }
             }
 
-            // Zone 2: centre transport.
-            if (controlsVisible && state.uri != null && !ended && !locked) {
+            // Zone 2: centre transport. The gap between the five buttons widens
+            // in landscape and stays tight in portrait, so the row never runs
+            // past the edges of a narrow phone.
+            AnimatedVisibility(
+                visible = controlsVisible && state.uri != null && !ended && !locked &&
+                    playerError == null,
+                modifier = Modifier.align(Alignment.Center),
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
                 Row(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 18.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // Episode navigation stays in reach during playback instead
@@ -1492,23 +1502,60 @@ fun PlayerScreen(
                 }
             }
 
-            // Zone 3: bottom bar.
-            if (controlsVisible && state.uri != null && !ended && !locked) {
+            // Zone 3: bottom bar. The clock sits above the track, so the action
+            // row spreads edge to edge instead of squeezing the time text until
+            // it disappears. Lock and the two state pills stay on the left;
+            // episodes and settings anchor the right corner.
+            AnimatedVisibility(
+                visible = controlsVisible && state.uri != null && !ended && !locked,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
                 Column(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.92f)),
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.94f)),
                             ),
                         )
                         .navigationBarsPadding()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 4.dp),
                 ) {
+                    val currentMs = if (scrubbing) scrubPosition else positionMs
+                    val remainingMs = (durationMs - currentMs).coerceAtLeast(0L)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = formatTime(currentMs),
+                            color = Color.White.copy(alpha = 0.92f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        // Tapping the total swaps it for the time left.
+                        Text(
+                            text = if (showRemaining) {
+                                "-${formatTime(remainingMs)}"
+                            } else {
+                                formatTime(durationMs)
+                            },
+                            color = if (showRemaining) BrandMint else Color.White.copy(alpha = 0.92f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showRemaining = !showRemaining }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    }
                     PlayerScrubber(
-                        value = (if (scrubbing) scrubPosition else positionMs)
-                            .toFloat()
+                        value = currentMs.toFloat()
                             .coerceIn(0f, durationMs.coerceAtLeast(1L).toFloat()),
                         duration = durationMs.coerceAtLeast(1L).toFloat(),
                         buffered = bufferedMs.toFloat(),
@@ -1523,47 +1570,26 @@ fun PlayerScreen(
                         enabled = durationMs > 0L,
                         activeColor = BrandMint,
                         thumbColor = BrandMint,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
+                        touchHeight = 36.dp,
+                        modifier = Modifier.fillMaxWidth(),
                         contentDescription = "Posisi pemutaran video",
-                        stateDescription = "${formatTime(if (scrubbing) scrubPosition else positionMs)} " +
-                            "dari ${formatTime(durationMs)}",
+                        stateDescription = "${formatTime(currentMs)} dari ${formatTime(durationMs)}",
                     )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
+                            .height(44.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         GlassIconButton(
                             icon = Icons.Rounded.Lock,
                             contentDescription = "Kunci layar",
                             onClick = ::toggleLock,
-                            size = 36.dp,
-                            iconSize = 18.dp,
-                            touchSize = 48.dp,
+                            size = 34.dp,
+                            iconSize = 17.dp,
+                            touchSize = 44.dp,
                         )
-                        Spacer(Modifier.width(8.dp))
-                        val currentMs = if (scrubbing) scrubPosition else positionMs
-                        val remainingMs = (durationMs - currentMs).coerceAtLeast(0L)
-                        Text(
-                            text = if (showRemaining && durationMs > 0L) {
-                                "-${formatTime(remainingMs)} / ${formatTime(durationMs)}"
-                            } else {
-                                "${formatTime(currentMs)} / ${formatTime(durationMs)}"
-                            },
-                            color = if (showRemaining) BrandMint else Color.White,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            // Let the time shrink on narrow screens instead of
-                            // pushing the four pills and the settings button
-                            // outside the row. Tapping it shows the remaining time.
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { showRemaining = !showRemaining },
-                        )
+                        Spacer(Modifier.width(2.dp))
                         // Hardsub files carry no text track, so the button has to
                         // stay available: it is also where an external file loads.
                         StateIconButton(
@@ -1580,6 +1606,7 @@ fun PlayerScreen(
                             onClick = ::toggleSubtitles,
                             onLongClick = { panelTab = PanelTab.SUBTITLE },
                         )
+                        Spacer(Modifier.width(4.dp))
                         StateIconButton(
                             icon = Icons.Rounded.GraphicEq,
                             contentDescription = "Audio ${eqPreset.label}, tahan untuk panel",
@@ -1588,20 +1615,22 @@ fun PlayerScreen(
                             onClick = ::cycleEq,
                             onLongClick = { panelTab = PanelTab.AUDIO },
                         )
+                        Spacer(Modifier.weight(1f))
                         StateIconButton(
-                            icon = Icons.Rounded.AspectRatio,
-                            contentDescription = "Ganti rasio layar, sekarang ${resizeLabel(resizeMode)}",
-                            label = resizeLabel(resizeMode),
-                            active = resizeMode != AspectRatioFrameLayout.RESIZE_MODE_FIT,
-                            onClick = ::cycleAspect,
+                            icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                            contentDescription = "Buka daftar ${state.entries.size} episode",
+                            label = state.entries.size.toString(),
+                            active = panelTab == PanelTab.EPISODES,
+                            onClick = { panelTab = PanelTab.EPISODES },
                         )
+                        Spacer(Modifier.width(6.dp))
                         GlassIconButton(
                             icon = Icons.Rounded.Settings,
                             contentDescription = "Buka setelan pemutar",
                             onClick = { panelTab = PanelTab.SETTINGS },
-                            size = 38.dp,
-                            iconSize = 19.dp,
-                            touchSize = 48.dp,
+                            size = 34.dp,
+                            iconSize = 17.dp,
+                            touchSize = 44.dp,
                         )
                     }
                 }
@@ -1896,6 +1925,15 @@ fun PlayerScreen(
                                 },
                                 dndActive = dndActive,
                                 onDnd = ::toggleDnd,
+                                resizeMode = resizeMode,
+                                onResize = { mode ->
+                                    resizeMode = mode
+                                    showBanner(
+                                        Icons.Rounded.AspectRatio,
+                                        "Rasio ${resizeLabel(mode)}",
+                                        "Ukuran gambar disesuaikan tanpa mengubah video",
+                                    )
+                                },
                             )
                         }
                 }
@@ -2502,6 +2540,8 @@ private fun ColumnScope.SettingsTab(
     onSleep: () -> Unit,
     dndActive: Boolean,
     onDnd: () -> Unit,
+    resizeMode: Int,
+    onResize: (Int) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -2547,6 +2587,18 @@ private fun ColumnScope.SettingsTab(
                 color = TextMuted,
                 style = MaterialTheme.typography.labelSmall,
             )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text("Rasio layar", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ResizeModes.forEach { (mode, label) ->
+                GridChip(
+                    text = label,
+                    selected = resizeMode == mode,
+                    onClick = { onResize(mode) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         UtilityCard(
@@ -2678,9 +2730,11 @@ private fun GridChip(
 }
 
 /**
- * Glass pill holding an icon plus its current mode in 9sp type, so the state is
- * readable straight from the button without a caption hanging under it.
- * A long press opens the related sheet for the options a cycle cannot reach.
+ * Compact 32dp glass pill holding an icon plus its current mode in 9sp type, so
+ * the state is readable straight from the button without a caption hanging
+ * under it. Its 44dp touch box keeps the quick-action row reachable without
+ * making the pills look heavy over the picture. A long press opens the related
+ * panel for the options a cycle cannot reach.
  */
 @Composable
 private fun StateIconButton(
@@ -2691,7 +2745,7 @@ private fun StateIconButton(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(17.dp)
+    val shape = RoundedCornerShape(16.dp)
     val gesture = if (onLongClick != null) {
         Modifier.pressableCombined(
             pressedScale = 0.94f,
@@ -2702,12 +2756,12 @@ private fun StateIconButton(
         Modifier.pressable(pressedScale = 0.94f, onClick = onClick)
     }
     Box(
-        modifier = gesture.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        modifier = gesture.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier
-                .height(34.dp)
+                .height(32.dp)
                 .clip(shape)
                 .background(
                     if (active) BrandMint.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f),
@@ -2717,7 +2771,7 @@ private fun StateIconButton(
                     color = if (active) BrandMint.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f),
                     shape = shape,
                 )
-                .padding(horizontal = 9.dp),
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -2725,7 +2779,7 @@ private fun StateIconButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = if (active) BrandMint else Color.White,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(14.dp),
             )
             Text(
                 text = label,
@@ -2832,11 +2886,6 @@ private fun speedLabel(speed: Float): String =
 
 private fun resizeLabel(mode: Int): String =
     ResizeModes.firstOrNull { it.first == mode }?.second ?: "FIT"
-
-private fun nextResizeMode(current: Int): Int {
-    val index = ResizeModes.indexOfFirst { it.first == current }
-    return ResizeModes[(index + 1).coerceAtLeast(0) % ResizeModes.size].first
-}
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

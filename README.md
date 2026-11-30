@@ -768,6 +768,21 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   Tutup di dialog pembaruan kini satu ukuran, satu sudut, satu tipografi, dan
   berjajar rapi di kanan.
 
+## Rilis 2.7.23
+
+- Merancang ulang tata letak kontrol pemutar agar lebih mudah dijangkau di
+  portrait maupun landscape. Bar atas hanya berisi tombol kembali, judul
+  episode, dekoder, jangan ganggu, dan Picture-in-Picture, dengan latar gradasi
+  tipis sehingga tidak ada kotak gelap yang menutupi gambar.
+- Bar bawah kini menaruh jam tonton dan durasi di baris sendiri di atas seek
+  bar. Ketuk angka durasi untuk melihat sisa waktu. Deretan tombol di bawahnya
+  berisi kunci, subtitle, audio, daftar episode, dan setelan dengan ukuran
+  sentuh seragam, jadi tidak lagi berdesakan di layar sempit.
+- Rasio layar FIT/ZOOM/FILL dipindah ke panel setelan bersama kecepatan dan
+  kualitas, supaya pilihan yang jarang dipakai tidak menempati bar cepat.
+- Kontrol muncul dan menghilang dengan fade halus; jarak tombol transport
+  menyesuaikan orientasi layar.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
