@@ -755,6 +755,12 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Pemeriksaan manual memakai dialog pembaruan yang sama dengan pemeriksaan
   otomatis, jadi tidak ada menu kembar di Tentang maupun Pengaturan.
 
+## Rilis 2.7.21
+
+- Merapikan panel “Pembaruan aplikasi”: status versi dan tombol “Periksa” kini
+  berada dalam satu baris ringkas dengan tombol pil kecil, tanpa tombol
+  selebar kartu dan paragraf panjang di bawahnya.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

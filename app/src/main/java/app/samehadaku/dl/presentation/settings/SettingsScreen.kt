@@ -118,11 +118,11 @@ private fun updateStatusLabel(state: UpdateCoordinator.UiState): String = when (
     UpdateCoordinator.Phase.AVAILABLE,
     UpdateCoordinator.Phase.DOWNLOADING,
     UpdateCoordinator.Phase.READY,
-    -> "Versi ${state.release?.version ?: "baru"} sedang diproses di dialog pembaruan."
+    -> "Versi ${state.release?.version ?: "baru"} sedang diproses"
 
-    UpdateCoordinator.Phase.ERROR -> state.message ?: "Tidak bisa memeriksa pembaruan."
+    UpdateCoordinator.Phase.ERROR -> state.message ?: "Gagal memeriksa pembaruan."
     UpdateCoordinator.Phase.IDLE ->
-        "Terpasang v${BuildConfig.VERSION_NAME}. Ketuk periksa untuk mencari rilis baru."
+        "Terpasang v${BuildConfig.VERSION_NAME} · dicek otomatis setiap hari"
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -651,42 +651,42 @@ fun SettingsScreen(
             }
 
             item {
+                val busy = updateState.phase == UpdateCoordinator.Phase.CHECKING ||
+                    updateState.phase == UpdateCoordinator.Phase.DOWNLOADING
+                val actionLabel = when (updateState.phase) {
+                    UpdateCoordinator.Phase.CHECKING -> "Memeriksa"
+                    UpdateCoordinator.Phase.DOWNLOADING -> "Mengunduh"
+                    else -> "Periksa"
+                }
                 SettingSection(
                     title = "Pembaruan aplikasi",
-                    subtitle = "Versi baru yang dirilis di GitHub",
+                    subtitle = "Rilis resmi GitHub",
                     icon = Icons.Rounded.SystemUpdateAlt,
                     tint = BrandPrimary,
                     badge = "v${BuildConfig.VERSION_NAME}",
                 ) {
-                    Text(
-                        text = updateStatusLabel(updateState),
-                        color = if (updateState.phase == UpdateCoordinator.Phase.ERROR) {
-                            Danger
-                        } else {
-                            TextSecondary
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    GlassButton(
-                        text = when (updateState.phase) {
-                            UpdateCoordinator.Phase.CHECKING -> "Memeriksa pembaruan…"
-                            else -> "Periksa pembaruan"
-                        },
-                        onClick = viewModel::checkForUpdate,
-                        icon = Icons.Rounded.SystemUpdateAlt,
-                        modifier = Modifier.fillMaxWidth(),
-                        height = 44.dp,
-                        enabled = updateState.phase != UpdateCoordinator.Phase.CHECKING &&
-                            updateState.phase != UpdateCoordinator.Phase.DOWNLOADING,
-                        tint = BrandPrimary,
-                    )
-                    Spacer(Modifier.height(9.dp))
-                    Caption(
-                        "Pemeriksaan otomatis berjalan sekali sehari saat aplikasi dibuka. " +
-                            "Bila ada versi baru, unduhan APK berjalan di dalam aplikasi, " +
-                            "dicek dengan SHA-256 rilis resmi, lalu pemasang Android dibuka.",
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = updateStatusLabel(updateState),
+                            color = if (updateState.phase == UpdateCoordinator.Phase.ERROR) {
+                                Danger
+                            } else {
+                                TextSecondary
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        CompactActionButton(
+                            text = actionLabel,
+                            icon = Icons.Rounded.SystemUpdateAlt,
+                            enabled = !busy,
+                            tint = BrandPrimary,
+                            onClick = viewModel::checkForUpdate,
+                        )
+                    }
                 }
             }
 
@@ -1438,6 +1438,42 @@ internal fun SettingSection(
         }
         Spacer(Modifier.height(13.dp))
         content()
+    }
+}
+
+/** Compact trailing action so announcement rows stay calm instead of stacking huge buttons. */
+@Composable
+private fun CompactActionButton(
+    text: String,
+    icon: ImageVector,
+    enabled: Boolean,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(11.dp)
+    Row(
+        modifier = Modifier
+            .pressable(enabled = enabled, onClick = onClick)
+            .height(34.dp)
+            .clip(shape)
+            .background(tint.copy(alpha = if (enabled) 0.16f else 0.07f))
+            .border(1.dp, tint.copy(alpha = if (enabled) 0.32f else 0.16f), shape)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (enabled) tint else TextMuted,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = text,
+            color = if (enabled) tint else TextMuted,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
