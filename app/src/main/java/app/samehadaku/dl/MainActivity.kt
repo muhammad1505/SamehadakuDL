@@ -64,11 +64,15 @@ class MainActivity : ComponentActivity() {
     private var pendingRoute by mutableStateOf<String?>(null)
     private var externalVideoUri by mutableStateOf<String?>(null)
 
+    /** Set when the update notification was tapped, so the dialog opens itself. */
+    private var pendingUpdateCheck by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sharedUrl = extractSharedUrl(intent)
         pendingRoute = intent?.getStringExtra(EXTRA_OPEN_ROUTE)
         externalVideoUri = extractVideoUri(intent)
+        pendingUpdateCheck = intent?.getBooleanExtra(EXTRA_CHECK_UPDATE, false) == true
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -77,6 +81,7 @@ class MainActivity : ComponentActivity() {
             SamehadakuTheme {
                 // WorkManager runs are inexact and OEMs may freeze them; catch up when
                 // the app becomes visible so new episodes show up without a manual check.
+                var showSplash by rememberSaveable { mutableStateOf(true) }
                 val checkScope = rememberCoroutineScope()
                 val updateScope = rememberCoroutineScope()
                 val storageScope = rememberCoroutineScope()
@@ -84,6 +89,9 @@ class MainActivity : ComponentActivity() {
                     checkScope.launch {
                         runCatching { autoCheckScheduler.runNowIfDue() }
                     }
+                    // A long session can outlive several releases; the coordinator
+                    // throttles this to one lookup every few hours.
+                    if (!showSplash) updateCoordinator.checkForUpdateOnLaunch()
                     // The external player takes the app to the background. On the
                     // way back, credit that sitting to the recorded playback and
                     // catch up on cleanup if WorkManager was frozen.
@@ -92,18 +100,31 @@ class MainActivity : ComponentActivity() {
                         runCatching { smartStorageScheduler.runNowIfDue() }
                     }
                 }
-                var showSplash by rememberSaveable { mutableStateOf(true) }
                 var showUpdateChangelog by rememberSaveable { mutableStateOf(false) }
                 var updateNotes by remember { mutableStateOf(emptyList<app.samehadaku.dl.presentation.about.ReleaseNote>()) }
                 LaunchedEffect(showSplash) {
                     if (showSplash) return@LaunchedEffect
                     // Checked once the brand splash is gone, so a new release is
                     // announced over the app instead of covering the logo.
-                    updateCoordinator.checkForUpdateOnLaunch()
+                    if (pendingUpdateCheck) {
+                        // Tapped the update notification: answer with the dialog
+                        // instead of making the user press "Periksa" again.
+                        pendingUpdateCheck = false
+                        updateCoordinator.checkNow()
+                    } else {
+                        updateCoordinator.checkForUpdateOnLaunch()
+                    }
                     if (settingsRepository.shouldShowChangelog(BuildConfig.VERSION_NAME)) {
                         updateNotes = withContext(Dispatchers.IO) { readReleaseNotes(this@MainActivity) }
                         showUpdateChangelog = true
                     }
+                }
+                LaunchedEffect(pendingUpdateCheck) {
+                    // Warm start: the update notification arrived while the app
+                    // was already running, so the splash effect will not repeat.
+                    if (!pendingUpdateCheck || showSplash) return@LaunchedEffect
+                    pendingUpdateCheck = false
+                    updateCoordinator.checkNow()
                 }
                 Crossfade(
                     targetState = showSplash,
@@ -160,6 +181,7 @@ class MainActivity : ComponentActivity() {
         sharedUrl = extractSharedUrl(intent)
         pendingRoute = intent.getStringExtra(EXTRA_OPEN_ROUTE)
         externalVideoUri = extractVideoUri(intent)
+        pendingUpdateCheck = intent.getBooleanExtra(EXTRA_CHECK_UPDATE, false)
     }
 
     override fun onPictureInPictureModeChanged(
@@ -219,6 +241,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Route opened when the app is launched from a notification. */
         const val EXTRA_OPEN_ROUTE = "app.samehadaku.dl.extra.OPEN_ROUTE"
+
+        /** Asked by the update notification so the dialog opens on arrival. */
+        const val EXTRA_CHECK_UPDATE = "app.samehadaku.dl.extra.CHECK_UPDATE"
         const val ROUTE_SUBSCRIPTIONS = "subscriptions"
         const val ROUTE_CLOUDFLARE = "cloudflare"
         const val ROUTE_QUEUE = "queue"

@@ -62,7 +62,11 @@ class UpdateCheckWorker(
         if (!AppVersion.isNewer(release.version, BuildConfig.VERSION_NAME)) {
             return Result.success()
         }
-        if (settings.currentUpdateNotifiedVersion() == release.version) {
+        // Already announced by an earlier notification, or already shown in the
+        // in-app dialog while the user had the app open.
+        if (settings.currentUpdateNotifiedVersion() == release.version ||
+            settings.currentUpdateShownVersion() == release.version
+        ) {
             return Result.success()
         }
         settings.setUpdateNotifiedVersion(release.version)

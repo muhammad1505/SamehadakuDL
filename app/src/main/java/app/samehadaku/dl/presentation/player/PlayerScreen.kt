@@ -94,8 +94,6 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -2795,15 +2793,16 @@ private fun ColumnScope.SubtitleTab(
                 color = TextSecondary,
                 style = MaterialTheme.typography.labelSmall,
             )
-            Slider(
+            // Same drawing as the playback seek bar, so the panel and the
+            // player bar do not use two different slider styles.
+            PlayerScrubber(
                 value = subtitleBottom,
-                onValueChange = onBottom,
-                valueRange = 0f..0.30f,
-                colors = SliderDefaults.colors(
-                    thumbColor = playerAccent,
-                    activeTrackColor = playerAccent,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.16f),
-                ),
+                duration = MAX_SUBTITLE_BOTTOM,
+                onScrub = onBottom,
+                onScrubFinished = {},
+                activeColor = playerAccent,
+                thumbColor = playerAccent,
+                contentDescription = "Posisi subtitle",
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(

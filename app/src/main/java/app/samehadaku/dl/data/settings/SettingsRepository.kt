@@ -98,6 +98,11 @@ class SettingsRepository @Inject constructor(
         preferences[KEY_UPDATE_NOTIFIED_VERSION]
     }
 
+    /** Version already shown in the in-app update dialog. */
+    val updateShownVersion: Flow<String?> = dataStore.data.map { preferences ->
+        preferences[KEY_UPDATE_SHOWN_VERSION]
+    }
+
     /** Last time the updater looked up the newest release on GitHub. */
     val updateLastCheckAt: Flow<Long> = dataStore.data.map { preferences ->
         preferences[KEY_UPDATE_LAST_CHECK_AT] ?: 0L
@@ -275,6 +280,18 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { preferences -> preferences[KEY_UPDATE_NOTIFIED_VERSION] = version }
     }
 
+    suspend fun currentUpdateShownVersion(): String? = updateShownVersion.first()
+
+    /** The dialog and the background notification keep separate markers. */
+    suspend fun setUpdateShownVersion(version: String) {
+        dataStore.edit { preferences -> preferences[KEY_UPDATE_SHOWN_VERSION] = version }
+    }
+
+    /** "Ingatkan nanti" clears the marker so the same version is shown again. */
+    suspend fun clearUpdateShownVersion() {
+        dataStore.edit { preferences -> preferences.remove(KEY_UPDATE_SHOWN_VERSION) }
+    }
+
     /** "Ingatkan nanti": the same version stays quiet until [until]. */
     suspend fun snoozeUpdate(version: String, until: Long) {
         dataStore.edit { preferences ->
@@ -335,6 +352,7 @@ class SettingsRepository @Inject constructor(
         val KEY_UPDATE_SNOOZED_VERSION = stringPreferencesKey("update_snoozed_version")
         val KEY_UPDATE_SNOOZE_UNTIL = longPreferencesKey("update_snooze_until")
         val KEY_UPDATE_NOTIFIED_VERSION = stringPreferencesKey("update_notified_version")
+        val KEY_UPDATE_SHOWN_VERSION = stringPreferencesKey("update_shown_version")
         val KEY_FAILED_RETRY_ENABLED = booleanPreferencesKey("failed_retry_enabled")
         val KEY_HISTORY_AUTO_CLEAR_DAYS = intPreferencesKey("history_auto_clear_days")
         val KEY_TURBO_DOWNLOADS = booleanPreferencesKey("turbo_downloads")

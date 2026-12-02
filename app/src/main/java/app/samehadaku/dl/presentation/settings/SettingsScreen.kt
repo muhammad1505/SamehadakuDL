@@ -123,7 +123,7 @@ private fun updateStatusLabel(state: UpdateCoordinator.UiState): String = when (
 
     UpdateCoordinator.Phase.ERROR -> state.message ?: "Gagal memeriksa pembaruan."
     UpdateCoordinator.Phase.IDLE ->
-        "Terpasang v${BuildConfig.VERSION_NAME} · dicek otomatis setiap hari"
+        "Terpasang v${BuildConfig.VERSION_NAME} · dicek otomatis di latar belakang"
 }
 
 @OptIn(ExperimentalLayoutApi::class)

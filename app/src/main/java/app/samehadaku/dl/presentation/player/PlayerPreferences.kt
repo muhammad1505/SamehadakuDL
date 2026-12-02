@@ -3,6 +3,9 @@ package app.samehadaku.dl.presentation.player
 import android.content.Context
 import androidx.media3.ui.AspectRatioFrameLayout
 
+/** Highest subtitle lift, as a fraction of the player height. */
+internal const val MAX_SUBTITLE_BOTTOM = 0.30f
+
 /**
  * Player rules the user sets stay in place for the next video. Opening another
  * episode used to snap the scale back to "Pas" and the speed back to 1x, which
@@ -68,7 +71,6 @@ internal class PlayerPreferences(context: Context) {
         const val MAX_SUBTITLE_SYNC = 5_000L
         const val MIN_SUBTITLE_SIZE = 0.6f
         const val MAX_SUBTITLE_SIZE = 2.5f
-        const val MAX_SUBTITLE_BOTTOM = 0.30f
         const val KEY_RESIZE_MODE = "resize_mode"
         const val KEY_SPEED = "speed"
         const val KEY_SUBTITLE_SIZE = "subtitle_size"

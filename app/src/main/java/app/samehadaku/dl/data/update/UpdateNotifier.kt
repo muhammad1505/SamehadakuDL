@@ -36,7 +36,7 @@ class UpdateNotifier @Inject constructor(
                 append(release.notes.joinToString("\n") { note -> "• $note" })
                 append("\n\n")
             }
-            append("Buka Pengaturan untuk mengunduh dan memasang APK terbaru.")
+            append("Ketuk notifikasi ini untuk mengunduh dan memasang APK terbaru.")
         }
         inbox.add(
             kind = AppNotificationKind.INFO,
@@ -52,6 +52,9 @@ class UpdateNotifier @Inject constructor(
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_OPEN_ROUTE, MainActivity.ROUTE_SETTINGS)
+            // The dialog asks GitHub again, so tapping the notification answers
+            // with the download sheet instead of an empty settings card.
+            putExtra(MainActivity.EXTRA_CHECK_UPDATE, true)
         }
         val pendingIntent = PendingIntent.getActivity(
             context,

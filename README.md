@@ -893,6 +893,20 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   digeser, serta bagian yang sudah ter-buffer diberi warna aksen tipis supaya
   tidak menyatu dengan sisa trek.
 
+## Rilis 2.7.34
+
+- Pembaruan aplikasi sekarang muncul sendiri, tanpa harus menekan “Periksa”.
+  Pemeriksaan tidak lagi dibatasi sekali sehari: saat aplikasi dibuka atau
+  dikembalikan ke depan, rilis baru dicek paling sering tiap tiga jam, dan
+  pemeriksaan latar belakang berjalan tiap enam jam (sebelumnya 24 jam) sehingga
+  WorkManager tidak lagi menundanya sampai berhari-hari. Satu versi tetap hanya
+  diumumkan sekali sampai kamu memilih unduh atau “Ingatkan nanti”.
+- Mengetuk notifikasi “Pembaruan X tersedia” langsung membuka dialog unduhan,
+  bukan sekadar halaman Pengaturan yang masih harus diperiksa manual.
+- Penggeser “Posisi subtitle” kini memakai gaya yang sama dengan bilah progres
+  pemutar: trek tipis, kenop kecil, dan halo saat digeser, jadi tidak ada dua
+  jenis slider yang berbeda di dalam pemutar.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

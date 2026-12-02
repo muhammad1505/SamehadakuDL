@@ -49,24 +49,20 @@ class UpdateCoordinator @Inject constructor(
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
-    private var launchCheckDone = false
-
-    /** Called once after the splash so the announcement never covers the logo. */
+    /**
+     * Called after the splash and every time the app returns to the foreground.
+     *
+     * The lookup itself is now cheap and only throttled for a few hours: the old
+     * one-a-day cooldown meant a release published after the last lookup stayed
+     * invisible until the user pressed "Periksa" by hand. What is deduplicated is
+     * the announcement, not the network call, so the dialog still appears once per
+     * version until the user acts on it.
+     */
     fun checkForUpdateOnLaunch() {
-        if (launchCheckDone) return
-        launchCheckDone = true
         scope.launch {
             val now = System.currentTimeMillis()
             if (now < settings.currentUpdateSnoozeUntil()) return@launch
-            // The background worker may have announced a version since the last
-            // lookup; showing the dialog is exactly what that notification points
-            // at, so the daily cooldown does not apply to that announcement.
-            val announced = settings.currentUpdateNotifiedVersion()
-            val announcedIsNewer = announced != null &&
-                AppVersion.isNewer(announced, BuildConfig.VERSION_NAME)
-            if (!announcedIsNewer && now - settings.currentUpdateLastCheckAt() < CHECK_INTERVAL_MS) {
-                return@launch
-            }
+            if (now - settings.currentUpdateLastCheckAt() < LOOKUP_INTERVAL_MS) return@launch
             check(manual = false)
         }
     }
@@ -118,6 +114,8 @@ class UpdateCoordinator @Inject constructor(
                     version = release.version,
                     until = System.currentTimeMillis() + SNOOZE_MS,
                 )
+                // Allow the dialog to come back once the snooze expires.
+                settings.clearUpdateShownVersion()
             }
             _state.update { UiState() }
         }
@@ -141,6 +139,8 @@ class UpdateCoordinator @Inject constructor(
     private suspend fun check(manual: Boolean) {
         val current = _state.value
         if (current.phase == Phase.DOWNLOADING || current.phase == Phase.CHECKING) return
+        // Do not close a sheet the user is still reading when a quiet lookup runs.
+        if (!manual && current.visible) return
         _state.update {
             it.copy(visible = manual, phase = Phase.CHECKING, message = null)
         }
@@ -164,24 +164,34 @@ class UpdateCoordinator @Inject constructor(
             !AppVersion.isNewer(release.version, BuildConfig.VERSION_NAME) -> _state.update {
                 it.copy(
                     visible = manual,
-                    phase = Phase.ERROR,
+                    // A silent "nothing new" is not an error; showing the settings
+                    // card in red after every automatic lookup confused the state.
+                    phase = if (manual) Phase.ERROR else Phase.IDLE,
                     message = if (manual) {
                         "Kamu sudah memakai versi terbaru (${BuildConfig.VERSION_NAME})."
                     } else {
                         null
                     },
+                    release = null,
                 )
             }
 
-            else -> _state.update {
-                it.copy(visible = true, phase = Phase.AVAILABLE, release = release)
+            // Already shown once and not acted on; quiet lookups stay quiet.
+            !manual && settings.currentUpdateShownVersion() == release.version ->
+                _state.update { UiState() }
+
+            else -> {
+                if (!manual) settings.setUpdateShownVersion(release.version)
+                _state.update {
+                    it.copy(visible = true, phase = Phase.AVAILABLE, release = release)
+                }
             }
         }
     }
 
     private companion object {
-        /** One lookup per day is enough for a project that ships a few builds a week. */
-        val CHECK_INTERVAL_MS = TimeUnit.HOURS.toMillis(24)
+        /** Lookups are throttled a little; the background worker covers a closed app. */
+        val LOOKUP_INTERVAL_MS = TimeUnit.HOURS.toMillis(3)
 
         val SNOOZE_MS = TimeUnit.HOURS.toMillis(24)
     }
