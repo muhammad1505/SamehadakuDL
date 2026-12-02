@@ -826,7 +826,11 @@ fun PlayerScreen(
         // A decoder switch builds a new player, which starts at 1x.
         exoPlayer.setPlaybackSpeed(speed)
     }
-    LaunchedEffect(subtitleSize) { preferences.subtitleSize = subtitleSize }
+    LaunchedEffect(subtitleSize) {
+        preferences.subtitleSize = subtitleSize
+        // Keep the embedded renderer in step with the side-loaded text size.
+        playerViewRef.value?.configureEmbeddedSubtitles(subtitleSize)
+    }
     LaunchedEffect(subtitleSyncMs) { preferences.subtitleSyncMs = subtitleSyncMs }
     LaunchedEffect(eqPreset, boostPercent, eqBands) {
         preferences.loudnessBoost = boostPercent
@@ -1351,6 +1355,9 @@ fun PlayerScreen(
                 factory = { ctx ->
                     (LayoutInflater.from(ctx).inflate(R.layout.view_player, null) as PlayerView).apply {
                         player = exoPlayer
+                        // Soft subtitles keep Media3's default black box unless
+                        // the embedded renderer is styled like our own text.
+                        configureEmbeddedSubtitles(subtitleSize)
                     }
                 },
                 update = { playerView ->

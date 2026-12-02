@@ -856,6 +856,12 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   poster yang tersimpan, lengkap dengan tombol bersihkan. Menghapus cache tidak
   menyentuh video unduhan; poster diunduh lagi saat dibutuhkan.
 
+## Rilis 2.7.30
+
+- Subtitle bawaan video (softsub) kini tampil sebagai teks putih dengan bayangan
+  tipis, tanpa kotak hitam di belakangnya. Ukuran teksnya tetap mengikuti pilihan
+  S/M/L di pemutar, sama seperti subtitle dari file.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
