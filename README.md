@@ -862,6 +862,17 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   tipis, tanpa kotak hitam di belakangnya. Ukuran teksnya tetap mengikuti pilihan
   S/M/L di pemutar, sama seperti subtitle dari file.
 
+## Rilis 2.7.31
+
+- Pemeriksaan pembaruan aplikasi kini berjalan harian di latar lewat WorkManager,
+  jadi rilis baru tetap diketahui meski aplikasi jarang dibuka. Saat ada versi
+  baru, muncul notifikasi “Pembaruan X tersedia”; ketuk untuk membuka Pengaturan
+  dan mengunduh APK-nya. Satu versi hanya diberitahukan sekali, dan pilihan
+  “Ingatkan nanti” tetap menundanya sehari.
+- Pemeriksaan yang gagal karena koneksi tidak lagi dihitung sebagai pemeriksaan
+  hari itu, sehingga percobaan berikutnya tidak tertunda 24 jam. Dialog pembaruan
+  juga langsung tampil saat aplikasi dibuka setelah notifikasi versi baru masuk.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

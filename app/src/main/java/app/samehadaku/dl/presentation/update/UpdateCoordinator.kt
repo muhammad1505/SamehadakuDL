@@ -58,7 +58,15 @@ class UpdateCoordinator @Inject constructor(
         scope.launch {
             val now = System.currentTimeMillis()
             if (now < settings.currentUpdateSnoozeUntil()) return@launch
-            if (now - settings.currentUpdateLastCheckAt() < CHECK_INTERVAL_MS) return@launch
+            // The background worker may have announced a version since the last
+            // lookup; showing the dialog is exactly what that notification points
+            // at, so the daily cooldown does not apply to that announcement.
+            val announced = settings.currentUpdateNotifiedVersion()
+            val announcedIsNewer = announced != null &&
+                AppVersion.isNewer(announced, BuildConfig.VERSION_NAME)
+            if (!announcedIsNewer && now - settings.currentUpdateLastCheckAt() < CHECK_INTERVAL_MS) {
+                return@launch
+            }
             check(manual = false)
         }
     }
@@ -137,7 +145,9 @@ class UpdateCoordinator @Inject constructor(
             it.copy(visible = manual, phase = Phase.CHECKING, message = null)
         }
         val release = runCatching { repository.latestRelease() }.getOrNull()
-        settings.setUpdateLastCheckAt(System.currentTimeMillis())
+        // A failed lookup must not count as today's check; otherwise one offline
+        // launch keeps the announcement away for another 24 hours.
+        if (release != null) settings.setUpdateLastCheckAt(System.currentTimeMillis())
         when {
             release == null -> _state.update {
                 it.copy(

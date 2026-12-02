@@ -223,6 +223,7 @@ class MainActivity : ComponentActivity() {
         const val ROUTE_CLOUDFLARE = "cloudflare"
         const val ROUTE_QUEUE = "queue"
         const val ROUTE_SMART_STORAGE = "smart-storage"
+        const val ROUTE_SETTINGS = "settings"
 
         private const val NOTIFICATION_PERMISSION_REQUEST = 1001
     }

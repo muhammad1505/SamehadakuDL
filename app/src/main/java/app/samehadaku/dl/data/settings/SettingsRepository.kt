@@ -93,6 +93,11 @@ class SettingsRepository @Inject constructor(
         preferences[KEY_AUTO_CHECK_DEFER_UNTIL] ?: 0L
     }
 
+    /** Version last announced by the background update check. */
+    val updateNotifiedVersion: Flow<String?> = dataStore.data.map { preferences ->
+        preferences[KEY_UPDATE_NOTIFIED_VERSION]
+    }
+
     /** Last time the updater looked up the newest release on GitHub. */
     val updateLastCheckAt: Flow<Long> = dataStore.data.map { preferences ->
         preferences[KEY_UPDATE_LAST_CHECK_AT] ?: 0L
@@ -263,6 +268,13 @@ class SettingsRepository @Inject constructor(
 
     suspend fun currentUpdateSnoozeUntil(): Long = updateSnoozeUntil.first()
 
+    /** Version already announced by the background check, so it is not repeated. */
+    suspend fun currentUpdateNotifiedVersion(): String? = updateNotifiedVersion.first()
+
+    suspend fun setUpdateNotifiedVersion(version: String) {
+        dataStore.edit { preferences -> preferences[KEY_UPDATE_NOTIFIED_VERSION] = version }
+    }
+
     /** "Ingatkan nanti": the same version stays quiet until [until]. */
     suspend fun snoozeUpdate(version: String, until: Long) {
         dataStore.edit { preferences ->
@@ -322,6 +334,7 @@ class SettingsRepository @Inject constructor(
         val KEY_UPDATE_LAST_CHECK_AT = longPreferencesKey("update_last_check_at")
         val KEY_UPDATE_SNOOZED_VERSION = stringPreferencesKey("update_snoozed_version")
         val KEY_UPDATE_SNOOZE_UNTIL = longPreferencesKey("update_snooze_until")
+        val KEY_UPDATE_NOTIFIED_VERSION = stringPreferencesKey("update_notified_version")
         val KEY_FAILED_RETRY_ENABLED = booleanPreferencesKey("failed_retry_enabled")
         val KEY_HISTORY_AUTO_CLEAR_DAYS = intPreferencesKey("history_auto_clear_days")
         val KEY_TURBO_DOWNLOADS = booleanPreferencesKey("turbo_downloads")

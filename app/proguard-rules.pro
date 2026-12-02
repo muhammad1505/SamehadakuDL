@@ -13,6 +13,9 @@
 -keep class app.samehadaku.dl.data.smartstorage.SmartStorageWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
+-keep class app.samehadaku.dl.data.update.UpdateCheckWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
 
 # Enum names are persisted as JSON (download state, host, notification kind,
 # cleanup reason). Renaming the constants would make existing history unreadable.

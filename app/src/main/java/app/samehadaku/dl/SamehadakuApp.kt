@@ -7,6 +7,7 @@ import app.samehadaku.dl.core.AppLog
 import app.samehadaku.dl.data.autocheck.AutoCheckScheduler
 import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.smartstorage.SmartStorageScheduler
+import app.samehadaku.dl.data.update.UpdateCheckScheduler
 import app.samehadaku.dl.domain.usecase.AutoRetryFailedUseCase
 import app.samehadaku.dl.presentation.player.DoNotDisturb
 import dagger.hilt.android.HiltAndroidApp
@@ -32,6 +33,9 @@ class SamehadakuApp : Application() {
     @Inject
     lateinit var smartStorageScheduler: SmartStorageScheduler
 
+    @Inject
+    lateinit var updateCheckScheduler: UpdateCheckScheduler
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -54,6 +58,9 @@ class SamehadakuApp : Application() {
             // Smart Storage cleanup is separate from the network check: it only
             // touches files the user opted in to remove.
             runCatching { smartStorageScheduler.sync() }
+            // A release published while the app is closed is announced by a
+            // notification instead of waiting for the next manual launch.
+            runCatching { updateCheckScheduler.sync() }
             // The due check runs from MainActivity's ON_RESUME. Doing it here as
             // well made a cold start enqueue the same check twice.
         }
