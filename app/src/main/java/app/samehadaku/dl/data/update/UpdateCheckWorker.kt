@@ -15,9 +15,11 @@ import timber.log.Timber
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface UpdateCheckEntryPoint {
-    fun repository(): UpdateRepository
-    fun settings(): SettingsRepository
-    fun notifier(): UpdateNotifier
+    // Method names must differ from the other worker entry points; Hilt merges
+    // them into one generated component and rejects duplicate getter names.
+    fun updateRepository(): UpdateRepository
+    fun updateSettings(): SettingsRepository
+    fun updateNotifier(): UpdateNotifier
 }
 
 /**
@@ -39,13 +41,13 @@ class UpdateCheckWorker(
             applicationContext,
             UpdateCheckEntryPoint::class.java,
         )
-        val settings = entry.settings()
+        val settings = entry.updateSettings()
         val now = System.currentTimeMillis()
         // "Ingatkan nanti" parks both the dialog and this notification.
         if (now < settings.currentUpdateSnoozeUntil()) return Result.success()
 
         val release = try {
-            entry.repository().latestRelease()
+            entry.updateRepository().latestRelease()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -64,7 +66,7 @@ class UpdateCheckWorker(
             return Result.success()
         }
         settings.setUpdateNotifiedVersion(release.version)
-        entry.notifier().notifyUpdateAvailable(release)
+        entry.updateNotifier().notifyUpdateAvailable(release)
         Timber.d("Update available: %s", release.version)
         return Result.success()
     }
