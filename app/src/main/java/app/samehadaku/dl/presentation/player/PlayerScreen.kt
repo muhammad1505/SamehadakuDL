@@ -1377,12 +1377,18 @@ fun PlayerScreen(
                         // touch it. Its renderer is hidden and the app's text
                         // layer draws the cues instead.
                         subtitleView?.visibility = View.GONE
+                        styleEmbeddedSubtitles(subtitleSize)
                     }
                 },
                 update = { playerView ->
                     playerViewRef.value = playerView
                     playerView.player = exoPlayer
                     playerView.resizeMode = resizeMode
+                    // The overlay that draws softsubs is not composed inside
+                    // Picture-in-Picture, so Media3 takes over there.
+                    playerView.subtitleView?.visibility =
+                        if (PlayerPip.inPip) View.VISIBLE else View.GONE
+                    playerView.styleEmbeddedSubtitles(subtitleSize)
                     // Only hold the display awake while something is actually
                     // moving. The unconditional keepScreenOn flag kept the panel
                     // lit after a pause or when the episode had ended.
