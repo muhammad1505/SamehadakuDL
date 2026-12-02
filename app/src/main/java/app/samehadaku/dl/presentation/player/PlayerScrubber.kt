@@ -54,8 +54,8 @@ internal fun PlayerScrubber(
     bufferedColor: Color = Color.White.copy(alpha = 0.42f),
     activeColor: Color = Color.White,
     thumbColor: Color = Color.White,
-    trackHeight: Dp = 3.dp,
-    thumbRadius: Dp = 5.dp,
+    trackHeight: Dp = 4.dp,
+    thumbRadius: Dp = 6.dp,
     touchHeight: Dp = 34.dp,
     contentDescription: String = "Posisi pemutaran",
     stateDescription: String? = null,
@@ -139,6 +139,15 @@ internal fun PlayerScrubber(
                 )
             }
 
+            // A soft halo under the knob while dragging makes the handle easier
+            // to follow without thickening the whole track.
+            if (dragging) {
+                drawCircle(
+                    color = thumbColor.copy(alpha = 0.20f),
+                    radius = radiusPx * 2.4f,
+                    center = Offset(knobX, centerY),
+                )
+            }
             segment(rightEdge, endX, trackColor)
             if (buffered > 0f && duration > 0f) {
                 val bufferedX = startX + span * (buffered / duration).coerceIn(0f, 1f)

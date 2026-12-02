@@ -882,6 +882,17 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   bar dan teksnya naik saat kontrol pemutar tampil agar tidak tertutup. Pilihan
   ukuran S/M/L sekarang juga berlaku untuk subtitle bawaan.
 
+## Rilis 2.7.33
+
+- Penggeser posisi subtitle sekarang benar-benar bekerja untuk subtitle bawaan.
+  Media3 ternyata selalu mengunci posisi lewat `Cue.line`, jadi teks softsub
+  dibaca dari pemutar dan digambar oleh lapisan teks aplikasi: ukuran S/M/L,
+  posisi 0–30%, dan jarak aman dari tepi bawah kini berlaku sama untuk softsub
+  maupun file SRT/VTT/ASS.
+- Bilah progres pemutaran dibuat lebih tebal (4dp) dengan kenop 6dp dan halo saat
+  digeser, serta bagian yang sudah ter-buffer diberi warna aksen tipis supaya
+  tidak menyatu dengan sisa trek.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

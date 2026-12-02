@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.TextureView
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -149,6 +150,7 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -363,6 +365,10 @@ fun PlayerScreen(
     var subtitleUri by remember { mutableStateOf<Uri?>(null) }
     var subtitleLabel by remember { mutableStateOf<String?>(null) }
     var subtitleCues by remember { mutableStateOf<List<TextCue>>(emptyList()) }
+    // Softsub text read from the player instead of letting Media3 paint it:
+    // the parsers always set Cue.line, so Media3's own position settings are
+    // ignored and the app's text layer would have no control over the caption.
+    var embeddedCueText by remember { mutableStateOf("") }
     var subtitleLoading by remember { mutableStateOf(false) }
     var subtitleMode by remember { mutableStateOf(SubtitleMode.AUTO) }
     var embeddedSubtitles by remember { mutableStateOf<List<SubtitleTrackOption>>(emptyList()) }
@@ -465,6 +471,7 @@ fun PlayerScreen(
         subtitleUri = null
         subtitleLabel = null
         subtitleCues = emptyList()
+        embeddedCueText = ""
         subtitleMode = SubtitleMode.AUTO
         selectedEmbeddedSubtitle = null
         selectedAudio = null
@@ -499,6 +506,7 @@ fun PlayerScreen(
         // replacement instead of offering stale selections.
         selectedEmbeddedSubtitle = null
         selectedAudio = null
+        embeddedCueText = ""
         audioOptions = emptyList()
         embeddedSubtitles = emptyList()
         videoHeights = emptyList()
@@ -1060,6 +1068,12 @@ fun PlayerScreen(
                 }
             }
 
+            override fun onCues(cueGroup: CueGroup) {
+                embeddedCueText = cueGroup.cues
+                    .mapNotNull { cue -> cue.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } }
+                    .joinToString("\n")
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 val options = mutableListOf<AudioOption>()
                 val heights = mutableListOf<Int>()
@@ -1317,7 +1331,7 @@ fun PlayerScreen(
     }
 
     val currentCue = activeTextCue(subtitleCues, positionMs, subtitleSyncMs)
-    // User-chosen lift, shared by the side-loaded text and the embedded renderer.
+    // User-chosen lift, shared by the side-loaded text and the softsub cues.
     val subtitleLift = (configuration.screenHeightDp * subtitleBottom).dp
 
     // Short states for the settings rows, so the panel shows the current value
@@ -1358,34 +1372,17 @@ fun PlayerScreen(
                 factory = { ctx ->
                     (LayoutInflater.from(ctx).inflate(R.layout.view_player, null) as PlayerView).apply {
                         player = exoPlayer
-                        // Soft subtitles keep Media3's default black box unless
-                        // the embedded renderer is styled like our own text.
-                        configureEmbeddedSubtitles(
-                            sizeFactor = subtitleSize,
-                            bottomPaddingFraction = embeddedSubtitleBottomFraction(
-                                controlsVisible = controlsVisible,
-                                isLandscape = isLandscape,
-                                screenHeightDp = configuration.screenHeightDp,
-                                extraFraction = subtitleBottom,
-                            ),
-                        )
+                        // Media3 paints softsubs itself, always anchored to the
+                        // cue's own line, so size and position settings cannot
+                        // touch it. Its renderer is hidden and the app's text
+                        // layer draws the cues instead.
+                        subtitleView?.visibility = View.GONE
                     }
                 },
                 update = { playerView ->
                     playerViewRef.value = playerView
                     playerView.player = exoPlayer
                     playerView.resizeMode = resizeMode
-                    // Size and position are live: the panel slider updates this
-                    // without rebuilding the view or the player.
-                    playerView.configureEmbeddedSubtitles(
-                        sizeFactor = subtitleSize,
-                        bottomPaddingFraction = embeddedSubtitleBottomFraction(
-                            controlsVisible = controlsVisible,
-                            isLandscape = isLandscape,
-                            screenHeightDp = configuration.screenHeightDp,
-                            extraFraction = subtitleBottom,
-                        ),
-                    )
                     // Only hold the display awake while something is actually
                     // moving. The unconditional keepScreenOn flag kept the panel
                     // lit after a pause or when the episode had ended.
@@ -1498,9 +1495,14 @@ fun PlayerScreen(
                 )
             }
 
-            currentCue?.let { cue ->
+            val subtitleLine = when (subtitleMode) {
+                SubtitleMode.OFF -> null
+                SubtitleMode.EXTERNAL -> currentCue?.text
+                else -> embeddedCueText.takeIf { it.isNotBlank() }
+            }
+            subtitleLine?.let { line ->
                 Text(
-                    text = cue.text,
+                    text = line,
                     color = Color.White,
                     textAlign = TextAlign.Center,
                     style = TextStyle(
@@ -2003,7 +2005,11 @@ fun PlayerScreen(
                             enabled = durationMs > 0L,
                             activeColor = accent,
                             thumbColor = accent,
-                            touchHeight = 32.dp,
+                            trackColor = Color.White.copy(alpha = 0.20f),
+                            bufferedColor = accent.copy(alpha = 0.32f),
+                            trackHeight = 4.dp,
+                            thumbRadius = 6.dp,
+                            touchHeight = 34.dp,
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(horizontal = 6.dp),
