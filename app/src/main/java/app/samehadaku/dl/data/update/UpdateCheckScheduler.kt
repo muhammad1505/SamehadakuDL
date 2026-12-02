@@ -35,7 +35,7 @@ class UpdateCheckScheduler @Inject constructor(
         .build()
 
     /** Idempotent: registers the daily work once and leaves it alone afterwards. */
-    fun sync() {
+    suspend fun sync() {
         val alreadyScheduled = runCatching {
             workManager.getWorkInfosForUniqueWorkFlow(PERIODIC_WORK).first()
                 .any { info -> !info.state.isFinished }
