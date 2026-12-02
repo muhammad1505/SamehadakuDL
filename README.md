@@ -873,6 +873,15 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   hari itu, sehingga percobaan berikutnya tidak tertunda 24 jam. Dialog pembaruan
   juga langsung tampil saat aplikasi dibuka setelah notifikasi versi baru masuk.
 
+## Rilis 2.7.32
+
+- Posisi subtitle kini bisa diatur. Panel subtitle punya penggeser “Posisi
+  subtitle” 0–30% yang menaikkan teks dari tepi bawah, berlaku untuk subtitle
+  bawaan (softsub) maupun file SRT/VTT/ASS, dan diingat untuk episode berikutnya.
+- Subtitle bawaan tidak lagi menempel di dasar layar: ada jarak aman dari gesture
+  bar dan teksnya naik saat kontrol pemutar tampil agar tidak tertutup. Pilihan
+  ukuran S/M/L sekarang juga berlaku untuk subtitle bawaan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

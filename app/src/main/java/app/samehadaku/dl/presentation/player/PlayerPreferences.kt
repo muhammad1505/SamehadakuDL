@@ -68,7 +68,7 @@ internal class PlayerPreferences(context: Context) {
         const val MAX_SUBTITLE_SYNC = 5_000L
         const val MIN_SUBTITLE_SIZE = 0.6f
         const val MAX_SUBTITLE_SIZE = 2.5f
-        const val MAX_SUBTITLE_BOTTOM = 0.45f
+        const val MAX_SUBTITLE_BOTTOM = 0.30f
         const val KEY_RESIZE_MODE = "resize_mode"
         const val KEY_SPEED = "speed"
         const val KEY_SUBTITLE_SIZE = "subtitle_size"

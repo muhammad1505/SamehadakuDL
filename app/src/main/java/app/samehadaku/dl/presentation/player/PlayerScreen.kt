@@ -93,6 +93,8 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -306,6 +308,8 @@ fun PlayerScreen(
     var eqBands by remember { mutableStateOf(EqPreset.parseBands(preferences.eqCustomBands)) }
     var backgroundPlay by remember { mutableStateOf(preferences.backgroundPlay) }
     var subtitleSize by remember { mutableFloatStateOf(preferences.subtitleSize) }
+    // Extra lift above the default line, as a fraction of the screen height.
+    var subtitleBottom by remember { mutableFloatStateOf(preferences.subtitleBottom) }
     var subtitleSyncMs by remember { mutableLongStateOf(preferences.subtitleSyncMs) }
     // The player keeps its own accent palette so the cinema chrome can follow
     // the reference design without touching the brand cyan of the rest of the app.
@@ -826,11 +830,8 @@ fun PlayerScreen(
         // A decoder switch builds a new player, which starts at 1x.
         exoPlayer.setPlaybackSpeed(speed)
     }
-    LaunchedEffect(subtitleSize) {
-        preferences.subtitleSize = subtitleSize
-        // Keep the embedded renderer in step with the side-loaded text size.
-        playerViewRef.value?.configureEmbeddedSubtitles(subtitleSize)
-    }
+    LaunchedEffect(subtitleSize) { preferences.subtitleSize = subtitleSize }
+    LaunchedEffect(subtitleBottom) { preferences.subtitleBottom = subtitleBottom }
     LaunchedEffect(subtitleSyncMs) { preferences.subtitleSyncMs = subtitleSyncMs }
     LaunchedEffect(eqPreset, boostPercent, eqBands) {
         preferences.loudnessBoost = boostPercent
@@ -1316,6 +1317,8 @@ fun PlayerScreen(
     }
 
     val currentCue = activeTextCue(subtitleCues, positionMs, subtitleSyncMs)
+    // User-chosen lift, shared by the side-loaded text and the embedded renderer.
+    val subtitleLift = (configuration.screenHeightDp * subtitleBottom).dp
 
     // Short states for the settings rows, so the panel shows the current value
     // without opening each tab.
@@ -1357,13 +1360,32 @@ fun PlayerScreen(
                         player = exoPlayer
                         // Soft subtitles keep Media3's default black box unless
                         // the embedded renderer is styled like our own text.
-                        configureEmbeddedSubtitles(subtitleSize)
+                        configureEmbeddedSubtitles(
+                            sizeFactor = subtitleSize,
+                            bottomPaddingFraction = embeddedSubtitleBottomFraction(
+                                controlsVisible = controlsVisible,
+                                isLandscape = isLandscape,
+                                screenHeightDp = configuration.screenHeightDp,
+                                extraFraction = subtitleBottom,
+                            ),
+                        )
                     }
                 },
                 update = { playerView ->
                     playerViewRef.value = playerView
                     playerView.player = exoPlayer
                     playerView.resizeMode = resizeMode
+                    // Size and position are live: the panel slider updates this
+                    // without rebuilding the view or the player.
+                    playerView.configureEmbeddedSubtitles(
+                        sizeFactor = subtitleSize,
+                        bottomPaddingFraction = embeddedSubtitleBottomFraction(
+                            controlsVisible = controlsVisible,
+                            isLandscape = isLandscape,
+                            screenHeightDp = configuration.screenHeightDp,
+                            extraFraction = subtitleBottom,
+                        ),
+                    )
                     // Only hold the display awake while something is actually
                     // moving. The unconditional keepScreenOn flag kept the panel
                     // lit after a pause or when the episode had ended.
@@ -1493,11 +1515,11 @@ fun PlayerScreen(
                         .padding(
                             start = 20.dp,
                             end = 20.dp,
-                            bottom = if (controlsVisible) {
+                            bottom = (if (controlsVisible) {
                                 if (isLandscape) 136.dp else 186.dp
                             } else {
                                 44.dp
-                            },
+                            }) + subtitleLift,
                         ),
                 )
             }
@@ -1511,11 +1533,11 @@ fun PlayerScreen(
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(
-                            bottom = if (controlsVisible) {
+                            bottom = (if (controlsVisible) {
                                 if (isLandscape) 150.dp else 200.dp
                             } else {
                                 72.dp
-                            },
+                            }) + subtitleLift,
                         )
                         .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -2335,6 +2357,7 @@ fun PlayerScreen(
                                 externalLabel = subtitleLabel,
                                 cuesCount = subtitleCues.size,
                                 subtitleSize = subtitleSize,
+                                subtitleBottom = subtitleBottom,
                                 syncMs = subtitleSyncMs,
                                 onSelectEmbedded = ::selectEmbeddedSubtitle,
                                 onDisable = ::disableSubtitles,
@@ -2362,6 +2385,7 @@ fun PlayerScreen(
                                         },
                                     )
                                 },
+                                onBottom = { subtitleBottom = it },
                                 onSync = { delta ->
                                     subtitleSyncMs = (subtitleSyncMs + delta)
                                         .coerceIn(-MAX_SUBTITLE_SYNC_MS, MAX_SUBTITLE_SYNC_MS)
@@ -2655,6 +2679,7 @@ private fun ColumnScope.SubtitleTab(
     externalLabel: String?,
     cuesCount: Int,
     subtitleSize: Float,
+    subtitleBottom: Float,
     syncMs: Long,
     onSelectEmbedded: (SubtitleTrackOption) -> Unit,
     onDisable: () -> Unit,
@@ -2662,6 +2687,7 @@ private fun ColumnScope.SubtitleTab(
     onPickFile: () -> Unit,
     onRemove: () -> Unit,
     onSize: (Float) -> Unit,
+    onBottom: (Float) -> Unit,
     onSync: (Long) -> Unit,
     onSyncReset: () -> Unit,
 ) {
@@ -2735,7 +2761,11 @@ private fun ColumnScope.SubtitleTab(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (mode == SubtitleMode.EXTERNAL) {
+        // Size and position apply to both renderers, so the controls stay
+        // visible for softsub tracks too.
+        val showsTrack = mode == SubtitleMode.EXTERNAL ||
+            ((mode == SubtitleMode.EMBEDDED || mode == SubtitleMode.AUTO) && embedded.isNotEmpty())
+        if (showsTrack) {
             Spacer(Modifier.height(2.dp))
             Text("Ukuran teks", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2748,6 +2778,30 @@ private fun ColumnScope.SubtitleTab(
                     )
                 }
             }
+            Text(
+                text = "Posisi subtitle • ${(subtitleBottom * 100).roundToInt()}%",
+                color = TextSecondary,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Slider(
+                value = subtitleBottom,
+                onValueChange = onBottom,
+                valueRange = 0f..0.30f,
+                colors = SliderDefaults.colors(
+                    thumbColor = playerAccent,
+                    activeTrackColor = playerAccent,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = "Geser ke kanan untuk menaikkan teks dari tepi bawah. Pilihan ini dipakai " +
+                    "lagi di episode berikutnya.",
+                color = TextMuted,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        if (mode == SubtitleMode.EXTERNAL) {
             Text(
                 text = "Sinkronisasi subtitle",
                 color = TextSecondary,
@@ -2787,15 +2841,15 @@ private fun ColumnScope.SubtitleTab(
             )
             Text(
                 text = "Format yang dibaca: SRT, WebVTT, SSA/ASS. Sinkronisasi menggeser waktu " +
-                    "teks tanpa memuat ulang video; ukuran dan offset dipakai lagi di episode " +
-                    "berikutnya.",
+                    "teks tanpa memuat ulang video; ukuran, posisi, dan offset dipakai lagi di " +
+                    "episode berikutnya.",
                 color = TextMuted,
                 style = MaterialTheme.typography.labelSmall,
             )
         } else if (embedded.isNotEmpty()) {
             Text(
-                text = "Subtitle bawaan dirender Media3 dengan label bahasanya. Ukuran dan " +
-                    "sinkronisasi hanya tersedia untuk file subtitle eksternal.",
+                text = "Subtitle bawaan mengikuti ukuran dan posisi di atas. Sinkronisasi waktu " +
+                    "hanya tersedia untuk file subtitle eksternal.",
                 color = TextMuted,
                 style = MaterialTheme.typography.labelSmall,
             )
