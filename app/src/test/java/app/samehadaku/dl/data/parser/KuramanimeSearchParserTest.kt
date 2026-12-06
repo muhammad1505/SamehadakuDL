@@ -78,6 +78,60 @@ class KuramanimeSearchParserTest {
         assertEquals("https://v20.kuramanime.ing/images/film-red.jpg", second.imageUrl)
     }
 
+    // The app always requests the mobile page, which uses this markup instead of
+    // `.product__item`: the card sits inside the anchor and the poster on the card.
+    private val mobileFixture = """
+        <html><body>
+          <div id="animeList">
+            <div class="filter__gallery">
+              <a href="https://v20.kuramanime.ing/anime/3/boruto-naruto-next-generations">
+                <div class="product__sidebar__view__item set-bg"
+                     data-setbg="https://r2.nyomo.my.id/images/boruto.jpg">
+                  <div class="view">BD</div>
+                  <div class="view-v2"><ul></ul></div>
+                  <div class="d-none"><span>SELESAI</span></div>
+                  <h5 class="sidebar-title-h5 px-2 py-2">Boruto: Naruto Next Generations</h5>
+                </div>
+              </a>
+              <a href="/anime/4787/boruto-jump-festa-2016-special">
+                <div class="product__sidebar__view__item set-bg" data-setbg="/images/festa.jpg">
+                  <div class="d-none"><span>ONGOING</span></div>
+                  <h5 class="sidebar-title-h5 px-2 py-2">Boruto: Jump Festa 2016 Special</h5>
+                </div>
+              </a>
+              <a href="/episode/25161/boruto-episode-1000">
+                <div class="product__sidebar__view__item set-bg">
+                  <h5>Boruto Episode 1000</h5>
+                </div>
+              </a>
+            </div>
+          </div>
+        </body></html>
+    """.trimIndent()
+
+    @Test
+    fun `reads the mobile card layout served to the app`() {
+        val results = KuramanimeSearchParser.parse(mobileFixture, pageUrl)
+
+        assertEquals(
+            listOf("boruto-naruto-next-generations", "boruto-jump-festa-2016-special"),
+            results.map { it.slug },
+        )
+        val first = results.first()
+        assertEquals("Boruto: Naruto Next Generations", first.title)
+        assertEquals(
+            "https://v20.kuramanime.ing/anime/3/boruto-naruto-next-generations/",
+            first.url,
+        )
+        assertEquals("Selesai", first.episodeLabel)
+        assertEquals("https://r2.nyomo.my.id/images/boruto.jpg", first.imageUrl)
+        assertEquals("Kuramanime", first.source)
+
+        val second = results[1]
+        assertEquals("Ongoing", second.episodeLabel)
+        assertEquals("https://v20.kuramanime.ing/images/festa.jpg", second.imageUrl)
+    }
+
     @Test
     fun `ignores cards without an anime link and empty pages`() {
         val results = KuramanimeSearchParser.parse(

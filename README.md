@@ -936,6 +936,17 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   tampil; pesan verifikasi Cloudflare hanya muncul ketika tidak ada hasil sama
   sekali.
 
+## Rilis 2.7.37
+
+- Memperbaiki hasil pencarian yang tetap hanya menampilkan Samehadaku. Aplikasi
+  meminta halaman Kuramanime dengan User-Agent ponsel, dan situs membalas dengan
+  tata letak kartu versi mobile yang berbeda dari versi desktop; pembaca kartu
+  sebelumnya hanya mengenali versi desktop sehingga hasil Kuramanime selalu
+  kosong. Sekarang kedua tata letak dibaca.
+- Kartu dari dua situs ditampilkan berselang-seling (Samehadaku, Kuramanime,
+  Samehadaku, ...) supaya daftar panjang dari satu situs tidak menenggelamkan
+  situs lainnya. Urutan asli dari masing-masing situs tidak berubah.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

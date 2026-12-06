@@ -12,6 +12,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import timber.log.Timber
 
 /**
  * Chooses the site implementation from the URL the user pasted. Everything that carries
@@ -48,10 +49,11 @@ class SourceSiteRepository @Inject constructor(
         }
 
     /**
-     * The search screen shows both sites at once: Samehadaku cards first, then
-     * Kuramanime cards. The two requests run in parallel, and a failure on one site
-     * only hides that site's results — the other one still fills the list. Errors are
-     * rethrown only when both sites came back empty.
+     * The search screen shows both sites at once, alternating so neither list can bury
+     * the other (Samehadaku alone can fill a dozen rows for one title). The two requests
+     * run in parallel, and a failure on one site only hides that site's results — the
+     * other one still fills the list. Errors are rethrown only when both sites came back
+     * empty.
      */
     override suspend fun searchAnime(query: String): List<AnimeSearchResult> = coroutineScope {
         val samehadakuResults = async { runCatchingResult { samehadaku.searchAnime(query) } }
@@ -59,13 +61,29 @@ class SourceSiteRepository @Inject constructor(
         val first = samehadakuResults.await()
         val second = kuramanimeResults.await()
 
-        val merged = first.getOrNull().orEmpty() + second.getOrNull().orEmpty()
+        val merged = interleave(
+            first.getOrNull().orEmpty().distinctBy { it.url },
+            second.getOrNull().orEmpty().distinctBy { it.url },
+        )
         if (merged.isNotEmpty()) {
-            merged.distinctBy { it.url }
+            merged
         } else {
             (first.exceptionOrNull() ?: second.exceptionOrNull())?.let { throw it }
             emptyList()
         }
+    }
+
+    /** Samehadaku card, Kuramanime card, then back to Samehadaku, keeping each order. */
+    private fun interleave(
+        first: List<AnimeSearchResult>,
+        second: List<AnimeSearchResult>,
+    ): List<AnimeSearchResult> {
+        val merged = ArrayList<AnimeSearchResult>(first.size + second.size)
+        for (index in 0 until maxOf(first.size, second.size)) {
+            first.getOrNull(index)?.let { merged += it }
+            second.getOrNull(index)?.let { merged += it }
+        }
+        return merged
     }
 
     /** Kuramanime anime pages have no detail parser yet; skip the Samehadaku lookup. */
@@ -83,6 +101,7 @@ class SourceSiteRepository @Inject constructor(
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (error: Exception) {
+        Timber.w(error, "Pencarian salah satu situs gagal")
         Result.failure(error)
     }
 }
