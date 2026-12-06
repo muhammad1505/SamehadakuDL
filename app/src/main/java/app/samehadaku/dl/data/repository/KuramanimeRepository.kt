@@ -4,9 +4,11 @@ import app.samehadaku.dl.core.KuramanimeUrls
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.kuramanime.KuramanimeClient
 import app.samehadaku.dl.data.network.FetchFailureException
+import app.samehadaku.dl.data.parser.KuramanimeDetailParser
 import app.samehadaku.dl.data.parser.KuramanimeEpisodeParser
 import app.samehadaku.dl.data.parser.KuramanimeLinkParser
 import app.samehadaku.dl.data.parser.KuramanimeSearchParser
+import app.samehadaku.dl.domain.model.AnimeDetail
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
@@ -91,6 +93,23 @@ class KuramanimeRepository @Inject constructor(
         }
         Timber.i("Kuramanime search '%s': %d result(s)", term, results.size)
         return results.values.toList()
+    }
+
+    /**
+     * Synopsis, score and the info table of an anime page. Returns null for anything
+     * that is not an anime page, so the detail screen simply hides the summary block.
+     */
+    suspend fun loadAnimeDetail(url: String): AnimeDetail? {
+        if (!KuramanimeUrls.isAnimePage(url)) return null
+        val page = try {
+            client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Timber.d(error, "Kuramanime: detail anime tidak terbaca: %s", url)
+            return null
+        }
+        return KuramanimeDetailParser.parse(page.html, page.finalUrl)
     }
 
     suspend fun loadDownloadLinks(episodeUrl: String): DownloadLinks? {

@@ -151,7 +151,11 @@ class SearchDetailViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(busy = true, busyAction = "subscribe", error = null) }
             try {
-                val subscription = addSubscription(selected.url, lastEpisode.coerceAtLeast(0))
+                val subscription = addSubscription(
+                    selected.url,
+                    lastEpisode.coerceAtLeast(0),
+                    name = selected.title,
+                )
                 _state.update {
                     it.copy(
                         busy = false,

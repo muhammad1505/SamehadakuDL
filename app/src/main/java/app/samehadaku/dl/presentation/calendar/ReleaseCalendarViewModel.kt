@@ -146,7 +146,7 @@ class ReleaseCalendarViewModel @Inject constructor(
                         )
                     }
                 } else {
-                    val subscription = addSubscription(url)
+                    val subscription = addSubscription(url, name = item.title)
                     _state.update {
                         it.copy(
                             favoriteBusyUrl = null,

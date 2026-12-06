@@ -86,9 +86,12 @@ class SourceSiteRepository @Inject constructor(
         return merged
     }
 
-    /** Kuramanime anime pages have no detail parser yet; skip the Samehadaku lookup. */
     override suspend fun loadAnimeDetail(url: String): AnimeDetail? =
-        if (KuramanimeUrls.isKuramanimeUrl(url)) null else samehadaku.loadAnimeDetail(url)
+        if (KuramanimeUrls.isKuramanimeUrl(url)) {
+            kuramanime.loadAnimeDetail(url)
+        } else {
+            samehadaku.loadAnimeDetail(url)
+        }
 
     override suspend fun loadReleaseSchedule(): List<ReleaseScheduleItem> =
         samehadaku.loadReleaseSchedule()

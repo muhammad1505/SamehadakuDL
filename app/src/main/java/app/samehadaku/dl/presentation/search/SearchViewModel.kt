@@ -206,7 +206,7 @@ class SearchViewModel @Inject constructor(
             _state.update { it.copy(busyUrl = result.url, busyAction = "subscribe") }
             runCatching { cloudflareSession.restore() }
             try {
-                val subscription = addSubscription(result.url)
+                val subscription = addSubscription(result.url, name = result.title)
                 _state.update {
                     it.copy(
                         busyUrl = null,

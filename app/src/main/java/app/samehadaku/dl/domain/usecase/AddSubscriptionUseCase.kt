@@ -16,7 +16,11 @@ class AddSubscriptionUseCase @Inject constructor(
     private val subscriptions: SubscriptionRepository,
 ) {
 
-    suspend operator fun invoke(url: String, lastEpisode: Int = 0): Subscription {
+    suspend operator fun invoke(
+        url: String,
+        lastEpisode: Int = 0,
+        name: String? = null,
+    ): Subscription {
         val detection = detectEpisodes(url)
         if (!detection.isListPage || detection.episodes.size <= 1) {
             throw FetchFailureException(
@@ -28,7 +32,9 @@ class AddSubscriptionUseCase @Inject constructor(
             throw FetchFailureException("Slug anime tidak bisa dibaca dari URL ini.")
         }
         val subscription = Subscription(
-            name = Names.fromSlug(slug),
+            // The card title is already human readable; the slug of a Kuramanime page
+            // (`one-piece-OreGjicNb0Fh`) would end up in Langganan as gibberish.
+            name = name?.trim()?.takeIf { it.isNotBlank() } ?: Names.fromSlug(slug),
             animeUrl = UrlUtils.normalizeUrl(detection.finalUrl),
             slug = slug,
             lastEpisode = lastEpisode.coerceAtLeast(0),

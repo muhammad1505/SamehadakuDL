@@ -947,6 +947,15 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   Samehadaku, ...) supaya daftar panjang dari satu situs tidak menenggelamkan
   situs lainnya. Urutan asli dari masing-masing situs tidak berubah.
 
+## Rilis 2.7.38
+
+- Halaman ringkasan anime Kuramanime kini menampilkan sinopsis, skor, genre,
+  tipe, status, musim, durasi, studio, produser, dan tanggal tayang, sama seperti
+  ringkasan Samehadaku.
+- Nama anime yang masuk ke Langganan diambil dari judul kartu pencarian, bukan
+  dari slug URL, jadi tidak lagi muncul sebagai
+  `one-piece-OreGjicNb0Fh`.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
