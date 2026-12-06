@@ -6,9 +6,12 @@ import app.samehadaku.dl.data.kuramanime.KuramanimeClient
 import app.samehadaku.dl.data.network.FetchFailureException
 import app.samehadaku.dl.data.parser.KuramanimeEpisodeParser
 import app.samehadaku.dl.data.parser.KuramanimeLinkParser
+import app.samehadaku.dl.data.parser.KuramanimeSearchParser
+import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.Episode
+import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,6 +51,46 @@ class KuramanimeRepository @Inject constructor(
             )
         }
         return detectSingleEpisode(input)
+    }
+
+    /**
+     * Anime cards from the site's own search page (`/anime?search=`). The page is
+     * already ranked and filtered by the site, so the cards are returned as they are.
+     * At most [MAX_SEARCH_PAGES] pages are read; the second page is only fetched when
+     * the first one produced new titles.
+     */
+    suspend fun searchAnime(query: String): List<AnimeSearchResult> {
+        val term = query.trim()
+        if (term.length < MIN_SEARCH_LENGTH) return emptyList()
+        val encoded = URLEncoder.encode(term, "UTF-8")
+
+        val results = linkedMapOf<String, AnimeSearchResult>()
+        for (page in 1..MAX_SEARCH_PAGES) {
+            val url = buildString {
+                append(KuramanimeUrls.DEFAULT_BASE)
+                append("/anime?search=")
+                append(encoded)
+                if (page > 1) append("&page=").append(page)
+            }
+            val fetched = try {
+                client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                if (results.isEmpty()) throw error
+                Timber.d(error, "Kuramanime: halaman pencarian %d gagal dibuka", page)
+                break
+            }
+            val cards = KuramanimeSearchParser.parse(fetched.html, fetched.finalUrl)
+            if (cards.isEmpty()) break
+            var added = 0
+            for (card in cards) {
+                if (results.putIfAbsent(card.url, card) == null) added++
+            }
+            if (added == 0) break
+        }
+        Timber.i("Kuramanime search '%s': %d result(s)", term, results.size)
+        return results.values.toList()
     }
 
     suspend fun loadDownloadLinks(episodeUrl: String): DownloadLinks? {
@@ -177,5 +220,7 @@ class KuramanimeRepository @Inject constructor(
     private companion object {
         const val CACHE_TTL_MS = 10 * 60 * 1000L
         const val MAX_LIST_PAGES = 8
+        const val MAX_SEARCH_PAGES = 2
+        const val MIN_SEARCH_LENGTH = 2
     }
 }

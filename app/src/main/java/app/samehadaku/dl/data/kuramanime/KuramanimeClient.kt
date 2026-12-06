@@ -51,7 +51,9 @@ class KuramanimeClient @Inject constructor(
 
     suspend fun fetch(url: String, referer: String? = null): KuramanimePage =
         withContext(Dispatchers.IO) {
-            val key = UrlUtils.normalizeUrl(url)
+            // Keep the query: search pages differ only by `?search=`, so the normalised
+            // key (which drops it) would hand back the cards of an earlier query.
+            val key = url.trim().substringBefore('#')
             pageCache[key]?.let { cached ->
                 if (System.currentTimeMillis() - cached.savedAt < PAGE_TTL_MS) {
                     return@withContext KuramanimePage(cached.html, cached.finalUrl)

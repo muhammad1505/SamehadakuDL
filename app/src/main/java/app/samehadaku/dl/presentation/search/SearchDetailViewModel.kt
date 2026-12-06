@@ -62,7 +62,10 @@ class SearchDetailViewModel @Inject constructor(
     init {
         result?.let { selected ->
             viewModelScope.launch {
-                _state.update { it.copy(cover = coverRepository.load(selected.slug)) }
+                val cover = selected.imageUrl
+                    ?.let { coverRepository.loadImage(it, referer = selected.url) }
+                    ?: coverRepository.load(selected.slug)
+                _state.update { it.copy(cover = cover) }
             }
             load()
         }

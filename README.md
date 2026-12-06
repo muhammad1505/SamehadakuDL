@@ -8,6 +8,8 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 
 - Deteksi episode dari URL daftar anime maupun episode tunggal, untuk Samehadaku
   dan Kuramanime.
+- Pencarian anime menampilkan hasil dari Samehadaku dan Kuramanime sekaligus, dengan
+  label sumber di setiap kartu dan poster langsung dari kartu pencarian.
 - Terima link yang dibagikan dari browser/aplikasi lain lewat share sheet Android.
 - Pemilihan episode cepat lewat daftar, pilih semua, atau rentang (`1-12, 15`).
 - Pemilihan format (MKV/MP4/X265), resolusi, dan server
@@ -922,6 +924,17 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   terpotong) karena isinya terenkripsi.
 - Daftar episode halaman anime Kuramanime dibaca sampai beberapa halaman, jadi
   judul dengan banyak episode tetap lengkap.
+
+## Rilis 2.7.36
+
+- Layar Pencarian sekarang menampilkan hasil dari Samehadaku dan Kuramanime
+  sekaligus, bukan hanya Samehadaku. Setiap kartu memberi label sumbernya, dan
+  hasil Samehadaku tetap berada di urutan atas.
+- Hasil Kuramanime membawa poster dari kartu pencarian, jadi cover muncul tanpa
+  harus membuka halaman anime lebih dulu.
+- Jika salah satu situs sedang tidak bisa diakses, hasil dari situs lain tetap
+  tampil; pesan verifikasi Cloudflare hanya muncul ketika tidak ada hasil sama
+  sekali.
 
 ## Penyimpanan dan izin
 

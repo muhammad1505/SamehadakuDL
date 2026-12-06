@@ -258,7 +258,11 @@ class SearchViewModel @Inject constructor(
     private fun loadCovers(results: List<AnimeSearchResult>, generation: Int) {
         results.forEach { result ->
             viewModelScope.launch {
-                val cover = coverRepository.load(result.slug)
+                // Cards that already carry their own poster (Kuramanime) do not need
+                // a Samehadaku anime page, which would only cost three failed fetches.
+                val cover = result.imageUrl
+                    ?.let { coverRepository.loadImage(it, referer = result.url) }
+                    ?: coverRepository.load(result.slug)
                 if (generation != queryGeneration) return@launch
                 _state.update { current ->
                     current.copy(covers = current.covers + (result.slug to cover))

@@ -312,6 +312,7 @@ private fun SearchResultCard(
                     ),
                 )
                 val meta = listOfNotNull(
+                    result.source?.takeIf { it.isNotBlank() } ?: "Samehadaku",
                     result.type?.takeIf { it.isNotBlank() },
                     result.episodeLabel?.takeIf { it.isNotBlank() },
                 )
