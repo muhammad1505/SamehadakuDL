@@ -88,7 +88,9 @@ class HomeViewModel @Inject constructor(
     fun detect() {
         val raw = _state.value.url.trim()
         if (raw.isBlank()) {
-            _state.update { it.copy(error = "Tempel URL Samehadaku terlebih dahulu.") }
+            _state.update {
+                it.copy(error = "Tempel URL Samehadaku atau Kuramanime terlebih dahulu.")
+            }
             return
         }
 

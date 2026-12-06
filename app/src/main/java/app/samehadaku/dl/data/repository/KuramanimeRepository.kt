@@ -1,0 +1,181 @@
+package app.samehadaku.dl.data.repository
+
+import app.samehadaku.dl.core.KuramanimeUrls
+import app.samehadaku.dl.core.UrlUtils
+import app.samehadaku.dl.data.kuramanime.KuramanimeClient
+import app.samehadaku.dl.data.network.FetchFailureException
+import app.samehadaku.dl.data.parser.KuramanimeEpisodeParser
+import app.samehadaku.dl.data.parser.KuramanimeLinkParser
+import app.samehadaku.dl.domain.model.DetectionResult
+import app.samehadaku.dl.domain.model.DownloadLinks
+import app.samehadaku.dl.domain.model.Episode
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import org.jsoup.Jsoup
+import timber.log.Timber
+
+/**
+ * Kuramanime side of the app: anime pages become episode lists, episode pages become
+ * the quality/mirror table the rest of the download pipeline already understands.
+ *
+ * Detection of a single episode URL is a network call only to learn the anime title
+ * (used for the download folder); the page is cached by [KuramanimeClient] so the
+ * quality screen does not read it twice.
+ */
+@Singleton
+class KuramanimeRepository @Inject constructor(
+    private val client: KuramanimeClient,
+) {
+
+    private data class CachedLinks(val links: DownloadLinks, val savedAt: Long)
+
+    private val linkCache = ConcurrentHashMap<String, CachedLinks>()
+
+    suspend fun detectEpisodes(url: String): DetectionResult {
+        val input = UrlUtils.normalizeInput(url)
+        if (!UrlUtils.isHttpUrl(input)) {
+            throw FetchFailureException("URL tidak valid. Tempel tautan episode atau anime Kuramanime.")
+        }
+        if (!KuramanimeUrls.isKuramanimeUrl(input)) {
+            throw FetchFailureException("Tempel tautan dari Kuramanime, bukan situs lain.")
+        }
+        if (KuramanimeUrls.isAnimePage(input)) return detectAnime(input)
+        if (!KuramanimeUrls.isEpisodePage(input)) {
+            throw FetchFailureException(
+                "Tempel URL episode (/episode/...) atau halaman anime (/anime/...) Kuramanime.",
+            )
+        }
+        return detectSingleEpisode(input)
+    }
+
+    suspend fun loadDownloadLinks(episodeUrl: String): DownloadLinks? {
+        if (!KuramanimeUrls.isKuramanimeUrl(episodeUrl)) return null
+        val key = UrlUtils.normalizeUrl(episodeUrl)
+        linkCache[key]?.let { cached ->
+            if (System.currentTimeMillis() - cached.savedAt < CACHE_TTL_MS) return cached.links
+            linkCache.remove(key)
+        }
+
+        val page = client.fetch(episodeUrl, referer = KuramanimeUrls.DEFAULT_BASE)
+        var links = KuramanimeLinkParser.parse(page.html, page.finalUrl)
+
+        if (links == null) {
+            // The buttons only exist after the token POST; the reference script detects
+            // this from a placeholder sentence, here an empty parse is enough.
+            Timber.i("Kuramanime: tautan belum ada di HTML awal, mengikuti alur token")
+            val dynamic = client.downloadSection(episodeUrl)
+            if (dynamic != null) {
+                links = KuramanimeLinkParser.parse(dynamic.html, dynamic.finalUrl)
+            }
+        }
+
+        if (links == null) {
+            Timber.w("Kuramanime: tidak ada tautan unduhan untuk %s", episodeUrl)
+            return null
+        }
+
+        val result = links.copy(sourceUrl = page.finalUrl)
+        linkCache[key] = CachedLinks(result, System.currentTimeMillis())
+        return result
+    }
+
+    private suspend fun detectAnime(url: String): DetectionResult {
+        val page = client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+        val episodes = collectEpisodes(page.html, page.finalUrl)
+        if (episodes.isEmpty()) {
+            throw FetchFailureException(
+                "Tidak ada episode yang terdeteksi di halaman anime Kuramanime ini.",
+            )
+        }
+        val slug = KuramanimeEpisodeParser.animeSlug(page.html, page.finalUrl)
+            ?.takeIf { it.isNotBlank() }
+            ?: KuramanimeUrls.animeRef(url)?.slug
+            ?: "anime"
+        Timber.i("Kuramanime: %d episode untuk %s", episodes.size, slug)
+        return DetectionResult(
+            sourceUrl = UrlUtils.normalizeInput(url),
+            finalUrl = page.finalUrl,
+            animeSlug = slug,
+            episodes = episodes,
+            isListPage = true,
+        )
+    }
+
+    private suspend fun collectEpisodes(html: String, pageUrl: String): List<Episode> {
+        val episodes = linkedMapOf<String, Episode>()
+        for (episode in KuramanimeEpisodeParser.parse(html, pageUrl)) {
+            episodes.putIfAbsent(episode.url, episode)
+        }
+
+        // Long running series spread their episode list over several pages.
+        val visited = linkedSetOf(UrlUtils.normalizeUrl(pageUrl))
+        val pending = java.util.ArrayDeque(
+            KuramanimeEpisodeParser.pageLinks(html, pageUrl)
+                .filter { UrlUtils.normalizeUrl(it) !in visited },
+        )
+        var pages = 1
+        while (pending.isNotEmpty() && pages < MAX_LIST_PAGES) {
+            val next = pending.removeFirst()
+            if (!visited.add(UrlUtils.normalizeUrl(next))) continue
+            val page = try {
+                client.fetch(next, referer = pageUrl)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                Timber.d(error, "Kuramanime: halaman episode gagal dibuka: %s", next)
+                continue
+            }
+            pages++
+            for (episode in KuramanimeEpisodeParser.parse(page.html, page.finalUrl)) {
+                episodes.putIfAbsent(episode.url, episode)
+            }
+            for (link in KuramanimeEpisodeParser.pageLinks(page.html, page.finalUrl)) {
+                if (UrlUtils.normalizeUrl(link) !in visited) pending.addLast(link)
+            }
+        }
+
+        return episodes.values.sortedBy { it.number }
+    }
+
+    private suspend fun detectSingleEpisode(url: String): DetectionResult {
+        val slug = UrlUtils.lastPathSegment(url).ifBlank { "episode" }
+        var finalUrl = url
+        var animeSlug = slug
+        try {
+            val page = client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+            finalUrl = page.finalUrl
+            val document = Jsoup.parse(page.html, page.finalUrl)
+            val animeHref = document.select("a[href]")
+                .mapNotNull { anchor -> anchor.absUrl("href").ifBlank { anchor.attr("href") } }
+                .firstOrNull { KuramanimeUrls.isAnimePage(it) }
+            animeSlug = animeHref?.let { KuramanimeUrls.animeRef(it)?.slug }
+                ?: KuramanimeEpisodeParser.animeTitle(page.html)
+                    ?.let { app.samehadaku.dl.core.Names.toSlug(it) }
+                ?: slug
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (verification: app.samehadaku.dl.data.network.NeedsVerificationException) {
+            throw verification
+        } catch (error: Exception) {
+            Timber.d(error, "Kuramanime: detail episode tidak terbaca, memakai slug URL")
+        }
+
+        val number = KuramanimeUrls.episodeNumber(finalUrl)
+            ?: KuramanimeUrls.episodeNumber(url)
+            ?: 1
+        return DetectionResult(
+            sourceUrl = UrlUtils.normalizeInput(url),
+            finalUrl = finalUrl,
+            animeSlug = animeSlug,
+            episodes = listOf(Episode(number = number, url = finalUrl, slug = slug)),
+            isListPage = false,
+        )
+    }
+
+    private companion object {
+        const val CACHE_TTL_MS = 10 * 60 * 1000L
+        const val MAX_LIST_PAGES = 8
+    }
+}

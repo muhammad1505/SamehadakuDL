@@ -257,8 +257,9 @@ fun QueueScreen(
                 EmptyState(
                     icon = Icons.Rounded.Download,
                     title = "Belum ada unduhan",
-                    message = "Tempel URL Samehadaku di Beranda, pilih episode, lalu mulai unduh. " +
-                        "Unduhan yang selesai tetap tersimpan di tab ini sebagai riwayat.",
+                    message = "Tempel URL Samehadaku atau Kuramanime di Beranda, pilih episode, " +
+                        "lalu mulai unduh. Unduhan yang selesai tetap tersimpan di tab ini " +
+                        "sebagai riwayat.",
                     actionLabel = "Jelajahi anime",
                     onAction = onBrowse,
                 )

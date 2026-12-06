@@ -6,6 +6,7 @@ import app.samehadaku.dl.data.host.HostResolverRegistry
 import app.samehadaku.dl.data.network.HttpClientFactory
 import app.samehadaku.dl.data.parser.HostSelector
 import app.samehadaku.dl.data.settings.SettingsRepository
+import app.samehadaku.dl.domain.model.AesCtrKey
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.DownloadTask
 import app.samehadaku.dl.domain.model.Host
@@ -15,6 +16,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -136,6 +140,7 @@ class Downloader @Inject constructor(
                         host = target.host,
                         directUrl = directUrl,
                         headers = resolved.headers,
+                        aesCtr = resolved.aesCtr,
                         fileName = fileName,
                         animeSlug = task.animeSlug,
                         listener = listener,
@@ -179,6 +184,7 @@ class Downloader @Inject constructor(
         host: Host,
         directUrl: String,
         headers: Map<String, String>,
+        aesCtr: AesCtrKey?,
         fileName: String,
         animeSlug: String,
         listener: DownloadProgressListener,
@@ -186,10 +192,16 @@ class Downloader @Inject constructor(
     ): SingleOutcome {
         val partFile = File(downloadDir, "$fileName.part")
 
+        // Encrypted hosts always start over: the CTR counter has to begin at zero, so a
+        // .part written by an earlier attempt cannot be resumed safely.
+        if (aesCtr != null && partFile.exists()) partFile.delete()
+
         // A large episode over one TCP connection leaves most of the link idle.
         // Turbo pulls it over several byte ranges; anything the host cannot serve
         // that way falls straight through to the ordinary path below.
-        if (!partFile.exists() && runCatching { settings.currentTurboDownloads() }.getOrDefault(true)) {
+        if (aesCtr == null && !partFile.exists() &&
+            runCatching { settings.currentTurboDownloads() }.getOrDefault(true)
+        ) {
             val totalBytes = turbo.probe(directUrl, headers)
             if (totalBytes != null && totalBytes >= MIN_TURBO_TOTAL_BYTES) {
                 if (storageWriter.existsWithSize(animeSlug, fileName, totalBytes)) {
@@ -228,7 +240,8 @@ class Downloader @Inject constructor(
 
         while (attempt < MAX_ATTEMPTS) {
             attempt++
-            val resumeFrom = if (partFile.exists()) partFile.length() else 0L
+            if (aesCtr != null && partFile.exists()) partFile.delete()
+            val resumeFrom = if (aesCtr == null && partFile.exists()) partFile.length() else 0L
             val request = Request.Builder()
                 .url(directUrl)
                 .apply {
@@ -252,6 +265,7 @@ class Downloader @Inject constructor(
                         host = host,
                         listener = listener,
                         resumeFrom = resumeFrom,
+                        aesCtr = aesCtr,
                     )
                 }
             } catch (cancellation: CancellationException) {
@@ -293,6 +307,7 @@ class Downloader @Inject constructor(
         host: Host,
         listener: DownloadProgressListener,
         resumeFrom: Long,
+        aesCtr: AesCtrKey?,
     ): ResponseOutcome {
         if (response.code == 416 && resumeFrom > 0L) {
             partFile.delete()
@@ -350,6 +365,23 @@ class Downloader @Inject constructor(
             ),
         )
 
+        val cipher = aesCtr?.let { keys ->
+            try {
+                Cipher.getInstance("AES/CTR/NoPadding").apply {
+                    init(
+                        Cipher.DECRYPT_MODE,
+                        SecretKeySpec(keys.key, "AES"),
+                        IvParameterSpec(keys.iv),
+                    )
+                }
+            } catch (error: Exception) {
+                partFile.delete()
+                return ResponseOutcome.Complete(
+                    SingleOutcome.HostFailure("Gagal menyiapkan dekripsi MEGA"),
+                )
+            }
+        }
+
         FileOutputStream(partFile, partial).use { output ->
             body.byteStream().use { input ->
                 val buffer = ByteArray(BUFFER_SIZE)
@@ -361,7 +393,14 @@ class Downloader @Inject constructor(
                     currentCoroutineContext().ensureActive()
                     val read = input.read(buffer)
                     if (read == -1) break
-                    output.write(buffer, 0, read)
+                    if (cipher == null) {
+                        output.write(buffer, 0, read)
+                    } else {
+                        val decrypted = cipher.update(buffer, 0, read)
+                        if (decrypted != null && decrypted.isNotEmpty()) {
+                            output.write(decrypted)
+                        }
+                    }
                     written += read
 
                     val now = System.currentTimeMillis()
@@ -374,6 +413,10 @@ class Downloader @Inject constructor(
                         lastUpdate = now
                         lastBytes = written
                     }
+                }
+                if (cipher != null) {
+                    val tail = cipher.doFinal()
+                    if (tail != null && tail.isNotEmpty()) output.write(tail)
                 }
                 output.flush()
             }

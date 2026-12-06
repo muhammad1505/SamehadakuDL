@@ -3,7 +3,7 @@ package app.samehadaku.dl.di
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import app.samehadaku.dl.data.repository.SiteRepositoryImpl
+import app.samehadaku.dl.data.repository.SourceSiteRepository
 import app.samehadaku.dl.data.settings.settingsDataStore
 import app.samehadaku.dl.domain.repository.SiteRepository
 import dagger.Binds
@@ -31,5 +31,5 @@ abstract class BindingsModule {
 
     @Binds
     @Singleton
-    abstract fun bindSiteRepository(implementation: SiteRepositoryImpl): SiteRepository
+    abstract fun bindSiteRepository(implementation: SourceSiteRepository): SiteRepository
 }

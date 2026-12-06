@@ -1,0 +1,75 @@
+package app.samehadaku.dl.data.parser
+
+import app.samehadaku.dl.core.KuramanimeUrls
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class KuramanimeEpisodeParserTest {
+
+    private val animeUrl = "https://v20.kuramanime.ing/anime/1351/blue-lock"
+
+    private val fixture = """
+        <html><body>
+          <h1>Blue Lock</h1>
+          <div id="episodeLists" data-content="&lt;a class=&quot;page__link__episode&quot; href=&quot;/anime/1351/blue-lock?page=2&quot;&gt;2&lt;/a&gt;">
+            <div data-content="&lt;a href=&quot;/episode/25161/blue-lock-episode-5&quot;&gt;Episode 5&lt;/a&gt;">
+              <div data-content="&lt;a href=&quot;/episode/25160/blue-lock-episode-4&quot;&gt;Episode 4&lt;/a&gt;"></div>
+            </div>
+          </div>
+          <a href="/episode/25159/blue-lock-episode-3">Episode 3</a>
+        </body></html>
+    """.trimIndent()
+
+    @Test
+    fun `reads episodes from popovers, anchors and pagination`() {
+        val episodes = KuramanimeEpisodeParser.parse(fixture, animeUrl)
+
+        assertEquals(listOf(3, 4, 5), episodes.map { it.number })
+        assertEquals(
+            "https://v20.kuramanime.ing/episode/25161/blue-lock-episode-5",
+            episodes.last().url,
+        )
+        assertEquals("blue-lock-episode-5", episodes.last().slug)
+    }
+
+    @Test
+    fun `finds the next episode list page`() {
+        val links = KuramanimeEpisodeParser.pageLinks(fixture, animeUrl)
+
+        assertEquals(
+            listOf("https://v20.kuramanime.ing/anime/1351/blue-lock?page=2"),
+            links,
+        )
+    }
+
+    @Test
+    fun `reads the anime title and slug`() {
+        assertEquals("Blue Lock", KuramanimeEpisodeParser.animeTitle(fixture))
+        assertEquals("blue-lock", KuramanimeEpisodeParser.animeSlug(fixture, animeUrl))
+    }
+
+    @Test
+    fun `parses episode numbers and anime references from urls`() {
+        assertEquals(5, KuramanimeUrls.episodeNumber("$animeUrl-episode-5"))
+        assertEquals(
+            "25161",
+            KuramanimeUrls.episodeId("https://v20.kuramanime.ing/episode/25161/blue-lock-episode-5"),
+        )
+        val ref = KuramanimeUrls.animeRef(animeUrl)!!
+        assertEquals("1351", ref.id)
+        assertEquals("blue-lock", ref.slug)
+        assertNull(KuramanimeUrls.animeRef("https://v20.kuramanime.ing/episode/25161/x-episode-5"))
+    }
+
+    @Test
+    fun `rewrites an old domain onto the active base`() {
+        assertEquals(
+            "https://v20.kuramanime.ing/episode/25161/blue-lock-episode-5",
+            KuramanimeUrls.withBase(
+                "https://v19.kuramanime.ing/episode/25161/blue-lock-episode-5",
+                KuramanimeUrls.DEFAULT_BASE,
+            ),
+        )
+    }
+}

@@ -24,12 +24,19 @@ enum class Host(val label: String) {
     GOFILE("Gofile"),
     ACEFILE("Acefile"),
     FILEDON("Filedon"),
+    KDRIVE("kDrive"),
+    KTURBO("kTurbo"),
+    MEGA("MEGA"),
     ;
 
     companion object {
         fun fromLink(url: String, text: String = ""): Host? {
             val haystack = "$url $text".lowercase()
             return when {
+                "kturbo" in haystack -> KTURBO
+                "kdrive" in haystack || "kuramadrive" in haystack -> KDRIVE
+                "mega.nz" in haystack || "mega.co.nz" in haystack ||
+                    "mega.io" in haystack -> MEGA
                 "pixeldrain" in haystack -> PIXELDRAIN
                 "mediafire" in haystack -> MEDIAFIRE
                 "gofile" in haystack -> GOFILE
@@ -165,6 +172,15 @@ data class DetectionResult(
     val isListPage: Boolean,
 )
 
+/**
+ * AES-128-CTR material for hosts that serve encrypted bytes (MEGA). The downloader
+ * decrypts while writing, so the stored file is the plain video.
+ */
+data class AesCtrKey(
+    val key: ByteArray,
+    val iv: ByteArray,
+)
+
 sealed interface HostResolveResult {
     /**
      * [headers] are required by some hosts (Gofile) on the file request itself,
@@ -173,6 +189,7 @@ sealed interface HostResolveResult {
     data class Success(
         val directUrl: String,
         val headers: Map<String, String> = emptyMap(),
+        val aesCtr: AesCtrKey? = null,
     ) : HostResolveResult
 
     /**

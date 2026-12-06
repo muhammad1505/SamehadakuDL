@@ -525,8 +525,8 @@ private fun HeroSection(
                 HeroSwoosh()
             }
             Text(
-                text = "Tempel URL anime satuan atau daftar (list) sekaligus. " +
-                    "Episode dan kualitas terdeteksi otomatis.",
+                text = "Tempel URL anime satuan atau daftar (list) sekaligus, dari " +
+                    "Samehadaku maupun Kuramanime. Episode dan kualitas terdeteksi otomatis.",
                 color = TextSecondary,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                 maxLines = 3,

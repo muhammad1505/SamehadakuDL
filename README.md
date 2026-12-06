@@ -6,11 +6,13 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 
 ## Fitur
 
-- Deteksi episode dari URL daftar anime maupun episode tunggal.
+- Deteksi episode dari URL daftar anime maupun episode tunggal, untuk Samehadaku
+  dan Kuramanime.
 - Terima link yang dibagikan dari browser/aplikasi lain lewat share sheet Android.
 - Pemilihan episode cepat lewat daftar, pilih semua, atau rentang (`1-12, 15`).
-- Pemilihan format (MKV/MP4/X265), resolusi, dan server (Pixeldrain/Mediafire/Gofile/Acefile/Filedon)
-  dengan fallback.
+- Pemilihan format (MKV/MP4/X265), resolusi, dan server
+  (Pixeldrain/Mediafire/Gofile/Acefile/Filedon, plus kDrive/kTurbo/MEGA dari
+  Kuramanime) dengan fallback.
 - Satu layar Unduhan untuk antrean berjalan sekaligus riwayat (Semua/Selesai/Gagal),
   dengan konkurensi 1–3, jeda/lanjut per episode maupun massal.
 - Progres, kecepatan, ukuran, server aktif, dan alasan kegagalan per task.
@@ -906,6 +908,20 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Penggeser “Posisi subtitle” kini memakai gaya yang sama dengan bilah progres
   pemutar: trek tipis, kenop kecil, dan halo saat digeser, jadi tidak ada dua
   jenis slider yang berbeda di dalam pemutar.
+
+## Rilis 2.7.35
+
+- Kuramanime bisa dipakai sebagai sumber kedua. Tempel tautan episode
+  (`/episode/...`) atau halaman anime (`/anime/...`) Kuramanime di Beranda,
+  lalu pilih episode, kualitas, dan server seperti biasa. Samehadaku tetap
+  berjalan dengan alur yang sama; sumber dipilih otomatis dari domain tautan
+  yang kamu tempel.
+- Server Kuramanime yang tersedia: Extra 1 (Pixeldrain), kDrive, kTurbo, dan
+  MEGA. MEGA didekripsi saat diunduh sehingga file tersimpan sudah berupa video
+  biasa, dan unduhan MEGA selalu dimulai dari awal (tidak melanjutkan file
+  terpotong) karena isinya terenkripsi.
+- Daftar episode halaman anime Kuramanime dibaca sampai beberapa halaman, jadi
+  judul dengan banyak episode tetap lengkap.
 
 ## Penyimpanan dan izin
 
