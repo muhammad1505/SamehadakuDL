@@ -75,7 +75,8 @@ class KuramadriveResolver @Inject constructor(
                 if (server.domain.isNotBlank()) payload.put("domain", server.domain)
                 if (server.domainDrive.isNotBlank()) payload.put("domain_drive", server.domainDrive)
 
-                val data = postCheck(ref, payload) ?: run {
+                val data = postCheck(ref, payload)
+                if (data == null) {
                     errors += "${server.label}: tidak ada jawaban"
                     continue
                 }
