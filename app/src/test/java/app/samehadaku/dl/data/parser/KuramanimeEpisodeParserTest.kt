@@ -43,6 +43,49 @@ class KuramanimeEpisodeParserTest {
         )
     }
 
+    // Episode pages store the button endpoint `/episode/<id>/check-episode`. Reading it
+    // as an episode produced a second row for the same number with a `check-episode`
+    // slug, and the popover's episode anchors were fetched as if they were list pages.
+    private val episodePageFixture = """
+        <html><body>
+          <input type="hidden" id="checkEp"
+                 value="https://v20.kuramanime.ing/anime/50/episode/989/check-episode">
+          <input type="hidden" id="checkBatch"
+                 value="https://v20.kuramanime.ing/anime/50/batch/989/check-batch">
+          <a id="episodeLists" data-content="
+              &lt;a href=&quot;/anime/50/one-piece-OreGjicNb0Fh/episode/989&quot;&gt;Ep 989 (Terlama)&lt;/a&gt;
+              &lt;a href=&quot;/anime/50/one-piece-OreGjicNb0Fh/episode/990&quot;&gt;Ep 990&lt;/a&gt;
+              &lt;a class=&quot;btn page__link__episode&quot; href=&quot;/anime/50/one-piece-OreGjicNb0Fh?page=2&quot;&gt;
+                &lt;i class=&quot;fa fa-forward&quot;&gt;&lt;/i&gt;
+              &lt;/a&gt;">
+          </a>
+        </body></html>
+    """.trimIndent()
+
+    @Test
+    fun `skips the check-episode endpoint and keeps one row per episode`() {
+        val episodes = KuramanimeEpisodeParser.parse(episodePageFixture, animeUrl)
+
+        assertEquals(listOf(989, 990), episodes.map { it.number })
+        assertEquals(
+            listOf(
+                "https://v20.kuramanime.ing/anime/50/one-piece-OreGjicNb0Fh/episode/989",
+                "https://v20.kuramanime.ing/anime/50/one-piece-OreGjicNb0Fh/episode/990",
+            ),
+            episodes.map { it.url },
+        )
+    }
+
+    @Test
+    fun `treats only the page link as the next episode list page`() {
+        val links = KuramanimeEpisodeParser.pageLinks(episodePageFixture, animeUrl)
+
+        assertEquals(
+            listOf("https://v20.kuramanime.ing/anime/50/one-piece-OreGjicNb0Fh?page=2"),
+            links,
+        )
+    }
+
     @Test
     fun `reads the anime title and slug`() {
         assertEquals("Blue Lock", KuramanimeEpisodeParser.animeTitle(fixture))

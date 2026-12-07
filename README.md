@@ -956,6 +956,17 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   dari slug URL, jadi tidak lagi muncul sebagai
   `one-piece-OreGjicNb0Fh`.
 
+## Rilis 2.7.39
+
+- Memperbaiki daftar episode Kuramanime yang menampilkan episode dobel. Halaman
+  episode menyimpan tautan `.../episode/<id>/check-episode` (tombol unduhan), dan
+  tautan itu ikut terbaca sebagai episode kedua. Endpoint `check-episode` dan
+  `check-batch` sekarang diabaikan, dan satu nomor episode hanya muncul sekali.
+- Daftar episode tidak lagi membuka halaman episode satu per satu. Sebelumnya
+  semua tautan episode di dalam popover dianggap “halaman berikutnya”, sehingga
+  aplikasi membaca sampai delapan halaman episode yang tidak perlu; sekarang hanya
+  tautan `?page=` yang diikuti.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

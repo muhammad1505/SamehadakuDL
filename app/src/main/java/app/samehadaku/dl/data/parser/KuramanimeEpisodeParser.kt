@@ -29,6 +29,13 @@ object KuramanimeEpisodeParser {
         RegexOption.IGNORE_CASE,
     )
 
+    /**
+     * Episode pages also carry `/episode/<id>/check-episode` (the endpoint the site
+     * calls to load the download buttons). It is not an episode, and adding it listed
+     * the same episode twice with a `check-episode` slug.
+     */
+    private val CHECK_URL = Regex("/check-(?:episode|batch)", RegexOption.IGNORE_CASE)
+
     fun parse(html: String, pageUrl: String): List<Episode> {
         val document = Jsoup.parse(html, pageUrl)
         val collected = linkedMapOf<String, Int?>()
@@ -36,6 +43,7 @@ object KuramanimeEpisodeParser {
         fun add(rawUrl: String?, text: String = "") {
             val trimmed = rawUrl?.trim().orEmpty()
             if (trimmed.isEmpty() || trimmed.startsWith("#")) return
+            if (CHECK_URL.containsMatchIn(trimmed)) return
             if (!KuramanimeUrls.isEpisodePage(trimmed)) return
             val url = UrlUtils.resolve(pageUrl, trimmed) ?: return
             if (!KuramanimeUrls.isEpisodePage(url)) return
@@ -71,16 +79,24 @@ object KuramanimeEpisodeParser {
 
         if (collected.isEmpty()) return emptyList()
 
-        var running = 1
+        // Entries without a number in their text get the next free number, never one
+        // that is already used, and one episode number is kept once even when the page
+        // links it through two different URLs.
+        val used = collected.values.filterNotNull().toMutableSet()
+        var next = 1
         val withNumbers = collected.map { (url, number) ->
-            val resolved = number ?: running++
+            val resolved = number ?: run {
+                while (next in used) next++
+                used += next
+                next
+            }
             Episode(
                 number = resolved,
                 url = url,
                 slug = UrlUtils.lastPathSegment(url),
             )
         }
-        return withNumbers.sortedBy { it.number }
+        return withNumbers.distinctBy { it.number }.sortedBy { it.number }
     }
 
     /** Pagination links of the episode list (`n/halaman berikutnya`). */
@@ -101,7 +117,16 @@ object KuramanimeEpisodeParser {
             val content = list.attr("data-content")
             if (content.isNotBlank()) {
                 val fragment = Jsoup.parseBodyFragment(content)
-                for (anchor in fragment.select("a.page__link__episode, a[href]")) add(anchor.attr("href"))
+                // The popover holds every episode anchor too; only the page link
+                // (`a.page__link__episode` / `?page=n`) leads to another list page.
+                for (anchor in fragment.select("a[href]")) {
+                    val href = anchor.attr("href")
+                    if (anchor.hasClass("page__link__episode") ||
+                        href.contains("page=", ignoreCase = true)
+                    ) {
+                        add(href)
+                    }
+                }
             }
         }
         if (links.isEmpty()) {
