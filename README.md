@@ -975,6 +975,16 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   resolusi yang tidak ada (misalnya 1080p saat sumber hanya sampai 720p) memakai
   resolusi terdekat, bukan melewati episode.
 
+## Rilis 2.7.40
+
+- Urutan fallback kualitas sekarang memilih resolusi lebih dulu, baru format.
+  Kalau 480p tidak tersedia dalam format apa pun, unduhan naik ke 720p, lalu ke
+  1080p, baru turun ke resolusi yang lebih rendah; 360p hanya dipakai bila memang
+  tidak ada pilihan lain, karena gambarnya paling kurang tajam.
+- Tombol unduh di layar kualitas langsung memakai preferensi tersimpan lagi.
+  Sebelumnya tombol itu diam bila pasangan resolusi–format yang tersimpan tidak
+  ada di episode, padahal pengunduh sudah bisa menyesuaikannya sendiri.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
