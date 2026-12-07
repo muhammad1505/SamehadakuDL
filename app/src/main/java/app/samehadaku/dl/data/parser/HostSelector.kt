@@ -113,8 +113,12 @@ object HostSelector {
     )
 
     /**
-     * Nearest-quality fallback used only when the optional setting is enabled.
-     * Prefers the chosen format, then other formats, and the closest resolution number.
+     * Fallback when the requested resolution is published by no format at all.
+     *
+     * Resolution is chosen before format: a higher resolution is preferred over a
+     * lower one (480p -> 720p -> 1080p), then lower resolutions from the highest
+     * down, and 360p only as the very last resort because of its poor picture.
+     * Within the chosen resolution the configured format comes first, then MKV, MP4.
      */
     fun findNearestTargets(
         links: DownloadLinks,
@@ -123,28 +127,36 @@ object HostSelector {
         preferredHost: Host,
     ): NearestTargets? {
         val requested = resolution.filter(Char::isDigit).toIntOrNull() ?: 0
+        fun numberOf(value: String): Int = value.filter(Char::isDigit).toIntOrNull() ?: 0
         val formatOrder = linkedSetOf<VideoFormat>().apply {
             add(format)
-            addAll(links.formats().filter { it != format })
+            add(VideoFormat.MKV)
+            add(VideoFormat.MP4)
+            addAll(links.formats())
         }
 
-        for (candidateFormat in formatOrder) {
-            val resolutions = links.resolutions(candidateFormat)
-            if (resolutions.isEmpty()) continue
-            val chosen = resolutions.minWithOrNull(
-                compareBy(
-                    { kotlin.math.abs((it.filter(Char::isDigit).toIntOrNull() ?: 0) - requested) },
-                    { it },
-                ),
-            ) ?: continue
-            val targets = findTargets(
-                links,
-                candidateFormat.label,
-                chosen,
-                preferredHost.label,
-            )
-            if (targets.isNotEmpty()) {
-                return NearestTargets(candidateFormat, chosen, targets)
+        val published = links.data.values.flatMap { it.keys }.distinct()
+        val ordered = published
+            .filter { it != LOWEST_RESOLUTION && numberOf(it) >= requested }
+            .sortedBy(::numberOf) +
+            published
+                .filter { it != LOWEST_RESOLUTION && numberOf(it) < requested }
+                .sortedByDescending(::numberOf) +
+            published.filter { it == LOWEST_RESOLUTION }
+
+        for (candidateResolution in ordered) {
+            for (candidateFormat in formatOrder) {
+                val hosts = links.data[candidateFormat]
+                    ?.entries
+                    ?.firstOrNull { it.key.equals(candidateResolution, ignoreCase = true) }
+                    ?.value
+                    ?: continue
+                if (hosts.isEmpty()) continue
+                return NearestTargets(
+                    format = candidateFormat,
+                    resolution = candidateResolution,
+                    targets = orderedTargets(hosts, preferredHost),
+                )
             }
         }
         return null
@@ -155,4 +167,7 @@ object HostSelector {
         val resolution: String,
         val targets: List<TargetLink>,
     )
+
+    /** Only tried when nothing better exists; picture quality is visibly worse. */
+    private const val LOWEST_RESOLUTION = "360p"
 }

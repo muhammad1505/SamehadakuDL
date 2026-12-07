@@ -174,6 +174,68 @@ class HostSelectorTest {
     }
 
     @Test
+    fun `nearest fallback climbs to a higher resolution before 360p`() {
+        val mixed = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MKV to linkedMapOf(
+                    "720p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv720"),
+                ),
+                VideoFormat.MP4 to linkedMapOf(
+                    "360p" to linkedMapOf(Host.PIXELDRAIN to "https://pixeldrain.com/u/mp4360"),
+                ),
+            ),
+        )
+        val nearest = HostSelector.findNearestTargets(
+            mixed,
+            VideoFormat.MKV,
+            "480p",
+            Host.PIXELDRAIN,
+        )!!
+        assertEquals(VideoFormat.MKV, nearest.format)
+        assertEquals("720p", nearest.resolution)
+    }
+
+    @Test
+    fun `nearest fallback prefers the resolution before the format`() {
+        val mixed = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MKV to linkedMapOf(
+                    "360p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv360"),
+                ),
+                VideoFormat.MP4 to linkedMapOf(
+                    "720p" to linkedMapOf(Host.PIXELDRAIN to "https://pixeldrain.com/u/mp4720"),
+                ),
+            ),
+        )
+        val nearest = HostSelector.findNearestTargets(
+            mixed,
+            VideoFormat.MKV,
+            "480p",
+            Host.PIXELDRAIN,
+        )!!
+        assertEquals(VideoFormat.MP4, nearest.format)
+        assertEquals("720p", nearest.resolution)
+    }
+
+    @Test
+    fun `360p is the last resort when nothing else exists`() {
+        val mixed = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MKV to linkedMapOf(
+                    "360p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv360"),
+                ),
+            ),
+        )
+        val nearest = HostSelector.findNearestTargets(
+            mixed,
+            VideoFormat.MKV,
+            "480p",
+            Host.GOFILE,
+        )!!
+        assertEquals("360p", nearest.resolution)
+    }
+
+    @Test
     fun `nearest fallback prefers closest resolution`() {
         val nearest = HostSelector.findNearestTargets(
             links,
