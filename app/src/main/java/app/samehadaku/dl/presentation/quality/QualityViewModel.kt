@@ -130,9 +130,18 @@ class QualityViewModel @Inject constructor(
                 // dengan preferensi tersimpan apa adanya; Downloader yang memeriksa
                 // ketersediaan host lalu fallback format pada resolusi yang sama. Jangan
                 // mengganti task ke kualitas lain hanya karena pilihan pertama di layar.
-                if (saved != null && !autoStartRequested) {
+                //
+                // Kuramanime tidak punya semua format/resolusi Samehadaku (tanpa X265,
+                // dan banyak judul hanya 480p/720p), jadi preferensi yang tidak ada di
+                // sumber ini tidak dipakai untuk mulai otomatis: layar kualitas tetap
+                // tampil dengan pilihan yang benar-benar tersedia.
+                val usableSaved = saved?.takeIf { preference ->
+                    preference.format in formats &&
+                        preference.resolution in preview.links.resolutions(preference.format)
+                }
+                if (usableSaved != null && !autoStartRequested) {
                     autoStartRequested = true
-                    startDownload(saved)
+                    startDownload(usableSaved)
                 }
             } catch (verification: NeedsVerificationException) {
                 _state.update {

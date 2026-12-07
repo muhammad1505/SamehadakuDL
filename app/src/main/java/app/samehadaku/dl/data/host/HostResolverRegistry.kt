@@ -14,6 +14,9 @@ class HostResolverRegistry @Inject constructor(
     private val filedonResolver: FiledonResolver,
     private val kuramadriveResolver: KuramadriveResolver,
     private val megaResolver: MegaResolver,
+    private val dropboxResolver: DropboxResolver,
+    private val googleDriveResolver: GoogleDriveResolver,
+    private val krakenfilesResolver: KrakenfilesResolver,
 ) {
 
     suspend fun resolve(host: Host, url: String): HostResolveResult = when (host) {
@@ -25,5 +28,13 @@ class HostResolverRegistry @Inject constructor(
         Host.KDRIVE -> kuramadriveResolver.resolve(url, turbo = false)
         Host.KTURBO -> kuramadriveResolver.resolve(url, turbo = true)
         Host.MEGA -> megaResolver.resolve(url)
+        Host.DROPBOX -> dropboxResolver.resolve(url)
+        Host.GDRIVE -> googleDriveResolver.resolve(url)
+        Host.KRAKENFILES -> krakenfilesResolver.resolve(url)
+        // Listed by Kuramanime, but PikPak needs an account and its own API flow.
+        Host.PIKPAK -> HostResolveResult.Failure(
+            "PikPak belum bisa diunduh dari aplikasi. Pilih server lain seperti kDrive, " +
+                "kTurbo, Dropbox, atau MEGA.",
+        )
     }
 }

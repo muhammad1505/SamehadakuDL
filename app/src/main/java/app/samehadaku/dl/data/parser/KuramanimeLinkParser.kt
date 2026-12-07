@@ -24,7 +24,8 @@ object KuramanimeLinkParser {
 
     /** Button names start with the mirror label; size/count suffixes are allowed. */
     private val LABEL = Regex(
-        """^(extra\s*\d*|kdrive|kturbo|mega|mediafire|gofile|acefile|krakenfiles|dropbox|gdrive|google\s*drive|pixeldrain)\b""",
+        """^(extra\s*\d*|kdrive|kturbo|mega|mediafire|gofile|acefile|krakenfiles|""" +
+            """dropbox|gdrive|google\s*drive|pikpak|pixeldrain)\b""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -131,21 +132,17 @@ object KuramanimeLinkParser {
         return null
     }
 
+    /**
+     * Mirror name + link to a host. `Extra 1..3` change between episodes (pixeldrain,
+     * PikPak, Dropbox, ...), so the link decides the host there instead of the label.
+     */
     private fun hostFor(label: String, url: String): Host? {
         val name = label.lowercase()
-        val haystack = url.lowercase()
         return when {
-            name.startsWith("extra") ->
-                // "Extra 1..3" are the site's own pixeldrain mirrors.
-                Host.PIXELDRAIN.takeIf { "pixeldrain" in haystack }
+            name.startsWith("extra") -> Host.fromLink(url)
             name.startsWith("kdrive") -> Host.KDRIVE
             name.startsWith("kturbo") -> Host.KTURBO
-            name.startsWith("mega") -> Host.MEGA
-            name.startsWith("mediafire") -> Host.MEDIAFIRE
-            name.startsWith("gofile") -> Host.GOFILE
-            name.startsWith("acefile") -> Host.ACEFILE
-            "pixeldrain" in haystack -> Host.PIXELDRAIN
-            else -> null
+            else -> Host.fromLink(url, label)
         }
     }
 

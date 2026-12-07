@@ -27,7 +27,15 @@ enum class Host(val label: String) {
     KDRIVE("kDrive"),
     KTURBO("kTurbo"),
     MEGA("MEGA"),
+    DROPBOX("Dropbox"),
+    GDRIVE("Google Drive"),
+    KRAKENFILES("Krakenfiles"),
+    PIKPAK("PikPak"),
     ;
+
+    /** Listed by Kuramanime but not downloadable here, so it is never a preference. */
+    val isDownloadable: Boolean
+        get() = this != PIKPAK
 
     companion object {
         fun fromLink(url: String, text: String = ""): Host? {
@@ -37,6 +45,11 @@ enum class Host(val label: String) {
                 "kdrive" in haystack || "kuramadrive" in haystack -> KDRIVE
                 "mega.nz" in haystack || "mega.co.nz" in haystack ||
                     "mega.io" in haystack -> MEGA
+                "dropbox.com" in haystack -> DROPBOX
+                "drive.google" in haystack || "docs.google" in haystack ||
+                    "drive.usercontent.google" in haystack -> GDRIVE
+                "krakenfiles" in haystack -> KRAKENFILES
+                "pikpak" in haystack -> PIKPAK
                 "pixeldrain" in haystack -> PIXELDRAIN
                 "mediafire" in haystack -> MEDIAFIRE
                 "gofile" in haystack -> GOFILE

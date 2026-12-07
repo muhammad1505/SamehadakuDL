@@ -13,11 +13,19 @@ interface HostResolver {
  * Pure parsing helper for pixeldrain page URLs; no network access is required.
  */
 object PixeldrainUrlParser {
+
+    /** `pixeldrain.com/u/<id>` is a file, `/d/<id>` is the site's own folder link. */
+    private val PATH = Regex("^/(u|d)/([A-Za-z0-9_-]+)")
+
     fun toDirectUrl(url: String): String? {
-        if (!url.contains("pixeldrain.com/u/")) return null
-        val id = url.substringAfter("/u/").substringBefore('?').trim('/')
-        if (id.isEmpty()) return null
-        return "https://pixeldrain.com/api/file/$id?download"
+        val path = try {
+            java.net.URI(url).path.orEmpty()
+        } catch (_: Exception) {
+            return null
+        }
+        val match = PATH.find(path) ?: return null
+        val api = if (match.groupValues[1].equals("u", ignoreCase = true)) "file" else "filesystem"
+        return "https://pixeldrain.com/api/$api/${match.groupValues[2]}?download"
     }
 }
 

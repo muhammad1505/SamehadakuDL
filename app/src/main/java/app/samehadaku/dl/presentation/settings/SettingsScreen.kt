@@ -846,7 +846,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Host.entries.forEach { host ->
+                        Host.entries.filter { it.isDownloadable }.forEach { host ->
                             PillChip(
                                 label = host.label,
                                 selected = quality?.host == host,
@@ -877,9 +877,9 @@ fun SettingsScreen(
                     subtitle = "Server unduhan yang dikenali",
                     icon = Icons.Rounded.CloudDone,
                     tint = BrandMint,
-                    badge = "${Host.entries.size} host",
+                    badge = "${Host.entries.count { it.isDownloadable }} host",
                 ) {
-                    Host.entries.chunked(3).forEach { hosts ->
+                    Host.entries.filter { it.isDownloadable }.chunked(3).forEach { hosts ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),

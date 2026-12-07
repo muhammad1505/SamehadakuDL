@@ -17,11 +17,16 @@ class KuramanimeLinkParserTest {
               <div class="col"><h6>MKV 720p (Softsub) — (193.67 MB)</h6></div>
             </div>
             <div class="row">
-              <div class="col"><a class="btn" href="https://pixeldrain.com/u/extra1">Extra 1</a></div>
+              <div class="col"><a class="btn" href="https://pixeldrain.com/d/extra1">Extra 1</a></div>
+              <div class="col"><a class="btn" href="https://mypikpak.com/s/pikpak2">Extra 2</a></div>
+              <div class="col">
+                <a class="btn" href="https://www.dropbox.com/scl/fi/key/ep720.mkv?rlkey=x&amp;dl=0">Extra 3</a>
+              </div>
               <div class="col"><a class="btn" href="https://kuramadrive.com/kdrive/fileA">kDrive</a></div>
               <div class="col"><a class="btn" href="https://kuramadrive.com/kturbo/fileB">kTurbo</a></div>
               <div class="col"><a class="btn" href="https://mega.nz/file/megaC#keypart">MEGA</a></div>
               <div class="col"><a class="btn" href="https://drive.google.com/file/d/xyz/view">Google Drive</a></div>
+              <div class="col"><a class="btn" href="https://krakenfiles.com/view/krak1/file.html">Krakenfiles</a></div>
             </div>
             <div class="row">
               <div class="col"><h6>MP4 480p (Hardsub) — (150 MB)</h6></div>
@@ -38,7 +43,7 @@ class KuramanimeLinkParserTest {
         val links = KuramanimeLinkParser.parse(fixture, pageUrl)!!
 
         assertEquals(
-            "https://pixeldrain.com/u/extra1",
+            "https://pixeldrain.com/d/extra1",
             links.url(VideoFormat.MKV, "720p", Host.PIXELDRAIN),
         )
         assertEquals(
@@ -53,7 +58,24 @@ class KuramanimeLinkParserTest {
             "https://mega.nz/file/megaC#keypart",
             links.url(VideoFormat.MKV, "720p", Host.MEGA),
         )
-        // Mirrors the app cannot download are not offered.
+        // Extra 2/3 are not fixed hosts: here PikPak and Dropbox, taken from the link.
+        assertEquals(
+            "https://mypikpak.com/s/pikpak2",
+            links.url(VideoFormat.MKV, "720p", Host.PIKPAK),
+        )
+        assertEquals(
+            "https://www.dropbox.com/scl/fi/key/ep720.mkv?rlkey=x&dl=0",
+            links.url(VideoFormat.MKV, "720p", Host.DROPBOX),
+        )
+        assertEquals(
+            "https://drive.google.com/file/d/xyz/view",
+            links.url(VideoFormat.MKV, "720p", Host.GDRIVE),
+        )
+        assertEquals(
+            "https://krakenfiles.com/view/krak1/file.html",
+            links.url(VideoFormat.MKV, "720p", Host.KRAKENFILES),
+        )
+        // Hosts the site does not list stay empty.
         assertNull(links.url(VideoFormat.MKV, "720p", Host.GOFILE))
     }
 
