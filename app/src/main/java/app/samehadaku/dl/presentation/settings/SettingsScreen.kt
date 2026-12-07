@@ -150,7 +150,6 @@ fun SettingsScreen(
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.refreshSession()
         viewModel.refreshPosterCache()
     }
 

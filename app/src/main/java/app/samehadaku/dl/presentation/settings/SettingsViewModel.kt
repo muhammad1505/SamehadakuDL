@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.data.autocheck.AutoCheckScheduler
-import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.repository.AnimeCoverRepository
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.smartstorage.SmartStorageManager
@@ -49,7 +48,6 @@ data class SettingsUiState(
     val posterCacheBytes: Long = 0L,
     val posterCacheCount: Int = 0,
     val posterCacheClearing: Boolean = false,
-    val sessionActive: Boolean = false,
     val loading: Boolean = true,
     val message: String? = null,
 )
@@ -57,7 +55,6 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
-    private val cloudflareSession: CloudflareSession,
     private val autoCheckScheduler: AutoCheckScheduler,
     private val smartStorage: SmartStorageManager,
     private val cleanWatchedFiles: CleanWatchedFilesUseCase,
@@ -73,12 +70,6 @@ class SettingsViewModel @Inject constructor(
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            runCatching { cloudflareSession.restore() }
-            cloudflareSession.active.collect { active ->
-                _state.update { it.copy(sessionActive = active) }
-            }
-        }
         viewModelScope.launch {
             settings.qualityPreference.collect { preference ->
                 _state.update { it.copy(quality = preference) }
@@ -427,25 +418,6 @@ class SettingsViewModel @Inject constructor(
             it.copy(
                 message = "Cek episode diminta. Pemeriksaan yang sedang berjalan tidak diulang.",
             )
-        }
-    }
-
-    /** Re-reads the persisted session when the screen becomes visible again. */
-    fun refreshSession() {
-        viewModelScope.launch {
-            runCatching { cloudflareSession.restore() }
-        }
-    }
-
-    fun resetCloudflareSession() {
-        viewModelScope.launch {
-            cloudflareSession.clear()
-            _state.update {
-                it.copy(
-                    sessionActive = false,
-                    message = "Sesi Cloudflare dihapus.",
-                )
-            }
         }
     }
 
