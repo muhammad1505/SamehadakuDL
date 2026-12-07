@@ -1014,6 +1014,19 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   unduhan, termasuk PikPak serta Transfer.it yang tetap berstatus belum bisa
   diunduh.
 
+## Rilis 2.7.43
+
+- Layar **Jadwal Anime** sekarang punya dua tab: **Samehadaku** dan
+  **Kuramanime**. Jadwal Kuramanime dibaca langsung dari halaman jadwal
+  rilisnya, lengkap dengan hari, jam, episode berikutnya, dan poster.
+- Anime yang belum punya hari tayang pasti tidak lagi hilang dari kalender.
+  Semuanya dikumpulkan di bagian **Belum ada hari pasti** di bawah daftar
+  harian.
+- Daftar jadwal harian dan hasil pencarian bisa digulir sampai item terakhir,
+  jadi anime yang jumlahnya banyak tetap bisa dijangkau.
+- Di **Langganan** ada tombol **Hapus semua langganan** dengan konfirmasi.
+  File yang sudah diunduh tetap aman di Koleksi.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
