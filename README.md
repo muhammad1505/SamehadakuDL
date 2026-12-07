@@ -1005,6 +1005,15 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   ke menu Tentang di samping changelog, dan menu Unduhan mendapat aksi
   **Batalkan semua** untuk menghentikan seluruh unduhan aktif sekaligus.
 
+## Rilis 2.7.42
+
+- Sisa jalur Cloudflare di Pengaturan dibersihkan: state sesi dan aksi reset yang
+  sudah tidak punya tampilan dihapus, jadi layar itu tidak lagi membaca sesi
+  yang tidak dipakai.
+- Uji unit baru mengunci label sumber Samehadaku/Kuramanime dan deteksi host
+  unduhan, termasuk PikPak serta Transfer.it yang tetap berstatus belum bisa
+  diunduh.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
