@@ -482,8 +482,11 @@ class DownloadQueue @Inject constructor(
                 requestedHost ?: "unknown",
             )
 
+            // A source may not publish the configured format at all: Kuramanime has no
+            // X265, so an X265 preference falls back to MKV at the same resolution even
+            // when the optional quality fallback is off.
             val allowFormatFallback = runCatching { settings.currentQualityDowngrade() }
-                .getOrDefault(false)
+                .getOrDefault(false) || initial.format !in links.formats()
             fun candidatesFor(
                 linkSet: DownloadLinks,
                 fallbackFormat: Boolean,

@@ -76,7 +76,10 @@ class Downloader @Inject constructor(
         listener: DownloadProgressListener,
         selectedCandidates: List<HostSelector.Selection>? = null,
     ): DownloadOutcome = withContext(Dispatchers.IO) {
-        val allowQualityFallback = settings.currentQualityDowngrade()
+        // Kuramanime only publishes MKV/MP4, so a stored X265 preference must still
+        // download at the same resolution instead of skipping the episode.
+        val allowQualityFallback = settings.currentQualityDowngrade() ||
+            task.format !in links.formats()
         val candidates = selectedCandidates ?: HostSelector.findCandidates(
             links = links,
             format = task.format,

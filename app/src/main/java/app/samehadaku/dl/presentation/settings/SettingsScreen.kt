@@ -818,6 +818,13 @@ fun SettingsScreen(
                             viewModel.setQualityFormat(VideoFormat.entries[index])
                         },
                     )
+                    if (quality?.format == VideoFormat.X265) {
+                        Spacer(Modifier.height(6.dp))
+                        Caption(
+                            "X265 hanya ada di Samehadaku. Unduhan dari Kuramanime " +
+                                "memakai MKV pada resolusi yang sama.",
+                        )
+                    }
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = "Resolusi",

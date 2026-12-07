@@ -85,7 +85,9 @@ class LinkPreflight @Inject constructor(
             format = task.format,
             resolution = task.resolution,
             preferredHost = task.preferredHost,
-        ).filter { candidate -> !candidate.adjusted || allowDowngrade }
+        ).filter { candidate ->
+            !candidate.adjusted || allowDowngrade || task.format !in links.formats()
+        }
         if (candidates.isEmpty()) {
             return PreflightResult.Dead(
                 listOf("kualitas ${task.resolution} tidak tersedia di semua server"),
