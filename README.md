@@ -966,6 +966,14 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   semua tautan episode di dalam popover dianggap “halaman berikutnya”, sehingga
   aplikasi membaca sampai delapan halaman episode yang tidak perlu; sekarang hanya
   tautan `?page=` yang diikuti.
+- Semua mirror Kuramanime terbaca. “Extra 1–3” tidak selalu pixeldrain, jadi host
+  kini ditentukan dari tautannya: Dropbox, Google Drive, dan Krakenfiles mendapat
+  resolver sendiri, PikPak tetap tampil tetapi ditolak dengan pesan jelas, dan
+  pixeldrain folder (`/d/`) diunduh lewat API filesystem.
+- Preferensi kualitas menyesuaikan isi sumber. Format yang tidak dipublikasikan
+  (misalnya X265 di Kuramanime) otomatis memakai MKV pada resolusi yang sama, dan
+  resolusi yang tidak ada (misalnya 1080p saat sumber hanya sampai 720p) memakai
+  resolusi terdekat, bukan melewati episode.
 
 ## Penyimpanan dan izin
 
