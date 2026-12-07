@@ -985,6 +985,26 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   Sebelumnya tombol itu diam bila pasangan resolusi–format yang tersimpan tidak
   ada di episode, padahal pengunduh sudah bisa menyesuaikannya sendiri.
 
+## Rilis 2.7.41
+
+- Layar kualitas tidak lagi gagal sekali saat pertama dibuka. Tautan unduhan
+  Kuramanime dibaca ulang otomatis beberapa kali, jadi tidak perlu menekan
+  “Coba lagi” untuk mendapatkan daftar format, resolusi, dan server.
+- Setiap baris Langganan, antrean Unduhan, layar episode, dan layar kualitas
+  sekarang menyebut sumbernya: **Samehadaku** atau **Kuramanime**, sehingga
+  tidak bingung lagi file ini berasal dari situs yang mana.
+- Kolom episode pada dialog “Tambah ke Langganan” memakai keyboard angka.
+- Smart Storage menambah masa tenggang cepat: 1 jam, 6 jam, 12 jam, 1 hari,
+  3 hari, dan 7 hari. Tombol “Kelola episode” dan “Bersihkan” kini sebaris.
+- Kualitas unduhan punya sakelar **Otomatis**. Saat mati, format, resolusi, dan
+  server dipilih sendiri seperti sebelumnya.
+- Server **Transfer.it** dari Kuramanime dikenali dari tautannya. Host yang
+  belum bisa diunduh (PikPak dan Transfer.it) tidak lagi bisa dipilih lalu
+  gagal; keduanya tampil sebagai “tidak tersedia” dengan penjelasan.
+- Pengaturan lebih ringkas: bagian Cloudflare dihapus, pembaruan aplikasi pindah
+  ke menu Tentang di samping changelog, dan menu Unduhan mendapat aksi
+  **Batalkan semua** untuk menghentikan seluruh unduhan aktif sekaligus.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
