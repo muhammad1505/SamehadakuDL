@@ -22,7 +22,7 @@ class GoogleDriveResolver @Inject constructor() : HostResolver {
                 permanent = true,
             )
         return HostResolveResult.Success(
-            url = "https://drive.usercontent.google.com/download" +
+            directUrl = "https://drive.usercontent.google.com/download" +
                 "?id=$id&export=download&confirm=t",
             headers = mapOf("Referer" to "https://drive.google.com/"),
         )
