@@ -8,12 +8,14 @@ import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.parser.KuramanimeDetailParser
 import app.samehadaku.dl.data.parser.KuramanimeEpisodeParser
 import app.samehadaku.dl.data.parser.KuramanimeLinkParser
+import app.samehadaku.dl.data.parser.KuramanimeScheduleParser
 import app.samehadaku.dl.data.parser.KuramanimeSearchParser
 import app.samehadaku.dl.domain.model.AnimeDetail
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.Episode
+import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -95,6 +97,42 @@ class KuramanimeRepository @Inject constructor(
         }
         Timber.i("Kuramanime search '%s': %d result(s)", term, results.size)
         return results.values.toList()
+    }
+
+    /**
+     * Weekly release schedule (`/schedule`). Every page is read because the site spreads
+     * the ongoing anime over several pages; a page that fails only stops the walk, and
+     * the cards already collected are still returned.
+     */
+    suspend fun loadReleaseSchedule(): List<ReleaseScheduleItem> {
+        val items = linkedMapOf<String, ReleaseScheduleItem>()
+        var verification: NeedsVerificationException? = null
+        for (page in 1..MAX_SCHEDULE_PAGES) {
+            val url = "${KuramanimeUrls.DEFAULT_BASE}/schedule?page=$page"
+            val fetched = try {
+                client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (challenge: NeedsVerificationException) {
+                verification = verification ?: challenge
+                break
+            } catch (error: Exception) {
+                if (items.isEmpty()) throw error
+                Timber.d(error, "Kuramanime: jadwal halaman %d gagal dibuka", page)
+                break
+            }
+            val cards = KuramanimeScheduleParser.parse(fetched.html, fetched.finalUrl)
+            if (cards.isEmpty()) break
+            var added = 0
+            for (card in cards) {
+                val key = card.url ?: "${card.day}|${card.title}"
+                if (items.putIfAbsent(key, card) == null) added++
+            }
+            if (added == 0) break
+        }
+        verification?.let { throw it }
+        Timber.i("Kuramanime schedule: %d item", items.size)
+        return items.values.toList()
     }
 
     /**
@@ -272,6 +310,7 @@ class KuramanimeRepository @Inject constructor(
         const val LINK_RETRY_DELAY_MS = 450L
         const val MAX_LIST_PAGES = 8
         const val MAX_SEARCH_PAGES = 2
+        const val MAX_SCHEDULE_PAGES = 12
         const val MIN_SEARCH_LENGTH = 2
     }
 }

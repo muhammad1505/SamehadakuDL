@@ -51,6 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
+import app.samehadaku.dl.domain.model.SourceSite
 import app.samehadaku.dl.presentation.components.EmptyState
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
@@ -58,6 +59,8 @@ import app.samehadaku.dl.presentation.components.InfoBanner
 import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
+import app.samehadaku.dl.presentation.components.SegmentTab
+import app.samehadaku.dl.presentation.components.SegmentedTabs
 import app.samehadaku.dl.presentation.components.StatusPill
 import app.samehadaku.dl.presentation.theme.BrandGold
 import app.samehadaku.dl.presentation.theme.BrandMint
@@ -88,6 +91,11 @@ fun ReleaseCalendarScreen(
         state.items.groupByWeekday(month)
     }
     val selectedItems = scheduleByDate[selectedDate].orEmpty()
+    // "Tidak Tentu" cards have no weekday, so the month grid can never show them.
+    // Listing them under the selected day keeps them reachable instead of hidden.
+    val unscheduledItems = remember(state.items) {
+        state.items.filter { item -> item.day.toDayOfWeek() == null }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -108,28 +116,35 @@ fun ReleaseCalendarScreen(
         topBar = {
             ScreenTopBar(
                 title = "Jadwal Anime",
-                subtitle = "Perkiraan rilis mingguan dari Samehadaku",
+                subtitle = "Perkiraan rilis mingguan dari ${state.site.label}",
                 onBack = onBack,
                 actions = {
                     GlassIconButton(
                         icon = Icons.Rounded.Refresh,
                         contentDescription = "Muat ulang jadwal",
-                        onClick = viewModel::load,
+                        onClick = { viewModel.load() },
                         tint = TextSecondary,
                     )
                 },
             )
         },
     ) { padding ->
-        when {
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            SegmentedTabs(
+                tabs = SourceSite.entries.map { site -> SegmentTab(site.label) },
+                selectedIndex = SourceSite.entries.indexOf(state.site),
+                onSelect = { index -> viewModel.selectSite(SourceSite.entries[index]) },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
+            )
+            when {
             state.loading -> Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(color = BrandPrimary, strokeWidth = 3.dp)
             }
             state.needsVerification -> Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                modifier = Modifier.fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 InfoBanner(
@@ -142,7 +157,7 @@ fun ReleaseCalendarScreen(
                 )
             }
             state.error != null -> Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                modifier = Modifier.fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 InfoBanner(
@@ -151,11 +166,11 @@ fun ReleaseCalendarScreen(
                     icon = Icons.Rounded.CalendarMonth,
                     accent = Danger,
                     actionLabel = "Coba lagi",
-                    onAction = viewModel::load,
+                    onAction = { viewModel.load() },
                 )
             }
             state.items.isEmpty() -> Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 EmptyState(
@@ -165,7 +180,7 @@ fun ReleaseCalendarScreen(
                 )
             }
             else -> LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -229,7 +244,7 @@ fun ReleaseCalendarScreen(
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                if (selectedItems.isEmpty()) {
+                if (selectedItems.isEmpty() && unscheduledItems.isEmpty()) {
                     item {
                         EmptyState(
                             icon = Icons.Rounded.CalendarMonth,
@@ -242,25 +257,50 @@ fun ReleaseCalendarScreen(
                         selectedItems,
                         key = { item -> "${selectedDate}-${releaseScheduleKey(item)}" },
                     ) { item ->
-                        val key = releaseScheduleKey(item)
-                        val slug = item.url?.let { UrlUtils.lastPathSegment(it) }
-                        ScheduleRow(
-                            item = item,
-                            cover = state.covers[key],
-                            rating = item.rating ?: state.ratings[key],
-                            favorite = slug != null && slug in state.subscribedSlugs,
-                            busy = state.favoriteBusyUrl != null &&
-                                state.favoriteBusyUrl == item.url,
-                            onOpen = item.url?.let { { viewModel.openDetail(item) } },
-                            onToggleFavorite = slug?.let {
-                                { viewModel.toggleFavorite(item) }
-                            },
+                        ScheduleRowSlot(item = item, state = state, viewModel = viewModel)
+                    }
+                }
+                if (unscheduledItems.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Belum ada hari pasti (${unscheduledItems.size})",
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(top = 2.dp),
                         )
+                    }
+                    items(
+                        unscheduledItems,
+                        key = { item -> "any-${releaseScheduleKey(item)}" },
+                    ) { item ->
+                        ScheduleRowSlot(item = item, state = state, viewModel = viewModel)
                     }
                 }
             }
+            }
         }
     }
+}
+
+@Composable
+private fun ScheduleRowSlot(
+    item: ReleaseScheduleItem,
+    state: ReleaseCalendarUiState,
+    viewModel: ReleaseCalendarViewModel,
+) {
+    val key = releaseScheduleKey(item)
+    val slug = item.url?.let { UrlUtils.lastPathSegment(it) }
+    ScheduleRow(
+        item = item,
+        cover = state.covers[key],
+        rating = item.rating ?: state.ratings[key],
+        favorite = slug != null && slug in state.subscribedSlugs,
+        busy = state.favoriteBusyUrl != null && state.favoriteBusyUrl == item.url,
+        onOpen = item.url?.let { { viewModel.openDetail(item) } },
+        onToggleFavorite = slug?.let {
+            { viewModel.toggleFavorite(item) }
+        },
+    )
 }
 
 @Composable

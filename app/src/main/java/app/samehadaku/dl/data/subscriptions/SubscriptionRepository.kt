@@ -86,6 +86,13 @@ class SubscriptionRepository @Inject constructor(
         }
     }
 
+    /** Drops every subscription at once; downloaded files are not touched. */
+    suspend fun removeAll() {
+        dataStore.edit { preferences ->
+            preferences[KEY_SUBSCRIPTIONS] = serialize(emptyList())
+        }
+    }
+
     /** Manual correction, like "menu subscribe > atur episode terakhir" in the script. */
     suspend fun setLastEpisode(slug: String, episodeNumber: Int) {
         dataStore.edit { preferences ->

@@ -203,7 +203,9 @@ fun SearchScreen(
                         )
                     }
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        // The search field and banner stay above; the list gets the
+                        // rest of the screen, so the last results are not cut off.
+                        modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,

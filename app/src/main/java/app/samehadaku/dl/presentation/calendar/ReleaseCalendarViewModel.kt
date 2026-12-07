@@ -8,9 +8,11 @@ import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.repository.AnimeCoverRepository
+import app.samehadaku.dl.data.repository.KuramanimeRepository
 import app.samehadaku.dl.data.subscriptions.SubscriptionRepository
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
+import app.samehadaku.dl.domain.model.SourceSite
 import app.samehadaku.dl.domain.repository.SiteRepository
 import app.samehadaku.dl.domain.usecase.AddSubscriptionUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,18 +25,32 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class ReleaseCalendarUiState(
-    val loading: Boolean = true,
+/** One site's weekly schedule, kept apart so switching tabs never mixes the lists. */
+data class ScheduleFeed(
     val items: List<ReleaseScheduleItem> = emptyList(),
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val needsVerification: Boolean = false,
+)
+
+data class ReleaseCalendarUiState(
+    val site: SourceSite = SourceSite.SAMEHADAKU,
+    val feeds: Map<SourceSite, ScheduleFeed> = SourceSite.entries.associateWith { ScheduleFeed() },
     val covers: Map<String, Bitmap?> = emptyMap(),
     val ratings: Map<String, String> = emptyMap(),
     val subscribedSlugs: Set<String> = emptySet(),
     val favoriteBusyUrl: String? = null,
     val actionNeedsVerification: Boolean = false,
-    val error: String? = null,
-    val needsVerification: Boolean = false,
     val message: String? = null,
-)
+) {
+    val feed: ScheduleFeed get() = feeds[site] ?: ScheduleFeed()
+
+    val items: List<ReleaseScheduleItem> get() = feed.items
+    val loading: Boolean get() = feed.loading
+    val error: String? get() = feed.error
+    val needsVerification: Boolean get() = feed.needsVerification
+}
 
 sealed interface ReleaseCalendarEvent {
     data object OpenDetail : ReleaseCalendarEvent
@@ -47,6 +63,7 @@ internal fun releaseScheduleKey(item: ReleaseScheduleItem): String =
 @HiltViewModel
 class ReleaseCalendarViewModel @Inject constructor(
     private val repository: SiteRepository,
+    private val kuramanime: KuramanimeRepository,
     private val coverRepository: AnimeCoverRepository,
     private val subscriptionRepository: SubscriptionRepository,
     private val addSubscription: AddSubscriptionUseCase,
@@ -61,7 +78,7 @@ class ReleaseCalendarViewModel @Inject constructor(
     val events = _events.receiveAsFlow()
 
     init {
-        load()
+        load(SourceSite.SAMEHADAKU)
         viewModelScope.launch {
             subscriptionRepository.subscriptions.collect { subscriptions ->
                 _state.update {
@@ -71,35 +88,34 @@ class ReleaseCalendarViewModel @Inject constructor(
         }
     }
 
-    fun load() {
+    /** Switches tab; the other site is fetched the first time it is opened. */
+    fun selectSite(site: SourceSite) {
+        val unseen = _state.value.feeds[site]?.loaded != true
+        _state.update { it.copy(site = site, actionNeedsVerification = false) }
+        if (unseen) load(site)
+    }
+
+    fun load(site: SourceSite = _state.value.site) {
+        updateFeed(site) {
+            it.copy(loading = true, error = null, needsVerification = false)
+        }
+        _state.update { it.copy(actionNeedsVerification = false) }
         viewModelScope.launch {
-            _state.update {
-                it.copy(
-                    loading = true,
-                    error = null,
-                    needsVerification = false,
-                    actionNeedsVerification = false,
-                    covers = emptyMap(),
-                    ratings = emptyMap(),
-                )
-            }
             try {
-                val items = repository.loadReleaseSchedule()
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        items = items,
-                        covers = emptyMap(),
-                        ratings = emptyMap(),
-                    )
+                val items = when (site) {
+                    SourceSite.SAMEHADAKU -> repository.loadReleaseSchedule()
+                    SourceSite.KURAMANIME -> kuramanime.loadReleaseSchedule()
+                }
+                updateFeed(site) {
+                    it.copy(items = items, loading = false, loaded = true, error = null)
                 }
                 loadVisuals(items)
             } catch (verification: NeedsVerificationException) {
-                _state.update {
+                updateFeed(site) {
                     it.copy(loading = false, needsVerification = true)
                 }
             } catch (error: Exception) {
-                _state.update {
+                updateFeed(site) {
                     it.copy(
                         loading = false,
                         error = error.message ?: "Jadwal anime belum bisa dimuat.",
@@ -178,23 +194,32 @@ class ReleaseCalendarViewModel @Inject constructor(
         _state.update { it.copy(message = null) }
     }
 
+    private fun updateFeed(site: SourceSite, transform: (ScheduleFeed) -> ScheduleFeed) {
+        _state.update { current ->
+            val feed = transform(current.feeds[site] ?: ScheduleFeed())
+            current.copy(feeds = current.feeds + (site to feed))
+        }
+    }
+
     private fun loadVisuals(items: List<ReleaseScheduleItem>) {
         items.forEach { item ->
             val key = releaseScheduleKey(item)
-            viewModelScope.launch {
-                // Some schedule cards point at a dead thumbnail or omit it. The
-                // anime page still has the poster, so fall back to the slug.
-                val fromCard = item.coverUrl?.let { url ->
-                    coverRepository.loadImage(url, item.url)
-                }
-                val cover = fromCard ?: scheduleSlug(item)?.let { slug ->
-                    coverRepository.load(slug)
-                }
-                _state.update { current ->
-                    current.copy(covers = current.covers + (key to cover))
+            if (key !in _state.value.covers) {
+                viewModelScope.launch {
+                    // Some schedule cards point at a dead thumbnail or omit it. The
+                    // anime page still has the poster, so fall back to the slug.
+                    val fromCard = item.coverUrl?.let { url ->
+                        coverRepository.loadImage(url, item.url)
+                    }
+                    val cover = fromCard ?: scheduleSlug(item)?.let { slug ->
+                        coverRepository.load(slug)
+                    }
+                    _state.update { current ->
+                        current.copy(covers = current.covers + (key to cover))
+                    }
                 }
             }
-            if (item.rating.isNullOrBlank()) {
+            if (item.rating.isNullOrBlank() && key !in _state.value.ratings) {
                 val url = item.url ?: return@forEach
                 viewModelScope.launch {
                     val rating = runCatching { repository.loadAnimeDetail(url) }

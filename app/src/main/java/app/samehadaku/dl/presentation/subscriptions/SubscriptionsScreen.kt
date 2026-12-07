@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
@@ -121,6 +122,7 @@ fun SubscriptionsScreen(
     var pendingExport by remember { mutableStateOf<String?>(null) }
     var pendingLast by remember { mutableStateOf<Subscription?>(null) }
     var pendingDelete by remember { mutableStateOf<Subscription?>(null) }
+    var confirmRemoveAll by rememberSaveable { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -361,6 +363,38 @@ fun SubscriptionsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) {
+                    Text("Batal", color = TextSecondary)
+                }
+            },
+        )
+    }
+
+    if (confirmRemoveAll) {
+        AlertDialog(
+            onDismissRequest = { confirmRemoveAll = false },
+            containerColor = SlateSurface,
+            titleContentColor = TextPrimary,
+            textContentColor = TextSecondary,
+            title = { Text("Hapus semua langganan?") },
+            text = {
+                Text(
+                    "${state.subscriptions.size} anime akan berhenti diikuti dan tidak " +
+                        "dicek lagi oleh tombol Lanjutkan. File yang sudah diunduh tetap " +
+                        "tersimpan di Koleksi.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRemoveAll = false
+                        viewModel.removeAllSubscriptions()
+                    },
+                ) {
+                    Text("Hapus semua", color = Danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoveAll = false }) {
                     Text("Batal", color = TextSecondary)
                 }
             },
@@ -717,6 +751,18 @@ fun SubscriptionsScreen(
                         onOpenEpisodes = { viewModel.openEpisodes(subscription) },
                         onMarkLast = { pendingLast = subscription },
                         onRemove = { pendingDelete = subscription },
+                    )
+                }
+
+                item {
+                    Spacer(Modifier.height(2.dp))
+                    GlassButton(
+                        text = "Hapus semua langganan",
+                        onClick = { confirmRemoveAll = true },
+                        icon = Icons.Rounded.DeleteSweep,
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 44.dp,
+                        tint = Danger,
                     )
                 }
 

@@ -423,6 +423,20 @@ class SubscriptionsViewModel @Inject constructor(
         }
     }
 
+    fun removeAllSubscriptions() {
+        viewModelScope.launch {
+            runCatching { repository.removeAll() }
+                .onSuccess {
+                    _state.update {
+                        it.copy(message = "Semua langganan dihapus. Koleksi tetap tersimpan.")
+                    }
+                }
+                .onFailure {
+                    _state.update { it.copy(message = "Gagal menghapus langganan.") }
+                }
+        }
+    }
+
     fun importFromScript(json: String) {
         viewModelScope.launch {
             try {
