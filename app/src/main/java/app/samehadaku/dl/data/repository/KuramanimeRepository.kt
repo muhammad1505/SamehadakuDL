@@ -4,6 +4,7 @@ import app.samehadaku.dl.core.KuramanimeUrls
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.kuramanime.KuramanimeClient
 import app.samehadaku.dl.data.network.FetchFailureException
+import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.parser.KuramanimeDetailParser
 import app.samehadaku.dl.data.parser.KuramanimeEpisodeParser
 import app.samehadaku.dl.data.parser.KuramanimeLinkParser
@@ -18,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import org.jsoup.Jsoup
 import timber.log.Timber
 
@@ -120,27 +122,55 @@ class KuramanimeRepository @Inject constructor(
             linkCache.remove(key)
         }
 
-        val page = client.fetch(episodeUrl, referer = KuramanimeUrls.DEFAULT_BASE)
-        var links = KuramanimeLinkParser.parse(page.html, page.finalUrl)
+        var lastError: Exception? = null
+        var finalUrl = episodeUrl
+        // The first request after opening a screen sometimes comes back without the
+        // mirror buttons (the site drops the token once, or the page is served from a
+        // stale cache), while the same request succeeds a moment later. Retry the whole
+        // flow here so the quality screen does not have to ask the user to press
+        // "Coba lagi" for what is really a duplicate request.
+        for (attempt in 0 until LINK_ATTEMPTS) {
+            if (attempt > 0) {
+                delay(LINK_RETRY_DELAY_MS * attempt)
+                Timber.i("Kuramanime: ulangi baca tautan %s (percobaan %d)", episodeUrl, attempt + 1)
+            }
+            try {
+                val page = client.fetch(
+                    episodeUrl,
+                    referer = KuramanimeUrls.DEFAULT_BASE,
+                    refresh = attempt > 0,
+                )
+                finalUrl = page.finalUrl
+                var links = KuramanimeLinkParser.parse(page.html, page.finalUrl)
 
-        if (links == null) {
-            // The buttons only exist after the token POST; the reference script detects
-            // this from a placeholder sentence, here an empty parse is enough.
-            Timber.i("Kuramanime: tautan belum ada di HTML awal, mengikuti alur token")
-            val dynamic = client.downloadSection(episodeUrl)
-            if (dynamic != null) {
-                links = KuramanimeLinkParser.parse(dynamic.html, dynamic.finalUrl)
+                if (links == null) {
+                    // The buttons only exist after the token POST; the reference script
+                    // detects this from a placeholder sentence, here an empty parse is enough.
+                    Timber.i("Kuramanime: tautan belum ada di HTML awal, mengikuti alur token")
+                    val dynamic = client.downloadSection(episodeUrl)
+                    if (dynamic != null) {
+                        links = KuramanimeLinkParser.parse(dynamic.html, dynamic.finalUrl)
+                    }
+                }
+
+                if (links != null) {
+                    val result = links.copy(sourceUrl = finalUrl)
+                    linkCache[key] = CachedLinks(result, System.currentTimeMillis())
+                    return result
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (verification: NeedsVerificationException) {
+                throw verification
+            } catch (error: Exception) {
+                lastError = error
+                Timber.w(error, "Kuramanime: gagal membaca tautan %s", episodeUrl)
             }
         }
 
-        if (links == null) {
-            Timber.w("Kuramanime: tidak ada tautan unduhan untuk %s", episodeUrl)
-            return null
-        }
-
-        val result = links.copy(sourceUrl = page.finalUrl)
-        linkCache[key] = CachedLinks(result, System.currentTimeMillis())
-        return result
+        if (lastError != null) throw lastError
+        Timber.w("Kuramanime: tidak ada tautan unduhan untuk %s", episodeUrl)
+        return null
     }
 
     private suspend fun detectAnime(url: String): DetectionResult {
@@ -238,6 +268,8 @@ class KuramanimeRepository @Inject constructor(
 
     private companion object {
         const val CACHE_TTL_MS = 10 * 60 * 1000L
+        const val LINK_ATTEMPTS = 3
+        const val LINK_RETRY_DELAY_MS = 450L
         const val MAX_LIST_PAGES = 8
         const val MAX_SEARCH_PAGES = 2
         const val MIN_SEARCH_LENGTH = 2

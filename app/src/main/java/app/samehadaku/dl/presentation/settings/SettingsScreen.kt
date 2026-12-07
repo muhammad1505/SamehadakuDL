@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoDelete
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -42,7 +41,6 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
@@ -109,35 +107,20 @@ import app.samehadaku.dl.presentation.theme.TextMuted
 import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
 import app.samehadaku.dl.presentation.theme.Warning
-import app.samehadaku.dl.presentation.update.UpdateCoordinator
 import app.samehadaku.dl.presentation.util.formatBytes
 import app.samehadaku.dl.presentation.util.shortDateTime
 import kotlinx.coroutines.launch
-
-private fun updateStatusLabel(state: UpdateCoordinator.UiState): String = when (state.phase) {
-    UpdateCoordinator.Phase.CHECKING -> "Menghubungi server pembaruan…"
-    UpdateCoordinator.Phase.AVAILABLE,
-    UpdateCoordinator.Phase.DOWNLOADING,
-    UpdateCoordinator.Phase.READY,
-    -> "Versi ${state.release?.version ?: "baru"} sedang diproses"
-
-    UpdateCoordinator.Phase.ERROR -> state.message ?: "Gagal memeriksa pembaruan."
-    UpdateCoordinator.Phase.IDLE ->
-        "Terpasang v${BuildConfig.VERSION_NAME} · dicek otomatis di latar belakang"
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     onTabSelected: (AppTab) -> Unit,
-    onOpenCloudflare: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenLogs: () -> Unit,
     onOpenSmartStorage: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showCleanupConfirm by remember { mutableStateOf(false) }
@@ -283,10 +266,7 @@ fun SettingsScreen(
             }
 
             item {
-                val graceOptions = SmartStoragePolicy.graceDayOptions
-                val selectedGrace = graceOptions
-                    .indexOf(state.smartStorageGraceDays)
-                    .coerceAtLeast(0)
+                val graceOptions = SmartStoragePolicy.graceMinuteOptions
                 val lastCleanup = if (state.smartLastCleanupAt > 0L) {
                     shortDateTime(state.smartLastCleanupAt)
                 } else {
@@ -338,15 +318,21 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.labelMedium,
                         )
                         Spacer(Modifier.height(7.dp))
-                        SegmentedTabs(
-                            tabs = graceOptions.map { days ->
-                                SegmentTab(label = "$days hari")
-                            },
-                            selectedIndex = selectedGrace,
-                            onSelect = { index ->
-                                viewModel.setSmartStorageGraceDays(graceOptions[index])
-                            },
-                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            graceOptions.forEach { minutes ->
+                                PillChip(
+                                    label = SmartStoragePolicy.graceLabel(minutes),
+                                    selected = state.smartStorageGraceMinutes == minutes,
+                                    onClick = {
+                                        viewModel.setSmartStorageGraceMinutes(minutes)
+                                    },
+                                    icon = Icons.Rounded.Schedule,
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(12.dp))
                         val limitOptions = SmartStoragePolicy.storageLimitOptions
                         val selectedLimit = limitOptions
@@ -394,27 +380,31 @@ fun SettingsScreen(
                             )
                         }
                         Spacer(Modifier.height(10.dp))
-                        GlassButton(
-                            text = "Kelola episode",
-                            onClick = onOpenSmartStorage,
-                            icon = Icons.Rounded.Visibility,
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            height = 44.dp,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        GlassButton(
-                            text = if (state.smartCleaning) {
-                                "Membersihkan…"
-                            } else {
-                                "Bersihkan sekarang"
-                            },
-                            onClick = { showCleanupConfirm = true },
-                            icon = Icons.Rounded.AutoDelete,
-                            modifier = Modifier.fillMaxWidth(),
-                            height = 44.dp,
-                            tint = BrandAccent,
-                            enabled = !state.smartCleaning,
-                        )
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            GlassButton(
+                                text = "Kelola episode",
+                                onClick = onOpenSmartStorage,
+                                icon = Icons.Rounded.Visibility,
+                                modifier = Modifier.weight(1f),
+                                height = 44.dp,
+                            )
+                            GlassButton(
+                                text = if (state.smartCleaning) {
+                                    "Membersihkan…"
+                                } else {
+                                    "Bersihkan"
+                                },
+                                onClick = { showCleanupConfirm = true },
+                                icon = Icons.Rounded.AutoDelete,
+                                modifier = Modifier.weight(1f),
+                                height = 44.dp,
+                                tint = BrandAccent,
+                                enabled = !state.smartCleaning,
+                            )
+                        }
                         Spacer(Modifier.height(9.dp))
                         Caption(
                             "Terakhir diperiksa: $lastCleanup • ${state.smartDeletedCount} episode " +
@@ -695,47 +685,6 @@ fun SettingsScreen(
             }
 
             item {
-                val busy = updateState.phase == UpdateCoordinator.Phase.CHECKING ||
-                    updateState.phase == UpdateCoordinator.Phase.DOWNLOADING
-                val actionLabel = when (updateState.phase) {
-                    UpdateCoordinator.Phase.CHECKING -> "Memeriksa"
-                    UpdateCoordinator.Phase.DOWNLOADING -> "Mengunduh"
-                    else -> "Periksa"
-                }
-                SettingSection(
-                    title = "Pembaruan aplikasi",
-                    subtitle = "Rilis resmi GitHub",
-                    icon = Icons.Rounded.SystemUpdateAlt,
-                    tint = BrandPrimary,
-                    badge = "v${BuildConfig.VERSION_NAME}",
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = updateStatusLabel(updateState),
-                            color = if (updateState.phase == UpdateCoordinator.Phase.ERROR) {
-                                Danger
-                            } else {
-                                TextSecondary
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        CompactActionButton(
-                            text = actionLabel,
-                            onClick = viewModel::checkForUpdate,
-                            icon = Icons.Rounded.SystemUpdateAlt,
-                            enabled = !busy,
-                            tint = BrandPrimary,
-                            filled = true,
-                        )
-                    }
-                }
-            }
-
-            item {
                 BackgroundAccessSection(onMessage = showBackgroundMessage)
             }
 
@@ -795,85 +744,112 @@ fun SettingsScreen(
                     tint = BrandGold,
                     badge = quality?.let { "${it.resolution} • ${it.host.label}" } ?: "Otomatis",
                 ) {
-                    if (quality == null) {
-                        Caption(
-                            "Pilih sekali, lalu semua unduhan manual dan cek otomatis " +
-                                "memakai pilihan ini.",
-                        )
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    Text(
-                        text = "Format",
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    SegmentedTabs(
-                        tabs = VideoFormat.entries.map { format ->
-                            SegmentTab(label = format.label)
-                        },
-                        selectedIndex = quality?.format
-                            ?.let { VideoFormat.entries.indexOf(it) } ?: -1,
-                        onSelect = { index ->
-                            viewModel.setQualityFormat(VideoFormat.entries[index])
-                        },
-                    )
-                    if (quality?.format == VideoFormat.X265) {
-                        Spacer(Modifier.height(6.dp))
-                        Caption(
-                            "X265 hanya ada di Samehadaku. Unduhan dari Kuramanime " +
-                                "memakai MKV pada resolusi yang sama.",
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "Resolusi",
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    SegmentedTabs(
-                        tabs = resolutions.map { resolution ->
-                            SegmentTab(label = resolution.uppercase())
-                        },
-                        selectedIndex = quality?.resolution
-                            ?.let { resolutions.indexOf(it) } ?: -1,
-                        onSelect = { index ->
-                            viewModel.setQualityResolution(resolutions[index])
-                        },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "Server",
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Host.entries.filter { it.isDownloadable }.forEach { host ->
-                            PillChip(
-                                label = host.label,
-                                selected = quality?.host == host,
-                                onClick = { viewModel.setQualityHost(host) },
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Otomatis",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text = if (quality == null) {
+                                    "Format, resolusi, dan server diambil dari link terbaik " +
+                                        "yang tersedia untuk tiap episode."
+                                } else {
+                                    "Matikan untuk mengunci format, resolusi, dan server sendiri."
+                                },
+                                color = TextMuted,
+                                style = MaterialTheme.typography.bodySmall,
                             )
                         }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = quality == null,
+                            onCheckedChange = { automatic ->
+                                if (automatic) {
+                                    viewModel.clearQualityPreference()
+                                } else {
+                                    viewModel.useManualQuality()
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Ink,
+                                checkedTrackColor = BrandMint,
+                                uncheckedThumbColor = TextMuted,
+                                uncheckedTrackColor = Color.White.copy(alpha = 0.10f),
+                                uncheckedBorderColor = Color.White.copy(alpha = 0.16f),
+                            ),
+                        )
+                    }
+                    if (quality == null) {
+                        Spacer(Modifier.height(9.dp))
+                        Caption(
+                            "Biarkan otomatis bila tidak ingin memilih manual. Unduhan " +
+                                "manual dan cek otomatis sama-sama mengikuti pengaturan ini.",
+                        )
                     }
                     if (quality != null) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(12.dp))
                         Text(
-                            text = "Kembalikan ke otomatis",
-                            color = BrandAccent,
+                            text = "Format",
+                            color = TextSecondary,
                             style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier
-                                .pressable(pressedScale = 0.95f) {
-                                    viewModel.clearQualityPreference()
-                                }
-                                .clip(RoundedCornerShape(8.dp))
-                                .padding(4.dp),
                         )
+                        Spacer(Modifier.height(6.dp))
+                        SegmentedTabs(
+                            tabs = VideoFormat.entries.map { format ->
+                                SegmentTab(label = format.label)
+                            },
+                            selectedIndex = VideoFormat.entries.indexOf(quality.format),
+                            onSelect = { index ->
+                                viewModel.setQualityFormat(VideoFormat.entries[index])
+                            },
+                        )
+                        if (quality.format == VideoFormat.X265) {
+                            Spacer(Modifier.height(6.dp))
+                            Caption(
+                                "X265 hanya ada di Samehadaku. Unduhan dari Kuramanime " +
+                                    "memakai MKV pada resolusi yang sama.",
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "Resolusi",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        SegmentedTabs(
+                            tabs = resolutions.map { resolution ->
+                                SegmentTab(label = resolution.uppercase())
+                            },
+                            selectedIndex = resolutions.indexOf(quality.resolution),
+                            onSelect = { index ->
+                                viewModel.setQualityResolution(resolutions[index])
+                            },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "Server",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Host.entries.filter { it.isDownloadable }.forEach { host ->
+                                PillChip(
+                                    label = host.label,
+                                    selected = quality.host == host,
+                                    onClick = { viewModel.setQualityHost(host) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -906,7 +882,9 @@ fun SettingsScreen(
                     }
                     Caption(
                         "Server pilihan dipakai lebih dulu. Bila link mati, aplikasi " +
-                            "berpindah otomatis ke server lain pada format dan resolusi yang sama.",
+                            "berpindah otomatis ke server lain pada format dan resolusi yang sama. " +
+                            "PikPak dan Transfer.it dikenali dari link Kuramanime tetapi belum " +
+                            "bisa diunduh, jadi keduanya tidak muncul di pilihan server.",
                     )
                 }
             }
@@ -949,49 +927,6 @@ fun SettingsScreen(
                             ),
                         )
                     }
-                }
-            }
-
-            item {
-                SettingSection(
-                    title = "Cloudflare",
-                    subtitle = "Sesi verifikasi situs",
-                    icon = Icons.Rounded.Cloud,
-                    tint = Warning,
-                ) {
-                    CloudflareStatusCard(active = state.sessionActive)
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        GradientButton(
-                            text = if (state.sessionActive) {
-                                "Verifikasi ulang"
-                            } else {
-                                "Verifikasi sekarang"
-                            },
-                            onClick = onOpenCloudflare,
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Rounded.Cloud,
-                            height = 46.dp,
-                        )
-                        if (state.sessionActive) {
-                            GlassButton(
-                                text = "Reset",
-                                onClick = viewModel::resetCloudflareSession,
-                                modifier = Modifier.weight(0.48f),
-                                icon = Icons.Rounded.DeleteOutline,
-                                height = 46.dp,
-                                tint = Danger,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Caption(
-                        "Reset sesi bila situs terus menolak akses atau verifikasi sudah kedaluwarsa. " +
-                            "Setelah reset, lakukan verifikasi ulang.",
-                    )
                 }
             }
 
@@ -1231,8 +1166,8 @@ private fun SettingsSummary(state: SettingsUiState) {
                 modifier = Modifier.weight(1f),
             )
             StatusPill(
-                text = if (state.sessionActive) "Cloudflare aktif" else "Cloudflare nonaktif",
-                color = if (state.sessionActive) BrandMint else Warning,
+                text = if (state.autoCheckEnabled) "Cek otomatis aktif" else "Cek otomatis mati",
+                color = if (state.autoCheckEnabled) BrandMint else Warning,
             )
         }
     }
@@ -1338,68 +1273,6 @@ private fun StorageOption(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun CloudflareStatusCard(active: Boolean) {
-    val tint = if (active) BrandMint else Warning
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(tint.copy(alpha = 0.15f), Color.White.copy(alpha = 0.025f)),
-                ),
-            )
-            .border(1.dp, tint.copy(alpha = 0.30f), shape)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(15.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(tint.copy(alpha = 0.26f), tint.copy(alpha = 0.07f)),
-                    ),
-                )
-                .border(1.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(15.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (active) Icons.Rounded.CloudDone else Icons.Rounded.Cloud,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Spacer(Modifier.width(11.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (active) "Sesi Cloudflare aktif" else "Belum ada sesi tersimpan",
-                color = TextPrimary,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = if (active) {
-                    "Situs dapat diakses tanpa verifikasi ulang."
-                } else {
-                    "Verifikasi sekali agar akses situs lancar."
-                },
-                color = TextMuted,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        StatusPill(
-            text = if (active) "Aktif" else "Nonaktif",
-            color = tint,
-        )
     }
 }
 

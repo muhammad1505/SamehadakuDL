@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -46,10 +47,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.samehadaku.dl.domain.model.SourceSite
 import app.samehadaku.dl.presentation.components.GlassButton
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
@@ -125,6 +129,10 @@ fun SearchDetailScreen(
                         onValueChange = { lastEpisode = it.filter(Char::isDigit) },
                         placeholder = "Episode terakhir (0 jika belum ada)",
                         leadingIcon = Icons.Rounded.Tag,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
                     )
                     state.error?.let { error ->
                         Text(error, color = Danger, style = MaterialTheme.typography.labelSmall)
@@ -162,7 +170,10 @@ fun SearchDetailScreen(
         topBar = {
             ScreenTopBar(
                 title = "Detail Anime",
-                subtitle = state.result?.title,
+                subtitle = listOfNotNull(
+                    SourceSite.fromUrl(state.result?.url).label,
+                    state.result?.title,
+                ).joinToString(" • "),
                 onBack = onBack,
                 actions = {
                     GlassIconButton(

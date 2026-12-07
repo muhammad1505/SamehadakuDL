@@ -98,6 +98,7 @@ import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.components.SearchField
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
+import app.samehadaku.dl.presentation.components.SiteTag
 import app.samehadaku.dl.presentation.components.SegmentTab
 import app.samehadaku.dl.presentation.components.SegmentedTabs
 import app.samehadaku.dl.presentation.components.StatusPill
@@ -134,6 +135,7 @@ fun QueueScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmClearHistory by remember { mutableStateOf(false) }
+    var confirmCancelAll by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<DownloadTask?>(null) }
     // A long history reads as dated sections instead of one endless list, and the
     // date is taken from when the download finished (created time while running).
@@ -189,6 +191,40 @@ fun QueueScreen(
             dismissButton = {
                 TextButton(onClick = { confirmClearHistory = false }) {
                     Text("Batal", color = TextSecondary)
+                }
+            },
+        )
+    }
+
+    if (confirmCancelAll) {
+        val affected = state.activeCount + state.pausedCount
+        AlertDialog(
+            onDismissRequest = { confirmCancelAll = false },
+            containerColor = SlateSurface,
+            titleContentColor = TextPrimary,
+            textContentColor = TextSecondary,
+            title = { Text("Batalkan semua unduhan?") },
+            text = {
+                Text(
+                    "$affected unduhan yang sedang berjalan, menunggu, atau dijeda " +
+                        "akan dibatalkan. Bagian yang sudah terunduh tidak disimpan, dan " +
+                        "episode bisa diantrekan lagi kapan saja. Riwayat selesai dan " +
+                        "gagal tidak disentuh.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmCancelAll = false
+                        viewModel.cancelAll()
+                    },
+                ) {
+                    Text("Batalkan semua", color = Danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCancelAll = false }) {
+                    Text("Tutup", color = TextSecondary)
                 }
             },
         )
@@ -282,6 +318,7 @@ fun QueueScreen(
                         onResumeAll = viewModel::resumeAll,
                         onRetryFailed = viewModel::retryFailed,
                         onRequestClear = { confirmClearHistory = true },
+                        onRequestCancelAll = { confirmCancelAll = true },
                     )
                 }
                 item {
@@ -502,52 +539,61 @@ private fun BulkActions(
     onResumeAll: () -> Unit,
     onRetryFailed: () -> Unit,
     onRequestClear: () -> Unit,
+    onRequestCancelAll: () -> Unit,
 ) {
     val showHistoryActions = state.hasFailed || state.hasFinished
     val showPlaybackActions = state.hasActive || state.hasPaused
-    when {
-        showHistoryActions -> Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (state.hasFailed) {
-                GlassButton(
-                    text = "Ulangi gagal",
-                    onClick = onRetryFailed,
-                    icon = Icons.Rounded.Refresh,
-                    modifier = Modifier.weight(1f),
-                    height = 42.dp,
-                    tint = BrandGold,
-                )
-            }
-            if (state.hasFinished) {
-                GlassButton(
-                    text = "Bersihkan riwayat",
-                    onClick = onRequestClear,
-                    icon = Icons.Rounded.History,
-                    modifier = Modifier.weight(1f),
-                    height = 42.dp,
-                    tint = BrandAccent,
-                )
-            } else if (showPlaybackActions) {
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showPlaybackActions) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 QueuePlaybackAction(
                     state = state,
                     onPauseAll = onPauseAll,
                     onResumeAll = onResumeAll,
                     modifier = Modifier.weight(1f),
                 )
+                if (state.activeCount > 0 || state.pausedCount > 0) {
+                    GlassButton(
+                        text = "Batalkan semua",
+                        onClick = onRequestCancelAll,
+                        icon = Icons.Rounded.Close,
+                        modifier = Modifier.weight(1f),
+                        height = 42.dp,
+                        tint = Danger,
+                    )
+                }
             }
         }
-        showPlaybackActions -> Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            QueuePlaybackAction(
-                state = state,
-                onPauseAll = onPauseAll,
-                onResumeAll = onResumeAll,
+        if (showHistoryActions) {
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (state.hasFailed) {
+                    GlassButton(
+                        text = "Ulangi gagal",
+                        onClick = onRetryFailed,
+                        icon = Icons.Rounded.Refresh,
+                        modifier = Modifier.weight(1f),
+                        height = 42.dp,
+                        tint = BrandGold,
+                    )
+                }
+                if (state.hasFinished) {
+                    GlassButton(
+                        text = "Bersihkan riwayat",
+                        onClick = onRequestClear,
+                        icon = Icons.Rounded.History,
+                        modifier = Modifier.weight(1f),
+                        height = 42.dp,
+                        tint = BrandAccent,
+                    )
+                }
+            }
         }
     }
 }
@@ -720,12 +766,7 @@ private fun QueueTaskCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(accent),
-                    )
+                    SiteTag(task.site)
                     Text(
                         text = prettyName(task.animeSlug),
                         color = TextSecondary,

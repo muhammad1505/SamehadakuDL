@@ -85,6 +85,7 @@ import app.samehadaku.dl.presentation.components.NeonCheckbox
 import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
+import app.samehadaku.dl.presentation.components.SiteTag
 import app.samehadaku.dl.presentation.theme.BrandPrimary
 import app.samehadaku.dl.presentation.theme.BrandMint
 import app.samehadaku.dl.presentation.theme.Danger
@@ -404,11 +405,17 @@ fun SubscriptionsScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(
-                                    text = episodesLabel(check.newEpisodes),
-                                    color = TextMuted,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    SiteTag(check.subscription.site)
+                                    Text(
+                                        text = episodesLabel(check.newEpisodes),
+                                        color = TextMuted,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
                             }
                         }
                     }
@@ -754,20 +761,26 @@ private fun SubscriptionRow(
                         velocity = 24.dp,
                     ),
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = buildString {
-                        append("Terakhir Ep ")
-                        append(subscription.lastEpisode)
-                        if (subscription.updatedAt > 0L) {
-                            append(" • ")
-                            append(shortDate(subscription.updatedAt))
-                        }
-                    },
-                    color = TextSecondary,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                )
+                Spacer(Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SiteTag(subscription.site)
+                    Text(
+                        text = buildString {
+                            append("Terakhir Ep ")
+                            append(subscription.lastEpisode)
+                            if (subscription.updatedAt > 0L) {
+                                append(" • ")
+                                append(shortDate(subscription.updatedAt))
+                            }
+                        },
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             Box {

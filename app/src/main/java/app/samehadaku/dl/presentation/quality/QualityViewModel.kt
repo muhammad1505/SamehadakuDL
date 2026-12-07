@@ -9,6 +9,7 @@ import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.EnqueueResult
 import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.model.Host
+import app.samehadaku.dl.domain.model.SourceSite
 import app.samehadaku.dl.domain.model.VideoFormat
 import app.samehadaku.dl.domain.usecase.EnqueueDownloadsUseCase
 import app.samehadaku.dl.domain.usecase.LoadQualityUseCase
@@ -25,6 +26,7 @@ import timber.log.Timber
 
 data class QualityUiState(
     val animeSlug: String = "",
+    val site: SourceSite = SourceSite.SAMEHADAKU,
     val episodes: List<Episode> = emptyList(),
     val selectedCount: Int = 0,
     val loading: Boolean = true,
@@ -65,6 +67,7 @@ class QualityViewModel @Inject constructor(
     private val _state = MutableStateFlow(
         QualityUiState(
             animeSlug = detection?.animeSlug.orEmpty(),
+            site = SourceSite.fromUrl(detection?.finalUrl ?: detection?.sourceUrl),
             episodes = episodes,
             selectedCount = episodes.size,
         ),
@@ -99,18 +102,11 @@ class QualityViewModel @Inject constructor(
                 val resolutions = firstFormat?.let { preview.links.resolutions(it) }.orEmpty()
                 val firstResolution = saved?.resolution?.takeIf { it in resolutions }
                     ?: resolutions.firstOrNull()
-                val hosts = if (firstFormat != null && firstResolution != null) {
-                    preview.links.hosts(firstFormat, firstResolution)
+                val (hosts, unavailableHosts) = if (firstFormat != null && firstResolution != null) {
+                    hostChoices(firstFormat, firstResolution)
                 } else {
-                    emptyList()
+                    emptyList<Host>() to emptyList<Host>()
                 }
-                val unavailableHosts =
-                    if (firstFormat != null && firstResolution != null) {
-                        preview.links.unavailableHosts(firstFormat, firstResolution)
-                            .filterNot { it in hosts }
-                    } else {
-                        emptyList()
-                    }
                 val firstHost = saved?.host?.takeIf { it in hosts } ?: hosts.firstOrNull()
                 _state.update {
                     it.copy(
@@ -162,32 +158,47 @@ class QualityViewModel @Inject constructor(
         val resolutions = links.resolutions(format)
         if (resolutions.isEmpty()) return
         val resolution = resolutions.first()
+        val (hosts, unavailable) = hostChoices(format, resolution)
         _state.update {
             it.copy(
                 selectedFormat = format,
                 selectedResolution = resolution,
                 resolutions = resolutions,
-                hosts = links.hosts(format, resolution),
-                unavailableHosts = links.unavailableHosts(format, resolution)
-                    .filterNot { it in links.hosts(format, resolution) },
-                selectedHost = links.hosts(format, resolution).firstOrNull(),
+                hosts = hosts,
+                unavailableHosts = unavailable,
+                selectedHost = hosts.firstOrNull(),
             )
         }
     }
 
     fun selectResolution(resolution: String) {
         val format = _state.value.selectedFormat ?: return
-        val hosts = links.hosts(format, resolution)
+        val (hosts, unavailable) = hostChoices(format, resolution)
         if (hosts.isEmpty()) return
         _state.update {
             it.copy(
                 selectedResolution = resolution,
                 hosts = hosts,
-                unavailableHosts = links.unavailableHosts(format, resolution)
-                    .filterNot { it in hosts },
+                unavailableHosts = unavailable,
                 selectedHost = hosts.firstOrNull(),
             )
         }
+    }
+
+    /**
+     * Hosts the parity table lists for one quality, split between the ones this app
+     * can download and the ones it only recognizes. Kuramanime puts an unsupported
+     * mirror in the same table (PikPak, Transfer.it); those stay visible as
+     * "tidak tersedia" instead of being selectable and then failing.
+     */
+    private fun hostChoices(format: VideoFormat, resolution: String): Pair<List<Host>, List<Host>> {
+        val listed = links.hosts(format, resolution)
+        val usable = listed.filter { it.isDownloadable }
+        val unsupported = listed.filterNot { it.isDownloadable }
+        val unavailable = (links.unavailableHosts(format, resolution) + unsupported)
+            .filterNot { it in usable }
+            .distinct()
+        return usable to unavailable
     }
 
     fun selectHost(host: Host) {

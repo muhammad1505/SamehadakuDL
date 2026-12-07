@@ -61,8 +61,8 @@ class SmartStorageManager @Inject constructor(
         if (!enabled) repository.clearPending()
     }
 
-    suspend fun setGraceDays(days: Int) {
-        repository.setGraceDays(days)
+    suspend fun setGraceMinutes(minutes: Int) {
+        repository.setGraceMinutes(minutes)
     }
 
     suspend fun setMaxStorageGb(gigabytes: Int) {

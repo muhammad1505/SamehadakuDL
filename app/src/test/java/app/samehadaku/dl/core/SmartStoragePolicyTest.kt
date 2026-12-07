@@ -8,13 +8,21 @@ import org.junit.Test
 class SmartStoragePolicyTest {
 
     @Test
-    fun `grace days are normalized to an offered option`() {
-        assertEquals(1, SmartStoragePolicy.normalizeGraceDays(0))
-        assertEquals(1, SmartStoragePolicy.normalizeGraceDays(1))
-        assertEquals(3, SmartStoragePolicy.normalizeGraceDays(3))
-        assertEquals(7, SmartStoragePolicy.normalizeGraceDays(7))
-        assertEquals(14, SmartStoragePolicy.normalizeGraceDays(14))
-        assertEquals(7, SmartStoragePolicy.normalizeGraceDays(8))
+    fun `grace minutes are normalized to an offered option`() {
+        assertEquals(60, SmartStoragePolicy.normalizeGraceMinutes(0))
+        assertEquals(60, SmartStoragePolicy.normalizeGraceMinutes(60))
+        assertEquals(360, SmartStoragePolicy.normalizeGraceMinutes(360))
+        assertEquals(4320, SmartStoragePolicy.normalizeGraceMinutes(4320))
+        assertEquals(10080, SmartStoragePolicy.normalizeGraceMinutes(10080))
+        assertEquals(1440, SmartStoragePolicy.normalizeGraceMinutes(2000))
+    }
+
+    @Test
+    fun `grace labels read as hours and days`() {
+        assertEquals("1 jam", SmartStoragePolicy.graceLabel(60))
+        assertEquals("12 jam", SmartStoragePolicy.graceLabel(720))
+        assertEquals("1 hari", SmartStoragePolicy.graceLabel(1440))
+        assertEquals("3 hari", SmartStoragePolicy.graceLabel(4320))
     }
 
     @Test
@@ -22,10 +30,19 @@ class SmartStoragePolicyTest {
         val day = 24L * 60L * 60L * 1000L
         val watchedAt = 1_000_000L
 
-        assertFalse(SmartStoragePolicy.isDue(watchedAt, watchedAt, 3))
-        assertFalse(SmartStoragePolicy.isDue(watchedAt, watchedAt + 3 * day - 1, 3))
-        assertTrue(SmartStoragePolicy.isDue(watchedAt, watchedAt + 3 * day, 3))
-        assertTrue(SmartStoragePolicy.isDue(watchedAt, watchedAt + 4 * day, 3))
+        assertFalse(SmartStoragePolicy.isDue(watchedAt, watchedAt, 4320))
+        assertFalse(SmartStoragePolicy.isDue(watchedAt, watchedAt + 3 * day - 1, 4320))
+        assertTrue(SmartStoragePolicy.isDue(watchedAt, watchedAt + 3 * day, 4320))
+        assertTrue(SmartStoragePolicy.isDue(watchedAt, watchedAt + 4 * day, 4320))
+    }
+
+    @Test
+    fun `a one hour grace period is due after sixty minutes`() {
+        val hour = 60L * 60L * 1000L
+        val watchedAt = 1_000_000L
+
+        assertFalse(SmartStoragePolicy.isDue(watchedAt, watchedAt + hour - 1, 60))
+        assertTrue(SmartStoragePolicy.isDue(watchedAt, watchedAt + hour, 60))
     }
 
     @Test
@@ -52,15 +69,15 @@ class SmartStoragePolicyTest {
         val day = 24L * 60L * 60L * 1000L
         val watchedAt = 1_000_000L
 
-        assertEquals(watchedAt + 3 * day, SmartStoragePolicy.dueAt(watchedAt, 3))
-        assertEquals(watchedAt + 7 * day, SmartStoragePolicy.dueAt(watchedAt, 8))
-        assertEquals(0L, SmartStoragePolicy.dueAt(0L, 3))
+        assertEquals(watchedAt + 3 * day, SmartStoragePolicy.dueAt(watchedAt, 4320))
+        assertEquals(watchedAt + 7 * day, SmartStoragePolicy.dueAt(watchedAt, 9000))
+        assertEquals(0L, SmartStoragePolicy.dueAt(0L, 4320))
     }
 
     @Test
     fun `future or missing markers are never due`() {
-        assertFalse(SmartStoragePolicy.isDue(0L, System.currentTimeMillis(), 3))
-        assertFalse(SmartStoragePolicy.isDue(2_000L, 1_000L, 3))
+        assertFalse(SmartStoragePolicy.isDue(0L, System.currentTimeMillis(), 4320))
+        assertFalse(SmartStoragePolicy.isDue(2_000L, 1_000L, 4320))
     }
 
     @Test
@@ -72,7 +89,7 @@ class SmartStoragePolicyTest {
             SmartStoragePolicy.shouldDelete(
                 watchedAt,
                 watchedAt + day,
-                3,
+                4320,
                 ignoreGrace = false,
             ),
         )
@@ -80,7 +97,7 @@ class SmartStoragePolicyTest {
             SmartStoragePolicy.shouldDelete(
                 watchedAt,
                 watchedAt + day,
-                3,
+                4320,
                 ignoreGrace = true,
             ),
         )
@@ -88,7 +105,7 @@ class SmartStoragePolicyTest {
             SmartStoragePolicy.shouldDelete(
                 0L,
                 System.currentTimeMillis(),
-                3,
+                4320,
                 ignoreGrace = true,
             ),
         )
@@ -96,7 +113,7 @@ class SmartStoragePolicyTest {
             SmartStoragePolicy.shouldDelete(
                 watchedAt,
                 watchedAt - 1,
-                3,
+                4320,
                 ignoreGrace = true,
             ),
         )

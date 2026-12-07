@@ -363,7 +363,6 @@ fun SamehadakuNavHost(
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     onTabSelected = ::navigateToTab,
-                    onOpenCloudflare = { navController.navigate(Routes.CLOUDFLARE) },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
                     onOpenLogs = { navController.navigate(Routes.LOGS) },
                     onOpenSmartStorage = { navController.navigate(Routes.SMART_STORAGE) },

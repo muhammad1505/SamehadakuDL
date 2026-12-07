@@ -2,6 +2,7 @@ package app.samehadaku.dl.presentation.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.data.autocheck.AutoCheckScheduler
 import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.repository.AnimeCoverRepository
@@ -37,7 +38,7 @@ data class SettingsUiState(
     val lastAutoCheckAt: Long = 0L,
     val lastAutoCheckSuccessAt: Long = 0L,
     val smartStorageEnabled: Boolean = false,
-    val smartStorageGraceDays: Int = 3,
+    val smartStorageGraceMinutes: Int = SmartStoragePolicy.defaultGraceMinutes,
     val smartStorageLimitGb: Int = 0,
     val smartWatchedCount: Int = 0,
     val smartWatchedBytes: Long = 0L,
@@ -134,7 +135,7 @@ class SettingsViewModel @Inject constructor(
                     _state.update {
                         it.copy(
                             smartStorageEnabled = smart.enabled,
-                            smartStorageGraceDays = smart.graceDays,
+                            smartStorageGraceMinutes = smart.graceMinutes,
                             smartStorageLimitGb = smart.maxStorageGb,
                             smartWatchedCount = stats.watchedCount,
                             smartWatchedBytes = stats.watchedBytes,
@@ -230,6 +231,24 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             settings.clearQualityPreference()
             _state.update { it.copy(message = "Kualitas unduhan kembali otomatis.") }
+        }
+    }
+
+    /** Switches from automatic to manual quality, seeding a sensible starting point. */
+    fun useManualQuality() {
+        if (_state.value.quality != null) return
+        viewModelScope.launch {
+            runCatching {
+                settings.saveQualityPreference(
+                    DEFAULT_QUALITY.format,
+                    DEFAULT_QUALITY.resolution,
+                    DEFAULT_QUALITY.host,
+                )
+            }.onSuccess {
+                _state.update {
+                    it.copy(message = "Kualitas manual aktif. Pilih format, resolusi, dan server.")
+                }
+            }
         }
     }
 
@@ -337,8 +356,8 @@ class SettingsViewModel @Inject constructor(
                 it.copy(
                     message = if (enabled) {
                         "Smart Storage diaktifkan. Pembersihan otomatis menghapus episode " +
-                            "tonton setelah ${it.smartStorageGraceDays} hari; tombol manual " +
-                            "menghapus sekarang."
+                            "tonton setelah ${SmartStoragePolicy.graceLabel(it.smartStorageGraceMinutes)}; " +
+                            "tombol manual menghapus sekarang."
                     } else {
                         "Smart Storage dimatikan. Tidak ada file yang dihapus otomatis."
                     },
@@ -347,11 +366,14 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setSmartStorageGraceDays(days: Int) {
+    fun setSmartStorageGraceMinutes(minutes: Int) {
         viewModelScope.launch {
-            smartStorage.setGraceDays(days)
+            smartStorage.setGraceMinutes(minutes)
             _state.update {
-                it.copy(message = "Masa tenggang pembersihan otomatis: ${days} hari.")
+                it.copy(
+                    message = "Masa tenggang pembersihan otomatis: " +
+                        "${SmartStoragePolicy.graceLabel(minutes)}.",
+                )
             }
         }
     }

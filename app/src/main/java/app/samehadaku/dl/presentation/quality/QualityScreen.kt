@@ -112,7 +112,7 @@ fun QualityScreen(
         topBar = {
             ScreenTopBar(
                 title = "Pilih Kualitas",
-                subtitle = prettyName(state.animeSlug),
+                subtitle = "${state.site.label} · ${prettyName(state.animeSlug)}",
                 onBack = onBack,
                 actions = {
                     GlassIconButton(
@@ -302,8 +302,9 @@ private fun LazyQualityContent(
                 }
                 if (state.unavailableHosts.isNotEmpty()) {
                     Text(
-                        text = "Server bergaris coret dari situs belum punya link untuk " +
-                            "kualitas ini, jadi belum bisa dipakai.",
+                        text = "Server ini belum punya link untuk kualitas yang dipilih, " +
+                            "atau belum didukung aplikasi (mis. PikPak dan Transfer.it), " +
+                            "jadi belum bisa dipakai.",
                         color = TextMuted,
                         style = MaterialTheme.typography.bodySmall,
                     )

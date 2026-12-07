@@ -28,12 +28,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import app.samehadaku.dl.BuildConfig
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.IconDot
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
 import app.samehadaku.dl.presentation.components.StatusPill
+import app.samehadaku.dl.presentation.settings.AppUpdateSection
+import app.samehadaku.dl.presentation.settings.SettingsViewModel
 import app.samehadaku.dl.presentation.theme.BrandAccent
 import app.samehadaku.dl.presentation.theme.BrandGold
 import app.samehadaku.dl.presentation.theme.BrandMint
@@ -52,6 +55,7 @@ data class ReleaseNote(
 @Composable
 fun AboutScreen(
     onBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val notes by produceState<List<ReleaseNote>?>(initialValue = null) {
@@ -62,7 +66,7 @@ fun AboutScreen(
         topBar = {
             ScreenTopBar(
                 title = "Tentang",
-                subtitle = "Samehadaku Downloader • changelog aplikasi",
+                subtitle = "Samehadaku Downloader • pembaruan dan changelog",
                 onBack = onBack,
             )
         },
@@ -76,6 +80,9 @@ fun AboutScreen(
         ) {
             item {
                 AboutHero()
+            }
+            item {
+                AppUpdateSection(viewModel)
             }
             item {
                 SectionLabel(

@@ -106,7 +106,7 @@ fun EpisodesScreen(
         topBar = {
             ScreenTopBar(
                 title = "Pilih Episode",
-                subtitle = "Tentukan episode yang ingin diunduh",
+                subtitle = "${state.site.label} • Tentukan episode yang ingin diunduh",
                 onBack = onBack,
                 actions = {
                     GlassIconButton(

@@ -7,9 +7,12 @@ package app.samehadaku.dl.core
  */
 object SmartStoragePolicy {
 
-    /** Grace periods offered in Settings; the first value is the default. */
-    val graceDayOptions = listOf(1, 3, 7, 14)
-    const val defaultGraceDays = 3
+    /**
+     * Grace periods offered in Settings, in minutes. Short options let a watched
+     * episode be reclaimed the same day; the default stays three days.
+     */
+    val graceMinuteOptions = listOf(60, 360, 720, 1440, 4320, 10080)
+    const val defaultGraceMinutes = 4320
 
     /** Storage caps in GB; 0 disables the cap. */
     val storageLimitOptions = listOf(0, 5, 10, 20)
@@ -24,13 +27,23 @@ object SmartStoragePolicy {
     const val minWatchRatio = 0.8
     const val maxWatchRatio = 3.0
 
-    private const val dayMillis = 24L * 60L * 60L * 1000L
+    private const val minuteMillis = 60L * 1000L
 
-    fun normalizeGraceDays(days: Int): Int {
-        val candidate = days.coerceAtLeast(1)
-        return graceDayOptions.minByOrNull { option ->
+    fun normalizeGraceMinutes(minutes: Int): Int {
+        val candidate = minutes.coerceAtLeast(1)
+        return graceMinuteOptions.minByOrNull { option ->
             kotlin.math.abs(option - candidate)
-        } ?: defaultGraceDays
+        } ?: defaultGraceMinutes
+    }
+
+    /** Human label for one grace option, e.g. `1 jam`, `12 jam`, `3 hari`. */
+    fun graceLabel(minutes: Int): String {
+        val value = normalizeGraceMinutes(minutes)
+        return when {
+            value < 60 -> "$value menit"
+            value % 1440 == 0 -> "${value / 1440} hari"
+            else -> "${value / 60} jam"
+        }
     }
 
     fun normalizeStorageLimitGb(gigabytes: Int): Int {
@@ -49,9 +62,9 @@ object SmartStoragePolicy {
     }
 
     /** Whether the grace period since the watched marker has fully elapsed. */
-    fun isDue(watchedAt: Long, now: Long, graceDays: Int): Boolean {
+    fun isDue(watchedAt: Long, now: Long, graceMinutes: Int): Boolean {
         if (watchedAt <= 0L || now < watchedAt) return false
-        val graceMillis = normalizeGraceDays(graceDays).toLong() * dayMillis
+        val graceMillis = normalizeGraceMinutes(graceMinutes).toLong() * minuteMillis
         return now - watchedAt >= graceMillis
     }
 
@@ -63,11 +76,11 @@ object SmartStoragePolicy {
     fun shouldDelete(
         watchedAt: Long,
         now: Long,
-        graceDays: Int,
+        graceMinutes: Int,
         ignoreGrace: Boolean = false,
     ): Boolean {
         if (watchedAt <= 0L || now < watchedAt) return false
-        return ignoreGrace || isDue(watchedAt, now, graceDays)
+        return ignoreGrace || isDue(watchedAt, now, graceMinutes)
     }
 
     /**
@@ -88,9 +101,9 @@ object SmartStoragePolicy {
     }
 
     /** Timestamp at which a watched marker becomes eligible for cleanup. */
-    fun dueAt(watchedAt: Long, graceDays: Int): Long {
+    fun dueAt(watchedAt: Long, graceMinutes: Int): Long {
         if (watchedAt <= 0L) return 0L
-        return watchedAt + normalizeGraceDays(graceDays).toLong() * dayMillis
+        return watchedAt + normalizeGraceMinutes(graceMinutes).toLong() * minuteMillis
     }
 
     /**

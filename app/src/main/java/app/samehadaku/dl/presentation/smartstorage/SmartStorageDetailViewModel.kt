@@ -38,7 +38,7 @@ data class SmartStorageEntry(
 data class SmartStorageDetailState(
     val loading: Boolean = true,
     val enabled: Boolean = false,
-    val graceDays: Int = SmartStoragePolicy.defaultGraceDays,
+    val graceMinutes: Int = SmartStoragePolicy.defaultGraceMinutes,
     val entries: List<SmartStorageEntry> = emptyList(),
     val pending: List<PendingPlayback> = emptyList(),
     val busyKey: String? = null,
@@ -75,7 +75,7 @@ class SmartStorageDetailViewModel @Inject constructor(
                 smartStorage.cleanupIssues,
                 smartStorage.pendingPlayback,
             ) { settings, watched, issues, pending ->
-                buildState(settings.enabled, settings.graceDays, watched, issues, pending)
+                buildState(settings.enabled, settings.graceMinutes, watched, issues, pending)
             }.collect { next ->
                 _state.update { current -> next.copy(busyKey = current.busyKey) }
             }
@@ -84,7 +84,7 @@ class SmartStorageDetailViewModel @Inject constructor(
 
     private fun buildState(
         enabled: Boolean,
-        graceDays: Int,
+        graceMinutes: Int,
         watched: List<WatchedEpisode>,
         issues: List<CleanupIssue>,
         pending: List<PendingPlayback>,
@@ -93,7 +93,7 @@ class SmartStorageDetailViewModel @Inject constructor(
             SmartStoragePolicy.key(issue.folderName, issue.fileName)
         }
         val entries = watched.map { entry ->
-            val dueAt = SmartStoragePolicy.dueAt(entry.watchedAt, graceDays)
+            val dueAt = SmartStoragePolicy.dueAt(entry.watchedAt, graceMinutes)
             val issue = issuesByKey[SmartStoragePolicy.key(entry.folderName, entry.fileName)]
             SmartStorageEntry(
                 folderName = entry.folderName,
@@ -105,7 +105,7 @@ class SmartStorageDetailViewModel @Inject constructor(
                 due = SmartStoragePolicy.isDue(
                     watchedAt = entry.watchedAt,
                     now = System.currentTimeMillis(),
-                    graceDays = graceDays,
+                    graceMinutes = graceMinutes,
                 ),
                 issue = issue,
             )
@@ -116,7 +116,7 @@ class SmartStorageDetailViewModel @Inject constructor(
         return SmartStorageDetailState(
             loading = false,
             enabled = enabled,
-            graceDays = graceDays,
+            graceMinutes = graceMinutes,
             entries = entries,
             pending = pending,
         )

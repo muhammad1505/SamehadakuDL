@@ -1,5 +1,27 @@
 package app.samehadaku.dl.domain.model
 
+import app.samehadaku.dl.core.KuramanimeUrls
+
+/**
+ * Site a link came from. Search results already mix both sites, so every list that
+ * can hold entries from either one shows this label instead of letting the user
+ * guess where an episode will be downloaded from.
+ */
+enum class SourceSite(val label: String) {
+    SAMEHADAKU("Samehadaku"),
+    KURAMANIME("Kuramanime"),
+    ;
+
+    companion object {
+        fun fromUrl(url: String?): SourceSite =
+            if (!url.isNullOrBlank() && KuramanimeUrls.isKuramanimeUrl(url)) {
+                KURAMANIME
+            } else {
+                SAMEHADAKU
+            }
+    }
+}
+
 data class Episode(
     val number: Int,
     val url: String,
@@ -30,12 +52,13 @@ enum class Host(val label: String) {
     DROPBOX("Dropbox"),
     GDRIVE("Google Drive"),
     KRAKENFILES("Krakenfiles"),
+    TRANSFER("Transfer.it"),
     PIKPAK("PikPak"),
     ;
 
     /** Listed by Kuramanime but not downloadable here, so it is never a preference. */
     val isDownloadable: Boolean
-        get() = this != PIKPAK
+        get() = this != PIKPAK && this != TRANSFER
 
     companion object {
         fun fromLink(url: String, text: String = ""): Host? {
@@ -49,6 +72,7 @@ enum class Host(val label: String) {
                 "drive.google" in haystack || "docs.google" in haystack ||
                     "drive.usercontent.google" in haystack -> GDRIVE
                 "krakenfiles" in haystack -> KRAKENFILES
+                "transfer.it" in haystack -> TRANSFER
                 "pikpak" in haystack -> PIKPAK
                 "pixeldrain" in haystack -> PIXELDRAIN
                 "mediafire" in haystack -> MEDIAFIRE
@@ -156,6 +180,10 @@ data class DownloadTask(
 
     val episodeSlug: String
         get() = episodeUrl.trimEnd('/').substringAfterLast('/')
+
+    /** Site this episode belongs to; shown in the queue so both sites stay distinct. */
+    val site: SourceSite
+        get() = SourceSite.fromUrl(episodeUrl)
 
     companion object {
         fun create(

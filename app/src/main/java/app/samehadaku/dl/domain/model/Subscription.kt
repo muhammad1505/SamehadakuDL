@@ -12,7 +12,11 @@ data class Subscription(
     val lastEpisode: Int,
     val addedAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-)
+) {
+    /** Site this anime page belongs to, derived from the stored URL. */
+    val site: SourceSite
+        get() = SourceSite.fromUrl(animeUrl)
+}
 
 /** Format/resolution/host the user picked last; reused for later downloads. */
 data class QualityPreference(

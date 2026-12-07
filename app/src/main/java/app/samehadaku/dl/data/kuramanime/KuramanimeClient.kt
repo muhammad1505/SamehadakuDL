@@ -49,16 +49,24 @@ class KuramanimeClient @Inject constructor(
 
     private val pageCache = ConcurrentHashMap<String, CachedPage>()
 
-    suspend fun fetch(url: String, referer: String? = null): KuramanimePage =
+    suspend fun fetch(
+        url: String,
+        referer: String? = null,
+        refresh: Boolean = false,
+    ): KuramanimePage =
         withContext(Dispatchers.IO) {
             // Keep the query: search pages differ only by `?search=`, so the normalised
             // key (which drops it) would hand back the cards of an earlier query.
             val key = url.trim().substringBefore('#')
-            pageCache[key]?.let { cached ->
-                if (System.currentTimeMillis() - cached.savedAt < PAGE_TTL_MS) {
-                    return@withContext KuramanimePage(cached.html, cached.finalUrl)
-                }
+            if (refresh) {
                 pageCache.remove(key)
+            } else {
+                pageCache[key]?.let { cached ->
+                    if (System.currentTimeMillis() - cached.savedAt < PAGE_TTL_MS) {
+                        return@withContext KuramanimePage(cached.html, cached.finalUrl)
+                    }
+                    pageCache.remove(key)
+                }
             }
 
             val page = get(url, referer)

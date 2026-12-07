@@ -84,7 +84,7 @@ class CleanWatchedFilesUseCase @Inject constructor(
             val shouldDelete = overLimit || SmartStoragePolicy.shouldDelete(
                 watchedAt = entry.watchedAt,
                 now = now,
-                graceDays = settings.graceDays,
+                graceMinutes = settings.graceMinutes,
                 ignoreGrace = ignoreGrace,
             )
             if (!shouldDelete) {

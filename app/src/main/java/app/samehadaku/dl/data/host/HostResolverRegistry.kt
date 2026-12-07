@@ -31,10 +31,14 @@ class HostResolverRegistry @Inject constructor(
         Host.DROPBOX -> dropboxResolver.resolve(url)
         Host.GDRIVE -> googleDriveResolver.resolve(url)
         Host.KRAKENFILES -> krakenfilesResolver.resolve(url)
-        // Listed by Kuramanime, but PikPak needs an account and its own API flow.
-        Host.PIKPAK -> HostResolveResult.Failure(
-            "PikPak belum bisa diunduh dari aplikasi. Pilih server lain seperti kDrive, " +
-                "kTurbo, Dropbox, atau MEGA.",
+        // Both are listed by Kuramanime, but PikPak needs an account and Transfer.it
+        // runs its whole page in MEGA's JavaScript client, so neither link can be
+        // turned into a direct file URL from here.
+        Host.PIKPAK,
+        Host.TRANSFER,
+        -> HostResolveResult.Failure(
+            "${host.label} belum bisa diunduh dari aplikasi. Pilih server lain seperti " +
+                "kDrive, kTurbo, Dropbox, MEGA, atau Pixeldrain.",
         )
     }
 }

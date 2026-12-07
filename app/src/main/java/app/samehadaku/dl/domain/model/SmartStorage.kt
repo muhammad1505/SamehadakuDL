@@ -3,7 +3,8 @@ package app.samehadaku.dl.domain.model
 /** Opt-in configuration for automatic removal of watched episodes. */
 data class SmartStorageSettings(
     val enabled: Boolean = false,
-    val graceDays: Int = 3,
+    /** Grace period in minutes (default three days); short values are offered too. */
+    val graceMinutes: Int = 4320,
     /** 0 means unlimited; otherwise the oldest watched episodes are removed early. */
     val maxStorageGb: Int = 0,
 )

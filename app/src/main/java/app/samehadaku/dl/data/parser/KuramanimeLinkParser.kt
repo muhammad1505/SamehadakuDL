@@ -25,7 +25,7 @@ object KuramanimeLinkParser {
     /** Button names start with the mirror label; size/count suffixes are allowed. */
     private val LABEL = Regex(
         """^(extra\s*\d*|kdrive|kturbo|mega|mediafire|gofile|acefile|krakenfiles|""" +
-            """dropbox|gdrive|google\s*drive|pikpak|pixeldrain)\b""",
+            """dropbox|gdrive|google\s*drive|pikpak|pixeldrain|transfer(\.it)?)\b""",
         RegexOption.IGNORE_CASE,
     )
 

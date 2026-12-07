@@ -35,8 +35,10 @@ class SmartStorageRepository @Inject constructor(
     val settings: Flow<SmartStorageSettings> = dataStore.data.map { preferences ->
         SmartStorageSettings(
             enabled = preferences[KEY_ENABLED] ?: false,
-            graceDays = SmartStoragePolicy.normalizeGraceDays(
-                preferences[KEY_GRACE_DAYS] ?: SmartStoragePolicy.defaultGraceDays,
+            // Values written before minute-based grace periods are stored as days.
+            graceMinutes = SmartStoragePolicy.normalizeGraceMinutes(
+                preferences[KEY_GRACE_MINUTES]
+                    ?: ((preferences[KEY_GRACE_DAYS] ?: 3) * 24 * 60),
             ),
             maxStorageGb = SmartStoragePolicy.normalizeStorageLimitGb(
                 preferences[KEY_MAX_STORAGE_GB] ?: SmartStoragePolicy.defaultStorageLimitGb,
@@ -144,8 +146,11 @@ class SmartStorageRepository @Inject constructor(
         dataStore.edit { it[KEY_ENABLED] = enabled }
     }
 
-    suspend fun setGraceDays(days: Int) {
-        dataStore.edit { it[KEY_GRACE_DAYS] = SmartStoragePolicy.normalizeGraceDays(days) }
+    suspend fun setGraceMinutes(minutes: Int) {
+        dataStore.edit {
+            it[KEY_GRACE_MINUTES] = SmartStoragePolicy.normalizeGraceMinutes(minutes)
+            it.remove(KEY_GRACE_DAYS)
+        }
     }
 
     suspend fun setMaxStorageGb(gigabytes: Int) {
@@ -510,6 +515,7 @@ class SmartStorageRepository @Inject constructor(
         const val MAX_ISSUE_ENTRIES = 200
 
         val KEY_ENABLED = booleanPreferencesKey("smart_storage_enabled")
+        val KEY_GRACE_MINUTES = intPreferencesKey("smart_storage_grace_minutes")
         val KEY_GRACE_DAYS = intPreferencesKey("smart_storage_grace_days")
         val KEY_MAX_STORAGE_GB = intPreferencesKey("smart_storage_max_storage_gb")
         val KEY_WATCHED = stringPreferencesKey("smart_storage_watched")

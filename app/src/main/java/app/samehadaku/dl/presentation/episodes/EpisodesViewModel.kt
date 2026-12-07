@@ -10,6 +10,7 @@ import app.samehadaku.dl.data.download.DownloadQueue
 import app.samehadaku.dl.data.subscriptions.SubscriptionRepository
 import app.samehadaku.dl.domain.model.DownloadState
 import app.samehadaku.dl.domain.model.Episode
+import app.samehadaku.dl.domain.model.SourceSite
 import app.samehadaku.dl.domain.model.Subscription
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 
 data class EpisodesUiState(
     val animeSlug: String = "",
+    val site: SourceSite = SourceSite.SAMEHADAKU,
     val episodes: List<Episode> = emptyList(),
     val selectedUrls: Set<String> = emptySet(),
     val rangeText: String = "",
@@ -49,6 +51,7 @@ class EpisodesViewModel @Inject constructor(
     private val _state = MutableStateFlow(
         EpisodesUiState(
             animeSlug = animeSlug,
+            site = SourceSite.fromUrl(detection?.finalUrl ?: detection?.sourceUrl),
             episodes = episodes,
             selectedUrls = episodes.map { it.url }.toSet(),
         ),
