@@ -87,6 +87,28 @@ class LinkPreflight @Inject constructor(
             preferredHost = task.preferredHost,
         ).filter { candidate ->
             !candidate.adjusted || allowDowngrade || task.format !in links.formats()
+        }.ifEmpty {
+            // Same source gaps as the downloader: closest resolution when the source
+            // never publishes the configured one.
+            if (HostSelector.resolutionAvailable(links, task.resolution)) {
+                emptyList()
+            } else {
+                HostSelector.findNearestTargets(
+                    links = links,
+                    format = task.format,
+                    resolution = task.resolution,
+                    preferredHost = task.preferredHost,
+                )?.let { nearest ->
+                    listOf(
+                        HostSelector.Selection(
+                            format = nearest.format,
+                            resolution = nearest.resolution,
+                            targets = nearest.targets,
+                            adjusted = true,
+                        ),
+                    )
+                }.orEmpty()
+            }
         }
         if (candidates.isEmpty()) {
             return PreflightResult.Dead(

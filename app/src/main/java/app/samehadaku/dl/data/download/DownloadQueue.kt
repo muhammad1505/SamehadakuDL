@@ -633,6 +633,52 @@ class DownloadQueue @Inject constructor(
                 }
             }
 
+            // The source never publishes the configured resolution (Kuramanime often
+            // stops at 720p), so the closest resolution is used instead.
+            if (outcome !is DownloadOutcome.Done &&
+                !HostSelector.resolutionAvailable(links, initial.resolution)
+            ) {
+                Timber.i("Episode %d trying nearest-resolution fallback", initial.episodeNumber)
+
+                fun nearestCandidates(linkSet: DownloadLinks): List<HostSelector.Selection> =
+                    HostSelector.findNearestTargets(
+                        links = linkSet,
+                        format = initial.format,
+                        resolution = initial.resolution,
+                        preferredHost = initial.preferredHost,
+                    )?.let { nearest ->
+                        listOf(
+                            HostSelector.Selection(
+                                format = nearest.format,
+                                resolution = nearest.resolution,
+                                targets = nearest.targets,
+                                adjusted = true,
+                            ),
+                        )
+                    }.orEmpty()
+
+                val nearest = attempt(links, nearestCandidates(links))
+                remember(nearest)
+                if (nearest is DownloadOutcome.Done) {
+                    outcome = nearest
+                }
+                for (mirrorLinks in mirrorSets) {
+                    if (outcome is DownloadOutcome.Done) break
+                    if (mirrorLinks.data == links.data) continue
+                    val mirrorNearest = attempt(mirrorLinks, nearestCandidates(mirrorLinks))
+                    remember(mirrorNearest)
+                    if (mirrorNearest is DownloadOutcome.Done) {
+                        outcome = mirrorNearest
+                        val servedHost = mirrorLinks.sourceUrl?.let(UrlUtils::hostOf)
+                        mirrorSource = when {
+                            servedHost == null -> "Samehadaku"
+                            servedHost.equals(requestedHost, ignoreCase = true) -> null
+                            else -> servedHost
+                        }
+                    }
+                }
+            }
+
             if (outcome !is DownloadOutcome.Done && reasons.isNotEmpty()) {
                 outcome = DownloadOutcome.Failed(reasons.distinct())
             }

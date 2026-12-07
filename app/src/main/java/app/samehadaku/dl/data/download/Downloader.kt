@@ -86,7 +86,27 @@ class Downloader @Inject constructor(
             resolution = task.resolution,
             preferredHost = task.preferredHost,
         ).filter { candidate -> !candidate.adjusted || allowQualityFallback }
-        val choices = candidates.filter { candidate -> !candidate.adjusted || allowQualityFallback }
+        var choices = candidates.filter { candidate -> !candidate.adjusted || allowQualityFallback }
+
+        // Some sources never publish the configured resolution (Kuramanime often tops
+        // out at 720p), so use the closest resolution instead of skipping the episode.
+        if (choices.isEmpty() && !HostSelector.resolutionAvailable(links, task.resolution)) {
+            HostSelector.findNearestTargets(
+                links = links,
+                format = task.format,
+                resolution = task.resolution,
+                preferredHost = task.preferredHost,
+            )?.let { nearest ->
+                choices = listOf(
+                    HostSelector.Selection(
+                        format = nearest.format,
+                        resolution = nearest.resolution,
+                        targets = nearest.targets,
+                        adjusted = true,
+                    ),
+                )
+            }
+        }
 
         if (choices.isEmpty()) {
             Timber.i(

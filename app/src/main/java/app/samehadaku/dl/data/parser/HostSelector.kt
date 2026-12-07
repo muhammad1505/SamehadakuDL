@@ -38,6 +38,12 @@ object HostSelector {
         return preferred + others
     }
 
+    /** True when any format of [links] publishes [resolution]. */
+    fun resolutionAvailable(links: DownloadLinks, resolution: String): Boolean =
+        links.data.values.any { resolutions ->
+            resolutions.keys.any { it.equals(resolution, ignoreCase = true) }
+        }
+
     fun findFirst(
         links: DownloadLinks,
         format: String,
