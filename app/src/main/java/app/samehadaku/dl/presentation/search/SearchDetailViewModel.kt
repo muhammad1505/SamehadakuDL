@@ -10,6 +10,7 @@ import app.samehadaku.dl.data.repository.AnimeCoverRepository
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.AnimeDetail
+import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.usecase.AddSubscriptionUseCase
 import app.samehadaku.dl.domain.usecase.DetectEpisodesUseCase
 import app.samehadaku.dl.domain.repository.SiteRepository
@@ -28,6 +29,8 @@ data class SearchDetailUiState(
     val cover: Bitmap? = null,
     val inspecting: Boolean = false,
     val episodeCount: Int? = null,
+    /** Episodes already read by the detection step, so the list shows up immediately. */
+    val episodes: List<Episode> = emptyList(),
     val detail: AnimeDetail? = null,
     val busy: Boolean = false,
     val busyAction: String? = null,
@@ -86,6 +89,7 @@ class SearchDetailViewModel @Inject constructor(
                     it.copy(
                         inspecting = false,
                         episodeCount = detection.episodes.size,
+                        episodes = detection.episodes,
                         detail = detail,
                         error = null,
                     )

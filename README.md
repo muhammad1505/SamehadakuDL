@@ -1094,6 +1094,21 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   awan-unduh di Beranda, tombol kanan atas layar Unduhan, dan judul layarnya.
   Alurnya tetap sama: tempel URL, pilih episode, lalu unduh.
 
+## Rilis 2.7.49
+
+- **Streaming langsung dari server unduhan**: menonton episode kini memutar berkas
+  videonya dari host yang memang didukung aplikasi (Pixeldrain, kDrive/kTurbo, Google
+  Drive, MediaFire, Dropbox, Gofile, Acefile, Filedon, Krakenfiles). Server dipilih
+  mengikuti kualitas dan host yang tersimpan di Pengaturan, lalu diputar dengan pemutar
+  bawaan aplikasi, bukan halaman situs.
+- Kalau belum ada host yang bisa diputar, aplikasi hanya memuat embed player situs.
+  Untuk episode tanpa embed (misalnya sebagian episode Kuramanime) muncul tawaran buka
+  di browser, bukan lagi halaman penuh dimuat di dalam aplikasi. Server MEGA dilewati
+  karena berkasnya terenkripsi dan tidak bisa diputar langsung.
+- **Daftar episode di detail anime**: halaman detail langsung menampilkan 24 episode
+  terbaru dengan tanda putar di setiap baris. Satu ketukan membuka pemutar streaming,
+  tanpa harus lewat tombol Unduh atau layar pilih episode lebih dulu.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

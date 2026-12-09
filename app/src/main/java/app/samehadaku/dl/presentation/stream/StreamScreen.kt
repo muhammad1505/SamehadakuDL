@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,20 +38,32 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.ui.PlayerView
 import app.samehadaku.dl.presentation.components.EmptyState
 import app.samehadaku.dl.presentation.components.GlassIconButton
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
+import app.samehadaku.dl.presentation.player.DecoderMode
+import app.samehadaku.dl.presentation.player.PlayerPreferences
+import app.samehadaku.dl.presentation.player.buildPlayer
 import app.samehadaku.dl.presentation.theme.BrandPrimary
 
 /**
- * Watches an episode online in the site's own player.
+ * Watches an episode online.
  *
- * The player is a WebView on purpose: Samehadaku embeds (upbolt/desustream/blogspot)
- * and the Kuramanime hls.js player both need JavaScript, cookies and their own
- * controls, and resolving a direct `.m3u8` per host breaks whenever a host changes
- * its token scheme. Downloaded episodes keep using the native [PlayerScreen].
+ * The download hosts (Pixeldrain, kDrive, Google Drive, Dropbox, ...) hold the actual
+ * video file, so the screen resolves one of them to a direct URL and plays it with the
+ * native player. Only when no host can be resolved does it fall back to the site's
+ * embed iframe in a WebView, and the full episode page is never loaded in the app.
  */
 @Composable
 fun StreamScreen(
@@ -74,11 +88,13 @@ fun StreamScreen(
                 actions = {
                     val source = state.source
                     if (source != null) {
-                        GlassIconButton(
-                            icon = Icons.Rounded.Refresh,
-                            contentDescription = "Muat ulang player",
-                            onClick = { webView?.reload() },
-                        )
+                        if (source.directUrl == null) {
+                            GlassIconButton(
+                                icon = Icons.Rounded.Refresh,
+                                contentDescription = "Muat ulang player",
+                                onClick = { webView?.reload() },
+                            )
+                        }
                         GlassIconButton(
                             icon = Icons.Rounded.OpenInNew,
                             contentDescription = "Buka di browser",
@@ -113,14 +129,100 @@ fun StreamScreen(
                     onAction = viewModel::load,
                 )
 
-                else -> StreamWebView(
+                source.directUrl != null -> NativeStreamPlayer(
+                    url = source.directUrl,
+                    headers = source.directHeaders,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                source.embedded -> StreamWebView(
                     url = source.playUrl,
                     onCreated = { webView = it },
                     modifier = Modifier.fillMaxSize(),
                 )
+
+                else -> EmptyState(
+                    modifier = Modifier.align(Alignment.Center),
+                    icon = Icons.Rounded.Language,
+                    title = "Server tidak bisa diputar di aplikasi",
+                    message = "Episode ini tidak punya server yang bisa diputar langsung. " +
+                        "Buka halamannya di browser untuk menonton.",
+                    actionLabel = "Buka di browser",
+                    onAction = { openInBrowser(context, source.pageUrl) },
+                )
             }
         }
     }
+}
+
+/**
+ * Plays the resolved file URL. Hosts that check the request origin (Google Drive,
+ * MediaFire, Gofile) need their headers on every request, so the media source uses
+ * the resolver's header map instead of a bare [MediaItem.fromUri].
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun NativeStreamPlayer(
+    url: String,
+    headers: Map<String, String>,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val decoderMode = remember(context) {
+        DecoderMode.from(PlayerPreferences(context).decoderMode)
+    }
+    val player: ExoPlayer = remember(decoderMode) { buildPlayer(context, decoderMode) }
+
+    DisposableEffect(player) {
+        onDispose {
+            player.stop()
+            player.release()
+        }
+    }
+
+    // Streaming from a host is a network source (unlike downloaded files), so the
+    // screen pauses it when the app goes to the background instead of keeping the
+    // audio running without a notification.
+    DisposableEffect(lifecycleOwner, player) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) player.pause()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(player, url, headers) {
+        val item = MediaItem.fromUri(url)
+        if (headers.isEmpty()) {
+            player.setMediaItem(item)
+        } else {
+            val dataSource = DefaultHttpDataSource.Factory()
+                .setDefaultRequestProperties(headers)
+            player.setMediaSource(
+                ProgressiveMediaSource.Factory(dataSource).createMediaSource(item),
+            )
+        }
+        player.prepare()
+        player.playWhenReady = true
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            val attached = player
+            PlayerView(ctx).apply {
+                this.player = attached
+                setBackgroundColor(AndroidColor.BLACK)
+                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+            }
+        },
+        update = { view -> view.player = player },
+    )
 }
 
 @SuppressLint("SetJavaScriptEnabled")

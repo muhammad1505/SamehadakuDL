@@ -15,6 +15,7 @@ import app.samehadaku.dl.data.parser.ReleaseScheduleParser
 import app.samehadaku.dl.data.parser.SamehadakuCatalogParser
 import app.samehadaku.dl.data.parser.SearchResultParser
 import app.samehadaku.dl.data.parser.StreamPlayerParser
+import app.samehadaku.dl.data.stream.StreamLinkPicker
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
@@ -30,11 +31,13 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 @Singleton
 class SiteRepositoryImpl @Inject constructor(
     private val fetcher: HtmlFetcher,
+    private val streamPicker: StreamLinkPicker,
 ) : SiteRepository {
 
     private data class CachedLinks(val links: DownloadLinks, val savedAt: Long)
@@ -346,10 +349,25 @@ class SiteRepositoryImpl @Inject constructor(
         }
         val servedUrl = page.finalUrl.ifBlank { episodeUrl }
         val player = StreamPlayerParser.parse(page.html, servedUrl)
+        // The download hosts carry the actual video file, so the stream plays the same
+        // link the downloader would use instead of loading the whole episode page.
+        val playback = withTimeoutOrNull(STREAM_LOOKUP_TIMEOUT_MS) {
+            try {
+                streamPicker.pick(loadDownloadLinks(servedUrl))
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                Timber.d(error, "Stream: tidak ada host yang bisa diputar untuk %s", servedUrl)
+                null
+            }
+        }
         return StreamSource(
             playUrl = player ?: servedUrl,
             pageUrl = servedUrl,
             embedded = player != null,
+            directUrl = playback?.url,
+            directHeaders = playback?.headers.orEmpty(),
+            hostLabel = playback?.host?.label,
         )
     }
 
@@ -648,6 +666,9 @@ class SiteRepositoryImpl @Inject constructor(
 
     private companion object {
         const val CACHE_TTL_MS = 10 * 60 * 1000L
+
+        /** The web player stays available when the host lookup is too slow. */
+        const val STREAM_LOOKUP_TIMEOUT_MS = 20_000L
         const val MIN_SEARCH_LENGTH = 2
         const val MAX_SEARCH_MIRRORS = 3
         const val MAX_SCHEDULE_MIRRORS = 3

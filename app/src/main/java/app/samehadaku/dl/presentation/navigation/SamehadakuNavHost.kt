@@ -282,6 +282,11 @@ fun SamehadakuNavHost(
                     onOpenEpisodes = { navController.navigate(Routes.EPISODES) },
                     onOpenQuality = { navController.navigate(Routes.QUALITY) },
                     onOpenCloudflare = { navController.navigate(Routes.CLOUDFLARE) },
+                    onOpenStream = { episodeUrl ->
+                        navController.navigate(Routes.stream(episodeUrl)) {
+                            launchSingleTop = true
+                        }
+                    },
                     verified = verified,
                     onVerifiedHandled = { entry.savedStateHandle["verified"] = false },
                 )

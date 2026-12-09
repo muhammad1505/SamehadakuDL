@@ -86,7 +86,9 @@ class StreamViewModel @Inject constructor(
         }
     }
 
-    /** `DrawerLayout` style label: the episode page host, nothing more. */
+    /** The host actually being streamed, or the episode page host as a fallback. */
     val subtitle: String
-        get() = episodeUrl.takeIf { it.isNotBlank() }?.let { UrlUtils.hostOf(it) } ?: "Tanpa unduhan"
+        get() = _state.value.source?.hostLabel?.let { "Server $it" }
+            ?: episodeUrl.takeIf { it.isNotBlank() }?.let { UrlUtils.hostOf(it) }
+            ?: "Tanpa unduhan"
 }

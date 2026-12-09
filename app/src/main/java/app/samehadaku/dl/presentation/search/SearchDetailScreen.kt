@@ -2,6 +2,7 @@ package app.samehadaku.dl.presentation.search
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tag
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.model.SourceSite
 import app.samehadaku.dl.presentation.components.GlassButton
 import app.samehadaku.dl.presentation.components.GlassCard
@@ -78,6 +81,7 @@ fun SearchDetailScreen(
     onOpenEpisodes: () -> Unit,
     onOpenQuality: () -> Unit,
     onOpenCloudflare: () -> Unit,
+    onOpenStream: (String) -> Unit,
     verified: Boolean = false,
     onVerifiedHandled: () -> Unit = {},
     viewModel: SearchDetailViewModel = hiltViewModel(),
@@ -327,6 +331,52 @@ fun SearchDetailScreen(
                 }
             }
 
+            if (state.episodes.isNotEmpty()) {
+                // Episodes are already read while the detail loads, so watching the
+                // newest one never needs the download screen first.
+                val shown = state.episodes.takeLast(EPISODE_LIST_LIMIT).reversed()
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Episode",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "${state.episodes.size} episode",
+                                color = TextMuted,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        shown.forEach { episode ->
+                            EpisodeStreamRow(
+                                episode = episode,
+                                onPlay = { onOpenStream(episode.url) },
+                            )
+                        }
+                        if (state.episodes.size > shown.size) {
+                            Text(
+                                text = "${state.episodes.size - shown.size} episode lain tersedia " +
+                                    "di tombol Unduh.",
+                                color = TextMuted,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             state.needsVerification.let { needs ->
                 if (needs) {
                     InfoBanner(
@@ -379,6 +429,57 @@ fun SearchDetailScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
+}
+
+/** Long anime would make the detail page heavy, so only the newest episodes are listed. */
+private const val EPISODE_LIST_LIMIT = 24
+
+/** One tappable episode row; tapping it streams the episode right away. */
+@Composable
+private fun EpisodeStreamRow(episode: Episode, onPlay: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPlay)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(50)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = episode.number.toString(),
+                color = BrandMint,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Episode ${episode.number}",
+                color = TextPrimary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "Tonton langsung",
+                color = TextMuted,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = "Putar episode ${episode.number}",
+            tint = BrandPrimary,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 

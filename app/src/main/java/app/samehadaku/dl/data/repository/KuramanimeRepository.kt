@@ -12,6 +12,7 @@ import app.samehadaku.dl.data.parser.KuramanimeLinkParser
 import app.samehadaku.dl.data.parser.KuramanimeScheduleParser
 import app.samehadaku.dl.data.parser.KuramanimeSearchParser
 import app.samehadaku.dl.data.parser.StreamPlayerParser
+import app.samehadaku.dl.data.stream.StreamLinkPicker
 import app.samehadaku.dl.domain.model.AnimeDetail
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.CatalogMode
@@ -26,6 +27,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jsoup.Jsoup
 import timber.log.Timber
 
@@ -40,6 +42,7 @@ import timber.log.Timber
 @Singleton
 class KuramanimeRepository @Inject constructor(
     private val client: KuramanimeClient,
+    private val streamPicker: StreamLinkPicker,
 ) {
 
     private data class CachedLinks(val links: DownloadLinks, val savedAt: Long)
@@ -170,9 +173,9 @@ class KuramanimeRepository @Inject constructor(
     }
 
     /**
-     * Kuramanime has no embed iframe: the page builds an hls.js player from a token, so
-     * the page itself is the only thing that can be opened. [StreamSource.embedded] stays
-     * false and the player screen runs the whole page in its WebView.
+     * Kuramanime has no embed iframe: the page builds an hls.js player from a token.
+     * The download mirrors (kDrive, Pixeldrain, ...) do carry real video files, so the
+     * page is only the fallback when no host could be resolved.
      */
     suspend fun loadStreamSource(episodeUrl: String): StreamSource? {
         if (!KuramanimeUrls.isKuramanimeUrl(episodeUrl)) return null
@@ -186,10 +189,23 @@ class KuramanimeRepository @Inject constructor(
         }
         val servedUrl = page.finalUrl.ifBlank { episodeUrl }
         val player = StreamPlayerParser.parse(page.html, servedUrl)
+        val playback = withTimeoutOrNull(STREAM_LOOKUP_TIMEOUT_MS) {
+            try {
+                streamPicker.pick(loadDownloadLinks(servedUrl))
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                Timber.d(error, "Kuramanime: tidak ada host yang bisa diputar untuk %s", servedUrl)
+                null
+            }
+        }
         return StreamSource(
             playUrl = player ?: servedUrl,
             pageUrl = servedUrl,
             embedded = player != null,
+            directUrl = playback?.url,
+            directHeaders = playback?.headers.orEmpty(),
+            hostLabel = playback?.host?.label,
         )
     }
 
@@ -347,6 +363,9 @@ class KuramanimeRepository @Inject constructor(
 
     private companion object {
         const val CACHE_TTL_MS = 10 * 60 * 1000L
+
+        /** The site player stays available when the host lookup is too slow. */
+        const val STREAM_LOOKUP_TIMEOUT_MS = 20_000L
         const val LINK_ATTEMPTS = 3
         const val LINK_RETRY_DELAY_MS = 450L
         const val MAX_LIST_PAGES = 8
