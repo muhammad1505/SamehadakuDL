@@ -6,7 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.SessionStore
 import app.samehadaku.dl.data.repository.AnimeCoverRepository
-import app.samehadaku.dl.data.repository.KuramanimeRepository
+import app.samehadaku.dl.data.repository.CatalogRepository
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.CatalogMode
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,7 +38,7 @@ sealed interface CatalogEvent {
 @HiltViewModel
 class CatalogViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val repository: KuramanimeRepository,
+    private val repository: CatalogRepository,
     private val coverRepository: AnimeCoverRepository,
     private val sessionStore: SessionStore,
 ) : ViewModel() {
@@ -73,7 +73,7 @@ class CatalogViewModel @Inject constructor(
         val current = generation
         _state.value = CatalogUiState(mode = mode)
         loadJob = viewModelScope.launch {
-            runCatching { repository.loadCatalog(mode, page = 1) }
+            runCatching { repository.load(mode, page = 1) }
                 .onSuccess { items ->
                     if (current != generation) return@onSuccess
                     _state.update {
@@ -106,7 +106,7 @@ class CatalogViewModel @Inject constructor(
         val current = generation
         _state.update { it.copy(loadingMore = true, error = null) }
         viewModelScope.launch {
-            runCatching { repository.loadCatalog(snapshot.mode, page = nextPage) }
+            runCatching { repository.load(snapshot.mode, page = nextPage) }
                 .onSuccess { items ->
                     if (current != generation) return@onSuccess
                     val merged = (_state.value.items + items).distinctBy { it.slug }
@@ -115,7 +115,7 @@ class CatalogViewModel @Inject constructor(
                             items = merged,
                             loadingMore = false,
                             page = nextPage,
-                            endReached = items.size < PAGE_SIZE,
+                            endReached = items.isEmpty(),
                         )
                     }
                     loadCovers(items, current)
@@ -152,7 +152,4 @@ class CatalogViewModel @Inject constructor(
         }
     }
 
-    private companion object {
-        const val PAGE_SIZE = 18
-    }
 }

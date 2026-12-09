@@ -31,6 +31,7 @@ import app.samehadaku.dl.presentation.components.AppTab
 import app.samehadaku.dl.presentation.episodes.EpisodesScreen
 import app.samehadaku.dl.presentation.home.HomeScreen
 import app.samehadaku.dl.presentation.logs.LogsScreen
+import app.samehadaku.dl.presentation.manualdownload.ManualDownloadScreen
 import app.samehadaku.dl.presentation.notifications.NotificationsScreen
 import app.samehadaku.dl.presentation.player.PlayerScreen
 import app.samehadaku.dl.presentation.quality.QualityScreen
@@ -53,6 +54,7 @@ object Routes {
     const val SUBSCRIPTIONS = "subscriptions"
     const val SEARCH = "search"
     const val SEARCH_DETAIL = "search-detail"
+    const val MANUAL_DOWNLOAD = "manual-download"
     const val NOTIFICATIONS = "notifications"
     const val ABOUT = "about"
     const val LOGS = "logs"
@@ -73,6 +75,10 @@ object Routes {
 
     /** Home catalog route; the mode is a [CatalogMode] name. */
     fun catalog(mode: CatalogMode): String = "$CATALOG/${mode.name}"
+
+    /** Manual download route; an optional URL pre-fills the field for shared links. */
+    fun manualDownload(url: String? = null): String =
+        if (url.isNullOrBlank()) MANUAL_DOWNLOAD else "$MANUAL_DOWNLOAD?url=${Uri.encode(url)}"
 }
 
 /** Tabs cross-fade; every other route is a pushed detail page. */
@@ -126,7 +132,11 @@ fun SamehadakuNavHost(
     }
 
     LaunchedEffect(sharedUrl) {
-        if (sharedUrl != null) navigateToTab(AppTab.HOME)
+        val url = sharedUrl ?: return@LaunchedEffect
+        if (url.isNotBlank()) {
+            navController.navigate(Routes.manualDownload(url)) { launchSingleTop = true }
+        }
+        onSharedUrlConsumed()
     }
 
     LaunchedEffect(pendingRoute) {
@@ -199,15 +209,8 @@ fun SamehadakuNavHost(
                 }
             },
         ) {
-            composable(Routes.HOME) { entry ->
-                val verified by entry.savedStateHandle
-                    .getStateFlow("verified", false)
-                    .collectAsStateWithLifecycle()
-
+            composable(Routes.HOME) {
                 HomeScreen(
-                    onOpenEpisodes = { navController.navigate(Routes.EPISODES) },
-                    onOpenQuality = { navController.navigate(Routes.QUALITY) },
-                    onOpenCloudflare = { navController.navigate(Routes.CLOUDFLARE) },
                     onOpenSearch = { navController.navigate(Routes.SEARCH) { launchSingleTop = true } },
                     onOpenNotifications = {
                         navController.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
@@ -220,14 +223,37 @@ fun SamehadakuNavHost(
                         navController.navigate(Routes.SEARCH_DETAIL) { launchSingleTop = true }
                     },
                     onOpenQueue = { navigateToTab(AppTab.QUEUE) },
+                    onOpenManualDownload = {
+                        navController.navigate(Routes.manualDownload()) { launchSingleTop = true }
+                    },
                     onPlay = { folderName, fileName ->
                         navController.navigate(Routes.player(folderName, fileName))
                     },
                     onTabSelected = ::navigateToTab,
+                )
+            }
+
+            composable(
+                route = "${Routes.MANUAL_DOWNLOAD}?url={url}",
+                arguments = listOf(
+                    navArgument("url") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val verified by entry.savedStateHandle
+                    .getStateFlow("verified", false)
+                    .collectAsStateWithLifecycle()
+
+                ManualDownloadScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenEpisodes = { navController.navigate(Routes.EPISODES) },
+                    onOpenQuality = { navController.navigate(Routes.QUALITY) },
+                    onOpenCloudflare = { navController.navigate(Routes.CLOUDFLARE) },
                     verified = verified,
                     onVerifiedHandled = { entry.savedStateHandle["verified"] = false },
-                    sharedUrl = sharedUrl,
-                    onSharedUrlConsumed = onSharedUrlConsumed,
                 )
             }
 

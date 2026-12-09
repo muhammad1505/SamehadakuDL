@@ -12,12 +12,14 @@ import app.samehadaku.dl.data.parser.DownloadLinkParser
 import app.samehadaku.dl.data.parser.AnimeDetailParser
 import app.samehadaku.dl.data.parser.EpisodeListParser
 import app.samehadaku.dl.data.parser.ReleaseScheduleParser
+import app.samehadaku.dl.data.parser.SamehadakuCatalogParser
 import app.samehadaku.dl.data.parser.SearchResultParser
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.model.AnimeDetail
+import app.samehadaku.dl.domain.model.CatalogMode
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import app.samehadaku.dl.domain.repository.SiteRepository
 import java.net.URI
@@ -264,6 +266,32 @@ class SiteRepositoryImpl @Inject constructor(
             }
         }
         verification?.let { throw it }
+        return emptyList()
+    }
+
+    /**
+     * One page of Samehadaku's anime list. The WordPress mirror is tried first because
+     * the canonical hosts currently answer with a challenge page; returning an empty
+     * list keeps the caller's combined catalog usable when the site is unreachable.
+     */
+    suspend fun loadCatalog(mode: CatalogMode, page: Int = 1): List<AnimeSearchResult> {
+        val hosts = (SiteMirrors.wordpressHosts() + SiteMirrors.knownHosts()).distinct()
+        val path = if (page > 1) "/anime/page/$page/" else "/anime/"
+        for (host in hosts) {
+            val url = "https://$host$path?status=&type=&order=${mode.samehadakuOrder}"
+            try {
+                val fetched = fetcher.fetch(url, referer = "https://$host/")
+                val parsed = SamehadakuCatalogParser.parse(fetched.html, fetched.finalUrl)
+                if (parsed.isNotEmpty()) {
+                    Timber.i("Samehadaku catalog %s page %d: %d item", mode.name, page, parsed.size)
+                    return parsed
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                Timber.d(error, "Catalog unavailable at %s", url)
+            }
+        }
         return emptyList()
     }
 

@@ -10,7 +10,7 @@ import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.notifications.NotificationRepository
 import app.samehadaku.dl.data.repository.AnimeCoverRepository
-import app.samehadaku.dl.data.repository.KuramanimeRepository
+import app.samehadaku.dl.data.repository.CatalogRepository
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.CatalogMode
@@ -59,7 +59,7 @@ class HomeViewModel @Inject constructor(
     private val cloudflareSession: CloudflareSession,
     private val notifications: NotificationRepository,
     private val siteRepository: SiteRepository,
-    private val kuramanime: KuramanimeRepository,
+    private val catalogRepository: CatalogRepository,
     private val coverRepository: AnimeCoverRepository,
     private val queue: DownloadQueue,
 ) : ViewModel() {
@@ -127,7 +127,7 @@ class HomeViewModel @Inject constructor(
         val generation = catalogGeneration
         _state.update { it.copy(catalogLoading = true, catalogError = null) }
         viewModelScope.launch {
-            runCatching { kuramanime.loadCatalog(CatalogMode.LATEST, page = 1) }
+            runCatching { catalogRepository.load(CatalogMode.LATEST, page = 1) }
                 .onSuccess { results ->
                     if (generation != catalogGeneration) return@onSuccess
                     val visible = results.take(HOME_CATALOG_SIZE)

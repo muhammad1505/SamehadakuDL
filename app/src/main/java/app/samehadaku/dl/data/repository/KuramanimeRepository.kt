@@ -107,7 +107,7 @@ class KuramanimeRepository @Inject constructor(
      */
     suspend fun loadCatalog(mode: CatalogMode, page: Int = 1): List<AnimeSearchResult> {
         val suffix = if (page > 1) "&page=$page" else ""
-        val url = KuramanimeUrls.DEFAULT_BASE + mode.path + suffix
+        val url = KuramanimeUrls.DEFAULT_BASE + mode.kuramanimePath + suffix
         val fetched = client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
         val cards = KuramanimeCatalogParser.parse(fetched.html, fetched.finalUrl)
         Timber.i("Kuramanime catalog %s page %d: %d item", mode.name, page, cards.size)

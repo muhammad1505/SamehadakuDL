@@ -7,14 +7,16 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 
 ## Fitur
 
-- Beranda bergaya katalog dengan aksi cepat, **Anime Terbaru**, **Anime Populer**,
-  kartu **Lanjut Nonton** dari unduhan terakhir, poster anime, dan progres unduhan
-  yang sedang berjalan.
+- Beranda bergaya katalog dengan aksi cepat, **Anime Terbaru**, **Anime Populer**
+  dari Samehadaku dan Kuramanime, kartu **Lanjut Nonton** dari unduhan terakhir,
+  poster anime, dan progres unduhan yang sedang berjalan.
 - Deteksi episode dari URL daftar anime maupun episode tunggal, untuk Samehadaku
   dan Kuramanime.
 - Pencarian anime menampilkan hasil dari Samehadaku dan Kuramanime sekaligus, dengan
   label sumber di setiap kartu dan poster langsung dari kartu pencarian.
-- Terima link yang dibagikan dari browser/aplikasi lain lewat share sheet Android.
+- Layar **Unduh Manual** khusus untuk menempel URL, melihat URL terakhir, dan membaca
+  tips. Link yang dibagikan dari browser/aplikasi lain langsung membuka layar ini
+  dengan URL terisi.
 - Pemilihan episode cepat lewat daftar, pilih semua, atau rentang (`1-12, 15`).
 - Pemilihan format (MKV/MP4/X265), resolusi, dan server
   (Pixeldrain/Mediafire/Gofile/Acefile/Filedon, plus kDrive/kTurbo/MEGA dari
@@ -1046,6 +1048,21 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   yang sedang berjalan. Ketuk kartunya untuk membuka Unduhan.
 - Pencarian, jadwal, unduhan, dan koleksi memakai palet baru; alur lama tetap
   sama.
+
+## Rilis 2.7.45
+
+- **Daftar Anime** di Beranda dan layar katalog sekarang mengambil dari
+  **Samehadaku dan Kuramanime sekaligus**, berselang-seling dengan label sumber
+  di setiap poster. Kalau salah satu situs sedang tidak bisa diakses, kartu dari
+  situs lain tetap tampil.
+- Tempel URL dan tips unduh dipindah dari Beranda ke layar sendiri, **Unduh
+  Manual**, yang bisa dibuka lewat tombol **Mulai Sekarang** atau aksi cepat.
+  Beranda jadi lebih rapi dan fokus ke katalog, Lanjut Nonton, serta progres
+  unduhan.
+- Link yang dibagikan dari browser atau aplikasi lain langsung membuka **Unduh
+  Manual** dengan URL sudah terisi dan episode langsung dideteksi.
+- URL terakhir kini berupa daftar yang bisa digulir, dengan tombol hapus per URL
+  dan **Bersihkan** untuk menghapus semuanya setelah konfirmasi.
 
 ## Penyimpanan dan izin
 
