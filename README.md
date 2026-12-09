@@ -1,7 +1,7 @@
-# Sakura (Samehadaku DL)
+# SaKura (Samehadaku DL)
 
 Aplikasi Android untuk menemukan, mengunduh, dan memutar episode anime
-Samehadaku/Kuramanime dengan antarmuka **Sakura Neon Glassmorphism**: tema gelap,
+Samehadaku/Kuramanime dengan antarmuka **SaKura Neon Glassmorphism**: tema gelap,
 aksen magenta/ungu, Plus Jakarta Sans, dan ilustrasi samurai-rubah api yang dipakai
 bersama di seluruh layar (splash, beranda, dan halaman episode).
 
@@ -14,9 +14,9 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   dan Kuramanime.
 - Pencarian anime menampilkan hasil dari Samehadaku dan Kuramanime sekaligus, dengan
   label sumber di setiap kartu dan poster langsung dari kartu pencarian.
-- Layar **Unduh Manual** khusus untuk menempel URL, melihat URL terakhir, dan membaca
-  tips. Link yang dibagikan dari browser/aplikasi lain langsung membuka layar ini
-  dengan URL terisi.
+- Layar **Download Manager** khusus untuk menempel URL, melihat URL terakhir, dan
+  membaca tips. Link yang dibagikan dari browser/aplikasi lain langsung membuka
+  layar ini dengan URL terisi.
 - Pemilihan episode cepat lewat daftar, pilih semua, atau rentang (`1-12, 15`).
 - Pemilihan format (MKV/MP4/X265), resolusi, dan server
   (Pixeldrain/Mediafire/Gofile/Acefile/Filedon, plus kDrive/kTurbo/MEGA dari
@@ -1074,6 +1074,14 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   Manual** dengan URL sudah terisi dan episode langsung dideteksi.
 - URL terakhir kini berupa daftar yang bisa digulir, dengan tombol hapus per URL
   dan **Bersihkan** untuk menghapus semuanya setelah konfirmasi.
+
+## Rilis 2.7.47
+
+- Nama aplikasi ditulis **SaKura** (S dan K kapital) di launcher, splash,
+  notifikasi, Tentang, dialog pembaruan, dan judul rilis GitHub.
+- Menu **Unduh Manual** berganti nama menjadi **Download Manager**, dengan ikon
+  awan-unduh di Beranda, tombol kanan atas layar Unduhan, dan judul layarnya.
+  Alurnya tetap sama: tempel URL, pilih episode, lalu unduh.
 
 ## Penyimpanan dan izin
 

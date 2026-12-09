@@ -375,7 +375,7 @@ fun CollectionsScreen(
                         message = "Koleksi perlu izin baca video/penyimpanan untuk menampilkan " +
                             "episode lama di Download/SamehadakuDL. Tanpa izin, hanya file " +
                             "baru milik aplikasi ini yang terlihat.\n\nJika dialog izin tidak " +
-                            "muncul, buka Pengaturan › Aplikasi › Sakura › Izin.",
+                            "muncul, buka Pengaturan › Aplikasi › SaKura › Izin.",
                         actionLabel = "Beri izin",
                         onAction = {
                             permissionLauncher.launch(readPermission)

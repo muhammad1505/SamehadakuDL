@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -546,8 +547,8 @@ private fun QuickActions(
                 modifier = Modifier.weight(1f),
             )
             QuickAction(
-                icon = Icons.Rounded.Link,
-                label = "Unduh Manual",
+                icon = Icons.Rounded.CloudDownload,
+                label = "Download Manager",
                 accent = BrandPrimary,
                 onClick = onManualDownload,
                 modifier = Modifier.weight(1f),

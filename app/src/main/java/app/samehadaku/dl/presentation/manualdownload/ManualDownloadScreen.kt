@@ -162,7 +162,7 @@ fun ManualDownloadScreen(
     ScreenScaffold(
         topBar = {
             ScreenTopBar(
-                title = "Unduh Manual",
+                title = "Download Manager",
                 subtitle = "Tempel link anime atau episode",
                 onBack = onBack,
             )

@@ -66,7 +66,7 @@ fun AboutScreen(
         topBar = {
             ScreenTopBar(
                 title = "Tentang",
-                subtitle = "Sakura • pembaruan dan changelog",
+                subtitle = "SaKura • pembaruan dan changelog",
                 onBack = onBack,
             )
         },
@@ -133,7 +133,7 @@ private fun AboutHero() {
                 tint = BrandPrimary,
             )
             Text(
-                text = "Sakura",
+                text = "SaKura",
                 color = TextPrimary,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.ExtraBold,

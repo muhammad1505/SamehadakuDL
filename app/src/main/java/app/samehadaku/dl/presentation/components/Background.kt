@@ -719,7 +719,7 @@ fun BrandMark(
     ) {
         Image(
             painter = painterResource(R.drawable.ic_brand_mark),
-            contentDescription = "Sakura",
+            contentDescription = "SaKura",
             modifier = Modifier.size(size * 0.9f),
         )
     }

@@ -39,7 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -277,8 +277,8 @@ fun QueueScreen(
                 },
                 actions = {
                     GlassIconButton(
-                        icon = Icons.Rounded.AddLink,
-                        contentDescription = "Tempel URL untuk unduh manual",
+                        icon = Icons.Rounded.CloudDownload,
+                        contentDescription = "Buka Download Manager",
                         onClick = onManualDownload,
                         tint = TextSecondary,
                     )
@@ -303,9 +303,9 @@ fun QueueScreen(
                 EmptyState(
                     icon = Icons.Rounded.Download,
                     title = "Belum ada unduhan",
-                    message = "Tempel URL Samehadaku atau Kuramanime lewat tombol di kanan atas, " +
-                        "pilih episode, lalu mulai unduh. Unduhan yang selesai tetap tersimpan " +
-                        "di tab ini sebagai riwayat.",
+                    message = "Tempel URL Samehadaku atau Kuramanime lewat Download Manager di " +
+                        "kanan atas, pilih episode, lalu mulai unduh. Unduhan yang selesai tetap " +
+                        "tersimpan di tab ini sebagai riwayat.",
                     actionLabel = "Jelajahi anime",
                     onAction = onBrowse,
                 )

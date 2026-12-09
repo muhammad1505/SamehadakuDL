@@ -150,7 +150,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             BrandMark(size = 104.dp, glow = false)
             Spacer(Modifier.height(22.dp))
             Text(
-                text = "Sakura",
+                text = "SaKura",
                 color = TextPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -213,7 +213,7 @@ fun SplashScreen(onFinished: () -> Unit) {
 
             Spacer(Modifier.height(20.dp))
             Text(
-                text = "Sakura  •  v${BuildConfig.VERSION_NAME}",
+                text = "SaKura  •  v${BuildConfig.VERSION_NAME}",
                 color = TextMuted,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.graphicsLayer { alpha = contentAlpha },
