@@ -10,10 +10,25 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** One episode the player stopped in, newest first. */
+data class PlaybackProgress(
+    val folderName: String,
+    val fileName: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val updatedAt: Long,
+) {
+    /** 0..1 of the video already watched; 0 when the duration is not known yet. */
+    val fraction: Float
+        get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+}
 
 /**
  * Remembers where the internal player stopped for each downloaded episode.
@@ -28,21 +43,49 @@ class PlaybackPositionStore @Inject constructor(
     /** App-lifetime scope: a position must survive the player screen closing. */
     private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** Watch history, most recently played first; what "Lanjut Nonton" reads. */
+    fun recent(): Flow<List<PlaybackProgress>> = dataStore.data.map { preferences ->
+        parse(preferences[KEY_POSITIONS]).map { position ->
+            PlaybackProgress(
+                folderName = position.folderName,
+                fileName = position.fileName,
+                positionMs = position.positionMs,
+                durationMs = position.durationMs,
+                updatedAt = position.updatedAt,
+            )
+        }
+    }
+
     suspend fun positionFor(folderName: String, fileName: String): Long {
         val key = SmartStoragePolicy.key(folderName, fileName)
         val raw = runCatching { dataStore.data.first()[KEY_POSITIONS] }.getOrNull()
         return parse(raw).firstOrNull { it.key == key }?.positionMs ?: 0L
     }
 
-    suspend fun save(folderName: String, fileName: String, positionMs: Long) {
+    suspend fun save(
+        folderName: String,
+        fileName: String,
+        positionMs: Long,
+        durationMs: Long = 0L,
+    ) {
         if (folderName.isBlank() || fileName.isBlank()) return
         val key = SmartStoragePolicy.key(folderName, fileName)
         val normalized = SmartStoragePolicy.normalizeFolder(folderName)
         dataStore.edit { preferences ->
             val current = parse(preferences[KEY_POSITIONS])
+            // A stop save does not know the duration; keep the last known one.
+            val knownDuration = durationMs.takeIf { it > 0L }
+                ?: current.firstOrNull { it.key == key }?.durationMs
+                ?: 0L
             val updated = (
                 current.filterNot { it.key == key } +
-                    Position(normalized, fileName, positionMs.coerceAtLeast(0L), System.currentTimeMillis())
+                    Position(
+                        folderName = normalized,
+                        fileName = fileName,
+                        positionMs = positionMs.coerceAtLeast(0L),
+                        durationMs = knownDuration.coerceAtLeast(0L),
+                        updatedAt = System.currentTimeMillis(),
+                    )
                 )
                 .sortedByDescending { it.updatedAt }
                 .take(MAX_ENTRIES)
@@ -65,8 +108,13 @@ class PlaybackPositionStore @Inject constructor(
     }
 
     /** Fire-and-forget variant used when the player is closing or the app stops. */
-    fun saveInBackground(folderName: String, fileName: String, positionMs: Long) {
-        writeScope.launch { runCatching { save(folderName, fileName, positionMs) } }
+    fun saveInBackground(
+        folderName: String,
+        fileName: String,
+        positionMs: Long,
+        durationMs: Long = 0L,
+    ) {
+        writeScope.launch { runCatching { save(folderName, fileName, positionMs, durationMs) } }
     }
 
     fun clearInBackground(folderName: String, fileName: String) {
@@ -88,6 +136,7 @@ class PlaybackPositionStore @Inject constructor(
                             folderName = SmartStoragePolicy.normalizeFolder(folder),
                             fileName = file,
                             positionMs = item.optLong("positionMs", 0L).coerceAtLeast(0L),
+                            durationMs = item.optLong("durationMs", 0L).coerceAtLeast(0L),
                             updatedAt = item.optLong("updatedAt", 0L),
                         ),
                     )
@@ -104,6 +153,7 @@ class PlaybackPositionStore @Inject constructor(
                     put("folder", entry.folderName)
                     put("file", entry.fileName)
                     put("positionMs", entry.positionMs)
+                    put("durationMs", entry.durationMs)
                     put("updatedAt", entry.updatedAt)
                 },
             )
@@ -115,6 +165,7 @@ class PlaybackPositionStore @Inject constructor(
         val folderName: String,
         val fileName: String,
         val positionMs: Long,
+        val durationMs: Long,
         val updatedAt: Long,
     ) {
         val key: String get() = SmartStoragePolicy.key(folderName, fileName)

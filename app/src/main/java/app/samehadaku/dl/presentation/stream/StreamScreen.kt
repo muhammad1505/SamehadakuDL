@@ -15,16 +15,28 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,60 +47,73 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.MediaItem
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.ui.PlayerView
+import app.samehadaku.dl.domain.model.StreamHostLink
 import app.samehadaku.dl.presentation.components.EmptyState
+import app.samehadaku.dl.presentation.components.GlassButton
+import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
+import app.samehadaku.dl.presentation.components.GradientButton
+import app.samehadaku.dl.presentation.components.InfoBanner
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
-import app.samehadaku.dl.presentation.player.DecoderMode
-import app.samehadaku.dl.presentation.player.PlayerPreferences
-import app.samehadaku.dl.presentation.player.buildPlayer
+import app.samehadaku.dl.presentation.theme.BrandMint
 import app.samehadaku.dl.presentation.theme.BrandPrimary
+import app.samehadaku.dl.presentation.theme.TextMuted
+import app.samehadaku.dl.presentation.theme.TextPrimary
+import app.samehadaku.dl.presentation.theme.TextSecondary
+import app.samehadaku.dl.presentation.theme.Warning
 
 /**
- * Watches an episode online.
+ * Picks the server an episode is streamed from.
  *
  * The download hosts (Pixeldrain, kDrive, Google Drive, Dropbox, ...) hold the actual
- * video file, so the screen resolves one of them to a direct URL and plays it with the
- * native player. Only when no host can be resolved does it fall back to the site's
- * embed iframe in a WebView, and the full episode page is never loaded in the app.
+ * video file, so the chosen server is resolved and played by the app's own
+ * [app.samehadaku.dl.presentation.player.PlayerScreen] — the same player used for
+ * downloaded episodes. The site's embed in a WebView is only a fallback when no host
+ * can be played; the full episode page is never loaded.
  */
 @Composable
 fun StreamScreen(
     onBack: () -> Unit,
+    onOpenPlayer: () -> Unit,
     viewModel: StreamViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
 
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            if (event == StreamEvent.OpenPlayer) onOpenPlayer()
+        }
+    }
+
     BackHandler {
-        val current = webView
-        if (current != null && current.canGoBack()) current.goBack() else onBack()
+        if (state.showEmbed) {
+            val current = webView
+            if (current != null && current.canGoBack()) current.goBack() else viewModel.showEmbed(false)
+        } else {
+            onBack()
+        }
     }
 
     ScreenScaffold(
         topBar = {
             ScreenTopBar(
-                title = "Tonton Streaming",
+                title = if (state.showEmbed) "Player situs" else "Pilih Server",
                 subtitle = viewModel.subtitle,
-                onBack = onBack,
+                onBack = {
+                    if (state.showEmbed) viewModel.showEmbed(false) else onBack()
+                },
                 actions = {
                     val source = state.source
                     if (source != null) {
-                        if (source.directUrl == null) {
+                        if (state.showEmbed) {
                             GlassIconButton(
                                 icon = Icons.Rounded.Refresh,
                                 contentDescription = "Muat ulang player",
@@ -112,6 +137,12 @@ fun StreamScreen(
         ) {
             val source = state.source
             when {
+                state.showEmbed && source != null -> StreamWebView(
+                    url = source.playUrl,
+                    onCreated = { webView = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+
                 state.loading -> CircularProgressIndicator(
                     color = BrandPrimary,
                     strokeWidth = 3.dp,
@@ -123,106 +154,170 @@ fun StreamScreen(
                 source == null -> EmptyState(
                     modifier = Modifier.align(Alignment.Center),
                     icon = Icons.Rounded.CloudOff,
-                    title = "Player tidak tersedia",
+                    title = "Server tidak tersedia",
                     message = state.error ?: "Halaman episode tidak bisa dibaca.",
                     actionLabel = "Coba lagi",
                     onAction = viewModel::load,
                 )
 
-                source.directUrl != null -> NativeStreamPlayer(
-                    url = source.directUrl,
-                    headers = source.directHeaders,
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                source.embedded -> StreamWebView(
-                    url = source.playUrl,
-                    onCreated = { webView = it },
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                else -> EmptyState(
-                    modifier = Modifier.align(Alignment.Center),
-                    icon = Icons.Rounded.Language,
-                    title = "Server tidak bisa diputar di aplikasi",
-                    message = "Episode ini tidak punya server yang bisa diputar langsung. " +
-                        "Buka halamannya di browser untuk menonton.",
-                    actionLabel = "Buka di browser",
-                    onAction = { openInBrowser(context, source.pageUrl) },
+                else -> ServerList(
+                    state = state,
+                    onAuto = viewModel::playBest,
+                    onSelect = viewModel::play,
+                    onEmbed = { viewModel.showEmbed(true) },
+                    onBrowser = { openInBrowser(context, source.pageUrl) },
                 )
             }
         }
     }
 }
 
-/**
- * Plays the resolved file URL. Hosts that check the request origin (Google Drive,
- * MediaFire, Gofile) need their headers on every request, so the media source uses
- * the resolver's header map instead of a bare [MediaItem.fromUri].
- */
-@OptIn(UnstableApi::class)
 @Composable
-private fun NativeStreamPlayer(
-    url: String,
-    headers: Map<String, String>,
-    modifier: Modifier = Modifier,
+private fun ServerList(
+    state: StreamUiState,
+    onAuto: () -> Unit,
+    onSelect: (StreamHostLink) -> Unit,
+    onEmbed: () -> Unit,
+    onBrowser: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val decoderMode = remember(context) {
-        DecoderMode.from(PlayerPreferences(context).decoderMode)
-    }
-    val player: ExoPlayer = remember(decoderMode) { buildPlayer(context, decoderMode) }
-
-    DisposableEffect(player) {
-        onDispose {
-            player.stop()
-            player.release()
-        }
-    }
-
-    // Streaming from a host is a network source (unlike downloaded files), so the
-    // screen pauses it when the app goes to the background instead of keeping the
-    // audio running without a notification.
-    DisposableEffect(lifecycleOwner, player) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) player.pause()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    LaunchedEffect(player, url, headers) {
-        val item = MediaItem.fromUri(url)
-        if (headers.isEmpty()) {
-            player.setMediaItem(item)
-        } else {
-            val dataSource = DefaultHttpDataSource.Factory()
-                .setDefaultRequestProperties(headers)
-            player.setMediaSource(
-                ProgressiveMediaSource.Factory(dataSource).createMediaSource(item),
+    val source = state.source ?: return
+    val resolving = state.options.any { it.status == StreamHostStatus.RESOLVING }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        state.error?.let { message ->
+            InfoBanner(
+                title = "Belum bisa diputar",
+                message = message,
+                icon = Icons.Rounded.CloudOff,
+                accent = Warning,
             )
         }
-        player.prepare()
-        player.playWhenReady = true
-    }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            val attached = player
-            PlayerView(ctx).apply {
-                this.player = attached
-                setBackgroundColor(AndroidColor.BLACK)
-                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
+        if (state.options.isEmpty()) {
+            InfoBanner(
+                title = "Tidak ada server unduhan",
+                message = "Episode ini tidak menyertakan tautan host yang bisa diputar. " +
+                    "Pakai player situs atau buka di browser.",
+                icon = Icons.Rounded.Language,
+                accent = Warning,
+            )
+        } else {
+            Text(
+                text = "Pilih server",
+                color = TextPrimary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "Video diputar dari host unduhan, jadi tidak perlu menunggu " +
+                    "unduhan selesai.",
+                color = TextMuted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            GradientButton(
+                text = "Putar server terbaik",
+                onClick = onAuto,
+                icon = Icons.Rounded.PlayArrow,
+                enabled = !resolving,
+                loading = state.autoResolving,
+                modifier = Modifier.fillMaxWidth(),
+                height = 46.dp,
+            )
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+            ) {
+                Column {
+                    state.options.forEach { option ->
+                        ServerRow(
+                            option = option,
+                            enabled = !resolving,
+                            onSelect = { onSelect(option.link) },
+                        )
+                    }
+                }
             }
-        },
-        update = { view -> view.player = player },
-    )
+        }
+
+        if (source.embedded) {
+            GlassButton(
+                text = "Putar player situs",
+                onClick = onEmbed,
+                icon = Icons.Rounded.Language,
+                modifier = Modifier.fillMaxWidth(),
+                height = 46.dp,
+                tint = BrandMint,
+            )
+        }
+
+        GlassButton(
+            text = "Buka di browser",
+            onClick = onBrowser,
+            icon = Icons.Rounded.OpenInNew,
+            modifier = Modifier.fillMaxWidth(),
+            height = 46.dp,
+            tint = TextSecondary,
+        )
+    }
+}
+
+@Composable
+private fun ServerRow(
+    option: StreamHostOption,
+    enabled: Boolean,
+    onSelect: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onSelect() }
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = option.link.host.label,
+                color = TextPrimary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = when (option.status) {
+                    StreamHostStatus.RESOLVING -> "Menyiapkan tautan…"
+                    StreamHostStatus.FAILED -> "Gagal diputar, ketuk untuk coba lagi"
+                    else -> "${option.link.resolution} • ${option.link.format.label}"
+                },
+                color = if (option.status == StreamHostStatus.FAILED) Warning else TextMuted,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        when (option.status) {
+            StreamHostStatus.RESOLVING -> CircularProgressIndicator(
+                color = BrandPrimary,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(18.dp),
+            )
+
+            StreamHostStatus.FAILED -> Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = "Coba lagi ${option.link.host.label}",
+                tint = Warning,
+                modifier = Modifier.size(20.dp),
+            )
+
+            StreamHostStatus.READY -> Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = "Putar dari ${option.link.host.label}",
+                tint = BrandPrimary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")

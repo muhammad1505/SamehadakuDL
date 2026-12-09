@@ -349,25 +349,23 @@ class SiteRepositoryImpl @Inject constructor(
         }
         val servedUrl = page.finalUrl.ifBlank { episodeUrl }
         val player = StreamPlayerParser.parse(page.html, servedUrl)
-        // The download hosts carry the actual video file, so the stream plays the same
-        // link the downloader would use instead of loading the whole episode page.
-        val playback = withTimeoutOrNull(STREAM_LOOKUP_TIMEOUT_MS) {
+        // The download hosts carry the actual video file, so the player screen can
+        // open the same servers the downloader uses instead of the episode page.
+        val hostLinks = withTimeoutOrNull(STREAM_LOOKUP_TIMEOUT_MS) {
             try {
-                streamPicker.pick(loadDownloadLinks(servedUrl))
+                streamPicker.candidates(loadDownloadLinks(servedUrl))
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
-                Timber.d(error, "Stream: tidak ada host yang bisa diputar untuk %s", servedUrl)
-                null
+                Timber.d(error, "Stream: daftar server tidak terbaca untuk %s", servedUrl)
+                emptyList()
             }
-        }
+        }.orEmpty()
         return StreamSource(
             playUrl = player ?: servedUrl,
             pageUrl = servedUrl,
             embedded = player != null,
-            directUrl = playback?.url,
-            directHeaders = playback?.headers.orEmpty(),
-            hostLabel = playback?.host?.label,
+            hosts = hostLinks,
         )
     }
 

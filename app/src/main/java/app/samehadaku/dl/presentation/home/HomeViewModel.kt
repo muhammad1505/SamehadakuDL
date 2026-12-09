@@ -3,9 +3,12 @@ package app.samehadaku.dl.presentation.home
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SessionStore
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.download.DownloadQueue
+import app.samehadaku.dl.data.playback.PlaybackPositionStore
+import app.samehadaku.dl.data.playback.PlaybackProgress
 import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.notifications.NotificationRepository
@@ -40,9 +43,10 @@ data class HomeUiState(
     val catalogCovers: Map<String, Bitmap?> = emptyMap(),
     val catalogLoading: Boolean = true,
     val catalogError: String? = null,
-    val latestDownload: DownloadTask? = null,
     val activeDownload: DownloadTask? = null,
-    val downloadCover: Bitmap? = null,
+    /** Last episode the player actually stopped in, not the newest download. */
+    val continueWatching: PlaybackProgress? = null,
+    val continueCover: Bitmap? = null,
 )
 
 sealed interface HomeEvent {
@@ -62,6 +66,7 @@ class HomeViewModel @Inject constructor(
     private val catalogRepository: CatalogRepository,
     private val coverRepository: AnimeCoverRepository,
     private val queue: DownloadQueue,
+    private val positions: PlaybackPositionStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -71,7 +76,7 @@ class HomeViewModel @Inject constructor(
     val events = _events.receiveAsFlow()
 
     private var catalogGeneration = 0
-    private var downloadCoverSlug: String? = null
+    private var continueCoverName: String? = null
 
     init {
         viewModelScope.launch {
@@ -86,22 +91,24 @@ class HomeViewModel @Inject constructor(
         }
         viewModelScope.launch {
             queue.tasks.collect { tasks ->
-                val latestDone = tasks
-                    .filter { it.state == DownloadState.DONE && !it.fileName.isNullOrBlank() }
-                    .maxByOrNull { it.finishedAt ?: it.createdAt }
                 val active = tasks.firstOrNull { it.state == DownloadState.DOWNLOADING }
                     ?: tasks.firstOrNull { it.state.isActive }
                     ?: tasks.firstOrNull { it.state == DownloadState.PAUSED }
-                _state.update { current ->
-                    current.copy(latestDownload = latestDone, activeDownload = active)
-                }
-                if (latestDone != null && latestDone.animeSlug != downloadCoverSlug) {
-                    downloadCoverSlug = latestDone.animeSlug
-                    viewModelScope.launch {
-                        val cover = coverRepository.load(latestDone.animeSlug)
-                        if (downloadCoverSlug == latestDone.animeSlug) {
-                            _state.update { it.copy(downloadCover = cover) }
-                        }
+                _state.update { current -> current.copy(activeDownload = active) }
+            }
+        }
+        // "Lanjut Nonton" follows the real watch history collected by the player, so a
+        // freshly downloaded episode never replaces the one being watched.
+        viewModelScope.launch {
+            positions.recent().collect { history ->
+                val entry = history.firstOrNull { it.positionMs > 0L }
+                _state.update { it.copy(continueWatching = entry) }
+                val name = entry?.folderName
+                if (name != null && name != continueCoverName) {
+                    continueCoverName = name
+                    val cover = coverRepository.load(Names.toSlug(name))
+                    if (continueCoverName == name) {
+                        _state.update { it.copy(continueCover = cover) }
                     }
                 }
             }

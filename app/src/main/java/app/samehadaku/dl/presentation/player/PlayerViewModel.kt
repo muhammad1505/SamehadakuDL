@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.data.download.StorageWriter
 import app.samehadaku.dl.data.playback.PlaybackPositionStore
 import app.samehadaku.dl.data.smartstorage.SmartStorageManager
+import app.samehadaku.dl.data.stream.StreamPlaybackStore
 import app.samehadaku.dl.presentation.util.prettyName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -38,6 +39,9 @@ data class PlayerUiState(
     val entries: List<PlayerEntry> = emptyList(),
     val index: Int = 0,
     val error: String? = null,
+    /** True while an episode is streamed from a download host instead of a file. */
+    val isStream: Boolean = false,
+    val streamHeaders: Map<String, String> = emptyMap(),
 ) {
     val current: PlayerEntry? get() = entries.getOrNull(index)
     val uri: Uri? get() = current?.uri
@@ -65,6 +69,7 @@ class PlayerViewModel @Inject constructor(
     private val storage: StorageWriter,
     private val smartStorage: SmartStorageManager,
     private val positions: PlaybackPositionStore,
+    private val streamStore: StreamPlaybackStore,
 ) : ViewModel() {
 
     private val folderName: String = savedStateHandle.get<String>("folder").orEmpty()
@@ -74,6 +79,16 @@ class PlayerViewModel @Inject constructor(
     private val sourceUri: String = savedStateHandle.get<String>("uri").orEmpty()
 
     private val externalSource: Boolean get() = sourceUri.isNotBlank()
+
+    /**
+     * Set when the server picker handed over a resolved streaming link. A local or
+     * external route never consumes a leftover session, so opening a downloaded
+     * episode after streaming still plays the file.
+     */
+    private val streamSession: StreamPlaybackStore.Session? = streamStore.current()
+        ?.takeIf { folderName.isBlank() && sourceUri.isBlank() }
+
+    private val streamSource: Boolean get() = streamSession != null
 
     private val _state = MutableStateFlow(
         PlayerUiState(folderLabel = prettyName(folderName)),
@@ -91,6 +106,10 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun prepare() {
+        streamSession?.let { session ->
+            prepareStream(session)
+            return
+        }
         if (externalSource) {
             prepareExternal(sourceUri)
             return
@@ -153,6 +172,38 @@ class PlayerViewModel @Inject constructor(
                 folderLabel = "Dibuka dari aplikasi lain",
                 entries = listOf(entry),
                 index = 0,
+            )
+        }
+    }
+
+    /**
+     * Streams one episode from a resolved host link. The UI, controls and service are
+     * the same as a downloaded episode; only the media item carries the host headers
+     * and no position is written to the local history.
+     */
+    private fun prepareStream(session: StreamPlaybackStore.Session) {
+        val uri = runCatching { Uri.parse(session.mediaUrl) }.getOrNull()
+        if (uri == null) {
+            _state.update {
+                it.copy(loading = false, error = "Tautan streaming tidak valid.", isStream = true)
+            }
+            return
+        }
+        val entry = PlayerEntry(
+            fileName = session.episodeUrl,
+            title = session.title,
+            uri = uri,
+            size = 0L,
+            resumeMs = 0L,
+        )
+        _state.update {
+            it.copy(
+                loading = false,
+                folderLabel = "Streaming • ${session.hostLabel}",
+                entries = listOf(entry),
+                index = 0,
+                isStream = true,
+                streamHeaders = session.headers,
             )
         }
     }
@@ -225,7 +276,7 @@ class PlayerViewModel @Inject constructor(
         val current = _state.value
         val entry = current.current ?: return
         if (index == current.index || index !in current.entries.indices) return
-        if (positionMs > 0L && !completed) {
+        if (positionMs > 0L && !completed && !streamSource) {
             positions.saveInBackground(folderName, entry.fileName, positionMs)
             knownPositions[entry.fileName.lowercase()] = positionMs
         }
@@ -251,9 +302,12 @@ class PlayerViewModel @Inject constructor(
         if (positionMs <= 0L) return
         val entry = _state.value.current ?: return
         knownPositions[entry.fileName.lowercase()] = positionMs
-        if (abs(positionMs - lastSavedPosition) >= POSITION_SAVE_INTERVAL_MS) {
+        val firstPosition = lastSavedPosition == 0L
+        if (!streamSource &&
+            (firstPosition || abs(positionMs - lastSavedPosition) >= POSITION_SAVE_INTERVAL_MS)
+        ) {
             lastSavedPosition = positionMs
-            positions.saveInBackground(folderName, entry.fileName, positionMs)
+            positions.saveInBackground(folderName, entry.fileName, positionMs, durationMs)
         }
         if (!completed && durationMs > 0L && positionMs >= durationMs * WATCHED_RATIO) {
             markCompleted()
@@ -266,11 +320,13 @@ class PlayerViewModel @Inject constructor(
     }
 
     /** Saves the current position when the app stops or the screen closes. */
-    fun onStop(positionMs: Long) {
+    fun onStop(positionMs: Long, durationMs: Long = 0L) {
         if (positionMs <= 0L || completed) return
         val entry = _state.value.current ?: return
         knownPositions[entry.fileName.lowercase()] = positionMs
-        positions.saveInBackground(folderName, entry.fileName, positionMs)
+        if (!streamSource) {
+            positions.saveInBackground(folderName, entry.fileName, positionMs, durationMs)
+        }
     }
 
     private fun markCompleted() {
@@ -278,6 +334,10 @@ class PlayerViewModel @Inject constructor(
         val entry = _state.value.current ?: return
         completed = true
         knownPositions[entry.fileName.lowercase()] = 0L
+        if (streamSource) {
+            Timber.d("Streaming: %s selesai diputar", entry.title)
+            return
+        }
         positions.clearInBackground(folderName, entry.fileName)
         // Smart Storage only owns files this app downloaded into a collection
         // folder; a video opened from another app must never enter that registry.

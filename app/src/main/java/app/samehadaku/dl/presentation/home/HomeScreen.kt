@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,6 +76,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samehadaku.dl.R
 import app.samehadaku.dl.core.Names
+import app.samehadaku.dl.data.playback.PlaybackProgress
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.CatalogMode
 import app.samehadaku.dl.domain.model.DownloadState
@@ -165,12 +167,12 @@ fun HomeScreen(
                 onSettings = { onTabSelected(AppTab.SETTINGS) },
             )
 
-            state.latestDownload?.let { task ->
+            state.continueWatching?.let { progress ->
                 ContinueWatchingSection(
-                    task = task,
-                    cover = state.downloadCover,
-                    onOpen = { fileName -> onPlay(task.animeSlug, fileName) },
-                    onSeeAll = onOpenQueue,
+                    progress = progress,
+                    cover = state.continueCover,
+                    onOpen = { onPlay(progress.folderName, progress.fileName) },
+                    onSeeAll = { onTabSelected(AppTab.COLLECTIONS) },
                 )
             }
 
@@ -620,12 +622,11 @@ private fun QuickAction(
 
 @Composable
 private fun ContinueWatchingSection(
-    task: DownloadTask,
+    progress: PlaybackProgress,
     cover: Bitmap?,
-    onOpen: (String) -> Unit,
+    onOpen: () -> Unit,
     onSeeAll: () -> Unit,
 ) {
-    val fileName = task.fileName
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         SectionHeader(
             title = "Lanjut Nonton",
@@ -636,16 +637,10 @@ private fun ContinueWatchingSection(
         GlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (fileName != null) {
-                        Modifier.pressable(
-                            role = Role.Button,
-                            pressedScale = 0.985f,
-                            onClick = { onOpen(fileName) },
-                        )
-                    } else {
-                        Modifier
-                    },
+                .pressable(
+                    role = Role.Button,
+                    pressedScale = 0.985f,
+                    onClick = onOpen,
                 ),
             shape = RoundedCornerShape(20.dp),
             contentPadding = PaddingValues(9.dp),
@@ -666,7 +661,7 @@ private fun ContinueWatchingSection(
                     if (cover != null) {
                         Image(
                             bitmap = cover.asImageBitmap(),
-                            contentDescription = "Cover ${Names.fromSlug(task.animeSlug)}",
+                            contentDescription = "Cover ${progress.folderName}",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -694,7 +689,7 @@ private fun ContinueWatchingSection(
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Text(
-                        text = Names.fromSlug(task.animeSlug),
+                        text = watchedTitle(progress.fileName, progress.folderName),
                         color = TextPrimary,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
@@ -702,7 +697,7 @@ private fun ContinueWatchingSection(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "Episode ${task.episodeNumber} • ${task.resolution} • ${task.format.label}",
+                        text = progress.folderName,
                         color = TextSecondary,
                         fontSize = 10.5.sp,
                         maxLines = 1,
@@ -718,7 +713,8 @@ private fun ContinueWatchingSection(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .fillMaxWidth(progress.fraction.coerceAtLeast(0.03f))
+                                .fillMaxHeight()
                                 .clip(CircleShape)
                                 .background(
                                     Brush.horizontalGradient(listOf(BrandPrimary, BrandPink)),
@@ -727,14 +723,18 @@ private fun ContinueWatchingSection(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Siap ditonton",
+                            text = "Berhenti di ${clock(progress.positionMs)}",
                             color = BrandMint,
                             fontSize = 9.5.sp,
                             modifier = Modifier.weight(1f),
                             maxLines = 1,
                         )
                         Text(
-                            text = "100%",
+                            text = if (progress.durationMs > 0L) {
+                                "${(progress.fraction * 100).toInt()}%"
+                            } else {
+                                "Lanjutkan"
+                            },
                             color = TextPrimary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -761,6 +761,28 @@ private fun ContinueWatchingSection(
                 }
             }
         }
+    }
+}
+
+/** `<episode-slug>_MKV_1080p.mkv` (or a plain name) shown as a readable title. */
+private fun watchedTitle(fileName: String, folderName: String): String {
+    val base = fileName.substringBeforeLast('.')
+    val parts = base.split('_')
+    val withoutQuality = if (parts.size >= 3) parts.dropLast(2).joinToString("_") else base
+    val title = Names.fromSlug(withoutQuality.ifBlank { base })
+    return title.takeIf { it.isNotBlank() && it != "Anime" } ?: folderName
+}
+
+/** `754000` -> `12:34`, `3723000` -> `1:02:03`. */
+private fun clock(positionMs: Long): String {
+    val total = (positionMs / 1000L).coerceAtLeast(0L)
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    val seconds = total % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
     }
 }
 

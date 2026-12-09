@@ -1109,6 +1109,22 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   terbaru dengan tanda putar di setiap baris. Satu ketukan membuka pemutar streaming,
   tanpa harus lewat tombol Unduh atau layar pilih episode lebih dulu.
 
+## Rilis 2.7.50
+
+- **Streaming memakai pemutar bawaan**: episode dari server unduhan sekarang diputar
+  di layar pemutar yang sama dengan file yang sudah diunduh, lengkap dengan kontrol,
+  PiP, layar penuh, pilihan dekoder, dan pengingat layar. Pemutar terpisah yang
+  sederhana dihapus agar tidak ada dua tampilan pemutaran yang berbeda.
+- **Pilihan server**: sebelum memutar, muncul daftar server episode (Pixeldrain,
+  kDrive/kTurbo, Google Drive, MediaFire, Dropbox, Gofile, dan lainnya) beserta
+  resolusi dan formatnya. Ada tombol putar server terbaik sesuai Pengaturan, setiap
+  server bisa dicoba ulang bila gagal, dan player situs tetap tersedia sebagai
+  cadangan.
+- **Lanjut Nonton mengikuti yang benar-benar ditonton**: kartu di Beranda kini memakai
+  posisi terakhir dari pemutar, bukan episode yang terakhir selesai diunduh, jadi
+  episode baru tidak lagi menggeser video yang sedang ditonton. Progresnya memakai
+  durasi video, dan tombol **Lihat Semua** membuka Koleksi.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

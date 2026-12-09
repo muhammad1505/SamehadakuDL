@@ -189,23 +189,21 @@ class KuramanimeRepository @Inject constructor(
         }
         val servedUrl = page.finalUrl.ifBlank { episodeUrl }
         val player = StreamPlayerParser.parse(page.html, servedUrl)
-        val playback = withTimeoutOrNull(STREAM_LOOKUP_TIMEOUT_MS) {
+        val hostLinks = withTimeoutOrNull(STREAM_LOOKUP_TIMEOUT_MS) {
             try {
-                streamPicker.pick(loadDownloadLinks(servedUrl))
+                streamPicker.candidates(loadDownloadLinks(servedUrl))
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
-                Timber.d(error, "Kuramanime: tidak ada host yang bisa diputar untuk %s", servedUrl)
-                null
+                Timber.d(error, "Kuramanime: daftar server tidak terbaca untuk %s", servedUrl)
+                emptyList()
             }
-        }
+        }.orEmpty()
         return StreamSource(
             playUrl = player ?: servedUrl,
             pageUrl = servedUrl,
             embedded = player != null,
-            directUrl = playback?.url,
-            directHeaders = playback?.headers.orEmpty(),
-            hostLabel = playback?.host?.label,
+            hosts = hostLinks,
         )
     }
 

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package app.samehadaku.dl.presentation.player
 
 import android.Manifest
@@ -703,7 +705,7 @@ fun PlayerScreen(
     }
 
     fun leave() {
-        viewModel.onStop(exoPlayer.currentPosition)
+        viewModel.onStop(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
         onBack()
     }
 
@@ -886,7 +888,11 @@ fun PlayerScreen(
         ended = false
         buffering = true
         autoNextCancelled = false
-        exoPlayer.setMediaItem(MediaItem.fromUri(videoUri))
+        if (state.isStream) {
+            exoPlayer.setStreamMediaItem(videoUri.toString(), state.streamHeaders)
+        } else {
+            exoPlayer.setMediaItem(MediaItem.fromUri(videoUri))
+        }
         exoPlayer.prepare()
         // The video quality cap is part of the player's track parameters, so a
         // decoder switch builds a fresh player without it. Reapply after the new
@@ -1127,7 +1133,7 @@ fun PlayerScreen(
         onDispose {
             // A rebuilt player for the next episode must not save the previous
             // file's position under the new one.
-            if (loadedUri == state.uri) viewModel.onStop(exoPlayer.currentPosition)
+            if (loadedUri == state.uri) viewModel.onStop(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
@@ -1239,7 +1245,7 @@ fun PlayerScreen(
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        viewModel.onStop(exoPlayer.currentPosition)
+        viewModel.onStop(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
         // Background play keeps audio running; without it the video pauses as
         // soon as the app leaves the foreground. Picture-in-Picture also reports
         // ON_STOP on some ROMs while its window is still visible, so keep playing

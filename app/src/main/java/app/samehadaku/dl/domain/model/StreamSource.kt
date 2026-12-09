@@ -3,22 +3,29 @@ package app.samehadaku.dl.domain.model
 /**
  * Where an episode can be watched without downloading it.
  *
- * [directUrl] is a real video file from one of the download hosts the app already
- * supports (Pixeldrain, kDrive, Google Drive, ...), resolved through the same
- * [app.samehadaku.dl.data.host.HostResolverRegistry] the downloader uses. When it is
- * present the player runs natively instead of a WebView.
- * [playUrl] is the fallback the web player opens: the site's own embed when the
- * episode page exposes one, otherwise the episode page itself (Kuramanime renders
- * the player with hls.js, so the page has to run to play at all).
- * [pageUrl] is always the episode page, used for "buka di browser".
- * [embedded] tells the player whether [playUrl] is a bare embed (cleaner, no site
- * chrome) or the full page.
+ * [hosts] are the download-host links the site lists for the episode; each one is a
+ * real video file once its host resolver runs, so the player screen lets the user pick
+ * a server instead of guessing one.
+ *
+ * [playUrl] is the site's own embed when the episode page exposes one, used only when
+ * no host can be played. [pageUrl] is always the episode page, used for
+ * "buka di browser".
  */
 data class StreamSource(
     val playUrl: String,
     val pageUrl: String,
     val embedded: Boolean,
-    val directUrl: String? = null,
-    val directHeaders: Map<String, String> = emptyMap(),
-    val hostLabel: String? = null,
-)
+    val hosts: List<StreamHostLink> = emptyList(),
+) {
+    val hasHosts: Boolean get() = hosts.isNotEmpty()
+}
+
+/** One playable candidate: a download host, its quality, and the page that hosts it. */
+data class StreamHostLink(
+    val host: Host,
+    val format: VideoFormat,
+    val resolution: String,
+    val url: String,
+) {
+    val label: String get() = "${host.label} • $resolution ${format.label}"
+}

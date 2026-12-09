@@ -68,6 +68,9 @@ object Routes {
     /** Player for a video handed over by another app through "Buka dengan". */
     const val PLAYER_EXTERNAL = "player-external"
 
+    /** Same player screen, playing the streamed episode from the playback store. */
+    const val PLAYER_STREAM = "player-stream"
+
     /** Player route; both parts are URI-encoded because file names may contain `/`. */
     fun player(folderName: String, fileName: String): String =
         "$PLAYER/${Uri.encode(folderName)}/${Uri.encode(fileName)}"
@@ -367,7 +370,14 @@ fun SamehadakuNavHost(
                     },
                 ),
             ) {
-                StreamScreen(onBack = { navController.popBackStack() })
+                StreamScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPlayer = { navController.navigate(Routes.PLAYER_STREAM) },
+                )
+            }
+
+            composable(Routes.PLAYER_STREAM) {
+                PlayerScreen(onBack = { navController.popBackStack() })
             }
 
             composable(Routes.QUALITY) { entry ->

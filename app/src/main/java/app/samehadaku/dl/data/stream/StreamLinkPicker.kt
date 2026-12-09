@@ -6,6 +6,7 @@ import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.Host
 import app.samehadaku.dl.domain.model.HostResolveResult
 import app.samehadaku.dl.domain.model.QualityPreference
+import app.samehadaku.dl.domain.model.StreamHostLink
 import app.samehadaku.dl.domain.model.VideoFormat
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,17 +14,14 @@ import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 
 /**
- * Turns the download-host links of an episode into one direct video URL the native
- * player can open.
+ * Turns the download-host links of an episode into playable video URLs.
  *
- * Streaming used to be a WebView on the episode page, which shows the whole site
- * instead of the video. The download hosts already have resolvers
- * ([HostResolverRegistry]), so the same servers the downloader uses are reused here:
- * Pixeldrain, Google Drive, kDrive/kTurbo, Dropbox, MediaFire, Gofile, Acefile, ... .
+ * The player reuses the download servers through [HostResolverRegistry], so the
+ * servers shown to the user are exactly the ones the downloader knows how to open
+ * (Pixeldrain, Google Drive, kDrive/kTurbo, Dropbox, MediaFire, Gofile, Acefile, ...).
  *
- * Only a few candidates are tried because every resolve is a network round trip; the
- * saved quality preference decides which one goes first, and [MEGA] is skipped since
- * its files are AES-CTR encrypted and cannot be handed to ExoPlayer.
+ * [candidates] is cheap: it only orders the site's links. [resolve] is the network
+ * part and runs for the server the user actually picked, cached per URL for a while.
  */
 @Singleton
 class StreamLinkPicker @Inject constructor(
@@ -38,69 +36,76 @@ class StreamLinkPicker @Inject constructor(
         val resolution: String,
     )
 
-    suspend fun pick(links: DownloadLinks?): Playback? {
-        if (links == null || links.isEmpty) return null
+    private data class Cached(val playback: Playback?, val savedAt: Long)
+
+    private val cache = mutableMapOf<String, Cached>()
+
+    /** Streamable links ordered by the saved quality preference, best first. */
+    suspend fun candidates(links: DownloadLinks?): List<StreamHostLink> {
+        if (links == null || links.isEmpty) return emptyList()
         val preference = runCatching { settings.currentQualityPreference() }.getOrNull()
-        var attempts = 0
-        for (candidate in order(links, preference)) {
-            if (attempts >= MAX_RESOLVE_ATTEMPTS) break
-            attempts++
-            val result = try {
-                hosts.resolve(candidate.host, candidate.url)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                Timber.d(error, "Stream: %s gagal di-resolve", candidate.host.label)
-                continue
+        val all = mutableListOf<Pair<StreamHostLink, VideoFormat>>()
+        for ((format, resolutions) in links.data) {
+            for ((resolution, hosts) in resolutions) {
+                for ((host, url) in hosts) {
+                    if (host !in STREAMABLE_HOSTS) continue
+                    all += StreamHostLink(host, format, resolution, url) to format
+                }
             }
-            if (result is HostResolveResult.Success) {
-                Timber.i(
-                    "Stream: %s %s via %s",
-                    candidate.resolution,
-                    candidate.format.label,
-                    candidate.host.label,
-                )
-                return Playback(
-                    url = result.directUrl,
-                    headers = result.headers,
-                    host = candidate.host,
-                    resolution = candidate.resolution,
-                )
-            }
+        }
+        return all.sortedWith(
+            compareBy<Pair<StreamHostLink, VideoFormat>> { rank(it.first, preference) }
+                .thenBy { resolutionRank(it.first.resolution) }
+                .thenBy { formatRank(it.second) },
+        ).map { it.first }
+    }
+
+    /**
+     * Resolves one candidate. A host that fails is remembered as failed for a short
+     * while so tapping it again does not repeat a slow request.
+     */
+    suspend fun resolve(link: StreamHostLink): Playback? {
+        cache[link.url]?.let { cached ->
+            if (System.currentTimeMillis() - cached.savedAt < CACHE_TTL_MS) return cached.playback
+            cache.remove(link.url)
+        }
+        val result = try {
+            hosts.resolve(link.host, link.url)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Timber.d(error, "Stream: %s gagal di-resolve", link.host.label)
+            null
+        }
+        val playback = (result as? HostResolveResult.Success)?.let { success ->
+            Playback(
+                url = success.directUrl,
+                headers = success.headers,
+                host = link.host,
+                resolution = link.resolution,
+            )
+        }
+        cache[link.url] = Cached(playback, System.currentTimeMillis())
+        if (playback != null) {
+            Timber.i("Stream: %s %s via %s", link.resolution, link.format.label, link.host.label)
+        }
+        return playback
+    }
+
+    /** First candidate that actually resolves, used when no pick was made yet. */
+    suspend fun pick(links: DownloadLinks?): Playback? {
+        for (link in candidates(links).take(MAX_AUTO_ATTEMPTS)) {
+            resolve(link)?.let { return it }
         }
         return null
     }
 
-    private data class Candidate(
-        val format: VideoFormat,
-        val resolution: String,
-        val host: Host,
-        val url: String,
-    )
-
-    private fun order(links: DownloadLinks, preference: QualityPreference?): List<Candidate> {
-        val candidates = mutableListOf<Candidate>()
-        for ((format, resolutions) in links.data) {
-            for ((resolution, hosts) in resolutions) {
-                for ((host, url) in hosts) {
-                    if (!STREAMABLE_HOSTS.contains(host)) continue
-                    candidates += Candidate(format, resolution, host, url)
-                }
-            }
-        }
-        return candidates.sortedWith(
-            compareBy<Candidate> { rank(it, preference) }
-                .thenBy { resolutionRank(it.resolution) }
-                .thenBy { formatRank(it.format) },
-        )
-    }
-
     /** Lower is better: the saved preference first, then a familiar resolution/host. */
-    private fun rank(candidate: Candidate, preference: QualityPreference?): Int {
+    private fun rank(link: StreamHostLink, preference: QualityPreference?): Int {
         if (preference == null) return PREFERENCE_NONE
-        val sameResolution = candidate.resolution == preference.resolution
-        val sameHost = candidate.host == preference.host
-        val sameFormat = candidate.format == preference.format
+        val sameResolution = link.resolution == preference.resolution
+        val sameHost = link.host == preference.host
+        val sameFormat = link.format == preference.format
         return when {
             sameFormat && sameResolution && sameHost -> 0
             sameResolution && sameHost -> 1
@@ -111,14 +116,13 @@ class StreamLinkPicker @Inject constructor(
         }
     }
 
-    private fun resolutionRank(resolution: String): Int =
-        when (resolution) {
-            "720p" -> 0
-            "1080p" -> 1
-            "480p" -> 2
-            "360p" -> 3
-            else -> 4
-        }
+    private fun resolutionRank(resolution: String): Int = when (resolution) {
+        "720p" -> 0
+        "1080p" -> 1
+        "480p" -> 2
+        "360p" -> 3
+        else -> 4
+    }
 
     /** MP4 plays everywhere; X265 files are the most likely to need a software decoder. */
     private fun formatRank(format: VideoFormat): Int = when (format) {
@@ -128,7 +132,8 @@ class StreamLinkPicker @Inject constructor(
     }
 
     private companion object {
-        const val MAX_RESOLVE_ATTEMPTS = 4
+        const val CACHE_TTL_MS = 5 * 60 * 1000L
+        const val MAX_AUTO_ATTEMPTS = 3
         const val PREFERENCE_NONE = 5
 
         /** MEGA files are encrypted; PikPak and Transfer.it have no resolver at all. */
