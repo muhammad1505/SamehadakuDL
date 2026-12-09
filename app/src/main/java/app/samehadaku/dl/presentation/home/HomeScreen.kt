@@ -411,7 +411,7 @@ private fun HomeHeader(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "Anime Streaming & Downloader",
+                text = "Anime Downloader & Player",
                 color = TextSecondary,
                 fontSize = 9.5.sp,
                 lineHeight = 12.sp,
@@ -610,7 +610,7 @@ private fun HomeHero(
 
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Streaming, unduh episode, dan pantau anime favorit dari Samehadaku " +
+            text = "Temukan, unduh, dan tonton episode anime favorit dari Samehadaku " +
                 "maupun Kuramanime.",
             color = TextSecondary,
             style = MaterialTheme.typography.bodySmall,

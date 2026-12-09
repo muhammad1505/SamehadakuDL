@@ -1,9 +1,9 @@
 # Sakura (Samehadaku DL)
 
-Aplikasi Android untuk streaming dan mengunduh anime Samehadaku/Kuramanime dengan
-antarmuka **Sakura Neon Glassmorphism**: tema gelap, aksen magenta/ungu, Plus Jakarta
-Sans, dan ilustrasi samurai-rubah api yang dipakai bersama di seluruh layar (splash,
-beranda, dan halaman episode).
+Aplikasi Android untuk menemukan, mengunduh, dan memutar episode anime
+Samehadaku/Kuramanime dengan antarmuka **Sakura Neon Glassmorphism**: tema gelap,
+aksen magenta/ungu, Plus Jakarta Sans, dan ilustrasi samurai-rubah api yang dipakai
+bersama di seluruh layar (splash, beranda, dan halaman episode).
 
 ## Fitur
 

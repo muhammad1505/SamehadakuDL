@@ -139,7 +139,7 @@ private fun AboutHero() {
                 fontWeight = FontWeight.ExtraBold,
             )
             Text(
-                text = "Anime streaming & downloader dengan pilihan kualitas, antrean, " +
+                text = "Anime downloader & player dengan pilihan kualitas, antrean, " +
                     "langganan, dan koleksi file yang rapi.",
                 color = TextSecondary,
                 style = MaterialTheme.typography.bodySmall,
