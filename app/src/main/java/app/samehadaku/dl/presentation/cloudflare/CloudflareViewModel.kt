@@ -3,6 +3,7 @@ package app.samehadaku.dl.presentation.cloudflare
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.SessionStore
+import app.samehadaku.dl.core.SiteMirrors
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.network.CloudflareSession
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -164,8 +165,8 @@ class CloudflareViewModel @Inject constructor(
     )
 
     private companion object {
-        const val DEFAULT_SITE = "https://samehadaku.how/"
-        const val DEFAULT_HOST = "samehadaku.how"
+        const val DEFAULT_SITE = "https://${SiteMirrors.ACTIVE_HOST}/"
+        const val DEFAULT_HOST = SiteMirrors.ACTIVE_HOST
         val CHALLENGE_MARKERS = listOf(
             "just a moment",
             "attention required",

@@ -6,10 +6,14 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.data.download.StorageWriter
+import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.playback.PlaybackPositionStore
 import app.samehadaku.dl.data.smartstorage.SmartStorageManager
-import app.samehadaku.dl.data.stream.StreamPlaybackStore
+import app.samehadaku.dl.data.stream.StreamLinkPicker
+import app.samehadaku.dl.domain.model.StreamHostLink
+import app.samehadaku.dl.domain.repository.SiteRepository
 import app.samehadaku.dl.presentation.util.prettyName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -33,6 +37,14 @@ data class PlayerEntry(
     val resumeMs: Long,
 )
 
+enum class StreamServerStatus { READY, RESOLVING, FAILED }
+
+/** One download host that can play the streamed episode, with its live status. */
+data class StreamServerOption(
+    val link: StreamHostLink,
+    val status: StreamServerStatus = StreamServerStatus.READY,
+)
+
 data class PlayerUiState(
     val loading: Boolean = true,
     val folderLabel: String = "",
@@ -42,6 +54,15 @@ data class PlayerUiState(
     /** True while an episode is streamed from a download host instead of a file. */
     val isStream: Boolean = false,
     val streamHeaders: Map<String, String> = emptyMap(),
+    /** Episode page used to reload the servers and to open the browser fallback. */
+    val streamEpisodeUrl: String = "",
+    val streamPageUrl: String? = null,
+    val streamEmbedded: Boolean = false,
+    val streamServers: List<StreamServerOption> = emptyList(),
+    /** Host label of the server currently playing, shown as the active row. */
+    val streamHostLabel: String? = null,
+    val streamResolution: String? = null,
+    val streamBusy: Boolean = false,
 ) {
     val current: PlayerEntry? get() = entries.getOrNull(index)
     val uri: Uri? get() = current?.uri
@@ -69,7 +90,8 @@ class PlayerViewModel @Inject constructor(
     private val storage: StorageWriter,
     private val smartStorage: SmartStorageManager,
     private val positions: PlaybackPositionStore,
-    private val streamStore: StreamPlaybackStore,
+    private val repository: SiteRepository,
+    private val picker: StreamLinkPicker,
 ) : ViewModel() {
 
     private val folderName: String = savedStateHandle.get<String>("folder").orEmpty()
@@ -81,14 +103,12 @@ class PlayerViewModel @Inject constructor(
     private val externalSource: Boolean get() = sourceUri.isNotBlank()
 
     /**
-     * Set when the server picker handed over a resolved streaming link. A local or
-     * external route never consumes a leftover session, so opening a downloaded
-     * episode after streaming still plays the file.
+     * Episode page this player streams from. The servers are loaded here, so the
+     * player owns the host picker instead of a separate screen before playback.
      */
-    private val streamSession: StreamPlaybackStore.Session? = streamStore.current()
-        ?.takeIf { folderName.isBlank() && sourceUri.isBlank() }
+    private val streamUrl: String = savedStateHandle.get<String>("url").orEmpty()
 
-    private val streamSource: Boolean get() = streamSession != null
+    private val streamSource: Boolean get() = streamUrl.isNotBlank()
 
     private val _state = MutableStateFlow(
         PlayerUiState(folderLabel = prettyName(folderName)),
@@ -106,8 +126,8 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun prepare() {
-        streamSession?.let { session ->
-            prepareStream(session)
+        if (streamSource) {
+            loadStream()
             return
         }
         if (externalSource) {
@@ -177,35 +197,183 @@ class PlayerViewModel @Inject constructor(
     }
 
     /**
-     * Streams one episode from a resolved host link. The UI, controls and service are
-     * the same as a downloaded episode; only the media item carries the host headers
-     * and no position is written to the local history.
+     * Streams one episode from a download host.
+     *
+     * The episode page is read here instead of on a separate screen: the player
+     * starts the best server by itself and keeps every other server in its own
+     * server tab, so switching host or resolution never leaves the player. The UI,
+     * controls and service are the same as for a downloaded episode; only the media
+     * item carries the host headers and no position is written to the local history.
      */
-    private fun prepareStream(session: StreamPlaybackStore.Session) {
-        val uri = runCatching { Uri.parse(session.mediaUrl) }.getOrNull()
+    private suspend fun loadStream() {
+        _state.update {
+            it.copy(
+                loading = true,
+                isStream = true,
+                streamEpisodeUrl = streamUrl,
+                folderLabel = "Streaming",
+                error = null,
+            )
+        }
+        val source = try {
+            repository.loadStreamSource(streamUrl)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (verification: NeedsVerificationException) {
+            _state.update {
+                it.copy(
+                    loading = false,
+                    error = "Situs meminta verifikasi Cloudflare. Buka Pengaturan › " +
+                        "Verifikasi Cloudflare, lalu coba lagi.",
+                )
+            }
+            return
+        } catch (error: Exception) {
+            _state.update {
+                it.copy(
+                    loading = false,
+                    error = error.message ?: "Halaman episode tidak bisa dibaca.",
+                )
+            }
+            return
+        }
+        if (source == null) {
+            _state.update {
+                it.copy(
+                    loading = false,
+                    error = "Halaman episode tidak bisa dibaca. Periksa koneksi internet " +
+                        "atau buka tautannya di browser.",
+                )
+            }
+            return
+        }
+        val servers = source.hosts.map { link -> StreamServerOption(link) }
+        _state.update {
+            it.copy(
+                streamPageUrl = source.pageUrl,
+                streamEmbedded = source.embedded,
+                streamServers = servers,
+                loading = servers.isNotEmpty(),
+                error = if (servers.isEmpty()) {
+                    "Episode ini tidak menyertakan server yang bisa diputar. Coba player " +
+                        "situs atau buka di browser."
+                } else {
+                    null
+                },
+            )
+        }
+        if (servers.isNotEmpty()) autoPlayStream()
+    }
+
+    /** Plays the first server that resolves, trying the preferred ones in order. */
+    private suspend fun autoPlayStream(positionMs: Long = 0L) {
+        _state.update { it.copy(streamBusy = true, error = null) }
+        for (option in _state.value.streamServers.take(AUTO_ATTEMPTS)) {
+            markServer(option.link, StreamServerStatus.RESOLVING)
+            val playback = resolve(option.link)
+            markServer(
+                option.link,
+                if (playback == null) StreamServerStatus.FAILED else StreamServerStatus.READY,
+            )
+            if (playback != null) {
+                startStream(playback, positionMs)
+                _state.update { it.copy(streamBusy = false) }
+                return
+            }
+        }
+        _state.update {
+            it.copy(
+                loading = false,
+                streamBusy = false,
+                error = "Belum ada server yang bisa diputar. Pilih server lain di tab " +
+                    "Server atau buka di browser.",
+            )
+        }
+    }
+
+    /** Switches the media item to another host, keeping the current position. */
+    fun playServer(link: StreamHostLink, positionMs: Long) {
+        if (_state.value.streamBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(streamBusy = true, error = null) }
+            markServer(link, StreamServerStatus.RESOLVING)
+            val playback = resolve(link)
+            if (playback == null) {
+                markServer(link, StreamServerStatus.FAILED)
+                _state.update {
+                    it.copy(
+                        streamBusy = false,
+                        error = "${link.host.label} tidak bisa diputar. Pilih server lain.",
+                    )
+                }
+                return@launch
+            }
+            markServer(link, StreamServerStatus.READY)
+            startStream(playback, positionMs)
+            _state.update { it.copy(streamBusy = false) }
+        }
+    }
+
+    /** Retries the whole list after the servers that were tried all failed. */
+    fun retryStream() {
+        if (_state.value.streamBusy) return
+        viewModelScope.launch { autoPlayStream() }
+    }
+
+    private fun startStream(playback: StreamLinkPicker.Playback, positionMs: Long) {
+        val uri = runCatching { Uri.parse(playback.url) }.getOrNull()
         if (uri == null) {
             _state.update {
-                it.copy(loading = false, error = "Tautan streaming tidak valid.", isStream = true)
+                it.copy(loading = false, error = "Tautan streaming tidak valid.")
             }
             return
         }
         val entry = PlayerEntry(
-            fileName = session.episodeUrl,
-            title = session.title,
+            fileName = streamUrl,
+            title = streamTitle(streamUrl),
             uri = uri,
             size = 0L,
-            resumeMs = 0L,
+            resumeMs = positionMs.coerceAtLeast(0L),
         )
         _state.update {
             it.copy(
                 loading = false,
-                folderLabel = "Streaming • ${session.hostLabel}",
+                folderLabel = "Streaming • ${playback.host.label}",
                 entries = listOf(entry),
                 index = 0,
                 isStream = true,
-                streamHeaders = session.headers,
+                streamHeaders = playback.headers,
+                streamHostLabel = playback.host.label,
+                streamResolution = playback.resolution,
+                error = null,
             )
         }
+    }
+
+    private fun markServer(link: StreamHostLink, status: StreamServerStatus) {
+        _state.update { current ->
+            current.copy(
+                streamServers = current.streamServers.map { option ->
+                    if (option.link.url == link.url) option.copy(status = status) else option
+                },
+            )
+        }
+    }
+
+    private suspend fun resolve(link: StreamHostLink): StreamLinkPicker.Playback? = try {
+        picker.resolve(link)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (error: Exception) {
+        Timber.d(error, "Stream: %s tidak bisa di-resolve", link.host.label)
+        null
+    }
+
+    /** `one-piece-episode-1100` -> `One Piece Episode 1100`. */
+    private fun streamTitle(url: String): String {
+        val segment = url.substringBefore('?').trim('/').substringAfterLast('/')
+        if (segment.isBlank()) return "Streaming"
+        return Names.fromSlug(segment)
     }
 
     private fun displayName(uri: Uri): String? = runCatching {
@@ -371,6 +539,7 @@ class PlayerViewModel @Inject constructor(
     private companion object {
         const val POSITION_SAVE_INTERVAL_MS = 10_000L
         const val WATCHED_RATIO = 0.9
+        const val AUTO_ATTEMPTS = 3
 
         /** Downloads are named `<episode-slug>_<format>_<resolution>.ext`. */
         val EPISODE_PATTERN = Regex("(?i)(?:episode|eps?)[-_ ]?(\\d{1,4})")

@@ -69,16 +69,19 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -155,6 +158,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.samehadaku.dl.R
+import app.samehadaku.dl.domain.model.StreamHostLink
 import app.samehadaku.dl.presentation.components.GlassButton
 import app.samehadaku.dl.presentation.components.GlassIconButton
 import app.samehadaku.dl.presentation.components.SystemOptimizationHint
@@ -164,6 +168,7 @@ import app.samehadaku.dl.presentation.theme.BrandGold
 import app.samehadaku.dl.presentation.theme.TextMuted
 import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
+import app.samehadaku.dl.presentation.theme.Warning
 import app.samehadaku.dl.presentation.util.formatBytes
 import java.util.Locale
 import kotlin.math.abs
@@ -190,10 +195,17 @@ private val SubtitleSizes = listOf(0.85f to "S", 1f to "M", 1.3f to "L")
 
 private enum class PanelTab(val label: String, val icon: ImageVector) {
     EPISODES("Eps", Icons.AutoMirrored.Rounded.PlaylistPlay),
+    SERVER("Server", Icons.Rounded.Dns),
     SUBTITLE("CC", Icons.Rounded.ClosedCaption),
     AUDIO("Audio", Icons.Rounded.GraphicEq),
     SETTINGS("Setelan", Icons.Rounded.Settings),
 }
+
+/** Downloaded episodes show the playlist; a stream shows its host picker instead. */
+private val LocalPanelTabs =
+    listOf(PanelTab.EPISODES, PanelTab.SUBTITLE, PanelTab.AUDIO, PanelTab.SETTINGS)
+private val StreamPanelTabs =
+    listOf(PanelTab.SERVER, PanelTab.SUBTITLE, PanelTab.AUDIO, PanelTab.SETTINGS)
 
 /** Sleep timer choices in minutes; 0 is off. The chips and the pill share them. */
 private val SleepPresets = listOf(0, 15, 30, 45, 60, 90, 120)
@@ -279,6 +291,8 @@ private const val LANDSCAPE_START_MS = 1_500L
 @Composable
 fun PlayerScreen(
     onBack: () -> Unit,
+    /** Opens the site's own embed player when no download host can play. */
+    onOpenSitePlayer: (String) -> Unit = {},
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -344,6 +358,10 @@ fun PlayerScreen(
     var unlockToken by remember { mutableIntStateOf(0) }
     var panelTab by remember { mutableStateOf<PanelTab?>(null) }
     var lastPanelTab by remember { mutableStateOf(PanelTab.EPISODES) }
+    // A stream has no episode playlist, so the panel swaps that tab for the
+    // server picker; a stale EPISODES tab must never be shown for it.
+    val panelTabs = if (state.isStream) StreamPanelTabs else LocalPanelTabs
+    val activePanelTab = (panelTab ?: lastPanelTab).takeIf { it in panelTabs } ?: panelTabs.first()
     var banner by remember { mutableStateOf<PlayerBanner?>(null) }
     var bannerToken by remember { mutableIntStateOf(0) }
     var screenshotToken by remember { mutableIntStateOf(0) }
@@ -1697,6 +1715,17 @@ fun PlayerScreen(
                         iconSize = 19.dp,
                     )
                     Spacer(Modifier.width(4.dp))
+                    if (state.isStream) {
+                        PlayerCircleButton(
+                            icon = Icons.Rounded.Dns,
+                            contentDescription = "Pilih server dan resolusi",
+                            onClick = { panelTab = PanelTab.SERVER },
+                            active = panelTab == PanelTab.SERVER,
+                            size = 36.dp,
+                            iconSize = 19.dp,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
                     PlayerCircleButton(
                         icon = Icons.Rounded.Settings,
                         contentDescription = "Buka setelan pemutar",
@@ -2299,6 +2328,19 @@ fun PlayerScreen(
                                 },
                             )
                         }
+                        if (state.isStream) {
+                            if (state.streamServers.isEmpty()) {
+                                GlassButton(
+                                    text = "Coba lagi",
+                                    onClick = viewModel::retryStream,
+                                )
+                            } else {
+                                GlassButton(
+                                    text = "Pilih server",
+                                    onClick = { panelTab = PanelTab.SERVER },
+                                )
+                            }
+                        }
                         GlassButton(text = "Kembali", onClick = ::leave)
                     }
                 }
@@ -2356,15 +2398,33 @@ fun PlayerScreen(
                         .clickable { panelTab = null },
                 )
                 PlayerSidePanel(
-                    tab = openTab ?: lastPanelTab,
+                    tab = activePanelTab,
+                    tabs = panelTabs,
                     onTab = { panelTab = it },
                     onClose = { panelTab = null },
                     isLandscape = isLandscape,
                 ) {
-                        when (openTab ?: lastPanelTab) {
+                        when (activePanelTab) {
                             PanelTab.EPISODES -> EpisodesTab(
                                 state = state,
                                 onOpen = ::openEntry,
+                            )
+                            PanelTab.SERVER -> ServerTab(
+                                servers = state.streamServers,
+                                activeHost = state.streamHostLabel,
+                                activeResolution = state.streamResolution,
+                                busy = state.streamBusy,
+                                embedded = state.streamEmbedded,
+                                pageUrl = state.streamPageUrl,
+                                onSelect = { link ->
+                                    viewModel.playServer(link, exoPlayer.currentPosition)
+                                },
+                                onSitePlayer = {
+                                    state.streamEpisodeUrl.takeIf { it.isNotBlank() }?.let(onOpenSitePlayer)
+                                },
+                                onBrowser = {
+                                    state.streamPageUrl?.let { openBrowser(context, it) }
+                                },
                             )
                             PanelTab.SUBTITLE -> SubtitleTab(
                                 embedded = embeddedSubtitles,
@@ -2490,6 +2550,7 @@ fun PlayerScreen(
 @Composable
 private fun BoxScope.PlayerSidePanel(
     tab: PanelTab,
+    tabs: List<PanelTab>,
     onTab: (PanelTab) -> Unit,
     onClose: () -> Unit,
     isLandscape: Boolean,
@@ -2551,6 +2612,7 @@ private fun BoxScope.PlayerSidePanel(
                 Text(
                     text = when (tab) {
                         PanelTab.EPISODES -> "Daftar episode"
+                        PanelTab.SERVER -> "Server & resolusi"
                         PanelTab.SUBTITLE -> "Subtitle"
                         PanelTab.AUDIO -> "Audio & EQ"
                         PanelTab.SETTINGS -> "Pengaturan video"
@@ -2574,7 +2636,7 @@ private fun BoxScope.PlayerSidePanel(
                     .padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                PanelTab.entries.forEach { item ->
+                tabs.forEach { item ->
                     val selected = item == tab
                     Column(
                         modifier = Modifier
@@ -2685,6 +2747,172 @@ private fun ColumnScope.EpisodesTab(
             }
         }
     }
+}
+
+@Composable
+private fun ColumnScope.ServerTab(
+    servers: List<StreamServerOption>,
+    activeHost: String?,
+    activeResolution: String?,
+    busy: Boolean,
+    embedded: Boolean,
+    pageUrl: String?,
+    onSelect: (StreamHostLink) -> Unit,
+    onSitePlayer: () -> Unit,
+    onBrowser: () -> Unit,
+) {
+    val resolutions = servers.map { it.link.resolution }.distinct()
+    // Follow the playing quality, but let the user look at another quality
+    // without leaving the player. A switch resets this to the live one.
+    var resolution by rememberSaveable(activeResolution) {
+        mutableStateOf(activeResolution ?: resolutions.firstOrNull().orEmpty())
+    }
+    val visible = servers.filter { it.link.resolution == resolution }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (servers.isEmpty()) {
+            Text(
+                text = "Episode ini tidak menyertakan server unduhan yang bisa diputar.",
+                color = TextMuted,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        } else {
+            Text("Resolusi", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                resolutions.forEach { item ->
+                    GridChip(
+                        text = item,
+                        selected = item == resolution,
+                        onClick = { resolution = item },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Text(
+                text = "Server",
+                color = TextSecondary,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            if (visible.isEmpty()) {
+                Text(
+                    text = "Tidak ada server untuk $resolution.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            visible.forEach { option ->
+                ServerChoiceRow(
+                    option = option,
+                    active = option.link.host.label == activeHost &&
+                        option.link.resolution == activeResolution,
+                    enabled = !busy,
+                    onClick = { onSelect(option.link) },
+                )
+            }
+        }
+        if (embedded) {
+            GlassButton(
+                text = "Putar player situs",
+                icon = Icons.Rounded.Language,
+                onClick = onSitePlayer,
+                height = 48.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (pageUrl != null) {
+            GlassButton(
+                text = "Buka di browser",
+                icon = Icons.Rounded.OpenInNew,
+                onClick = onBrowser,
+                height = 48.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ServerChoiceRow(
+    option: StreamServerOption,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (active) {
+                    playerAccent.copy(alpha = 0.12f)
+                } else {
+                    Color.White.copy(alpha = 0.04f)
+                },
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = option.link.host.label,
+                color = if (active) playerAccent else TextPrimary,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = when (option.status) {
+                    StreamServerStatus.RESOLVING -> "Menyiapkan tautan…"
+                    StreamServerStatus.FAILED -> "Gagal diputar, ketuk untuk coba lagi"
+                    StreamServerStatus.READY -> if (active) {
+                        "Sedang diputar • ${option.link.format.label}"
+                    } else {
+                        option.link.format.label
+                    }
+                },
+                color = if (option.status == StreamServerStatus.FAILED) Warning else TextMuted,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        when (option.status) {
+            StreamServerStatus.RESOLVING -> CircularProgressIndicator(
+                color = playerAccent,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(16.dp),
+            )
+
+            StreamServerStatus.FAILED -> Icon(
+                imageVector = Icons.Rounded.Replay,
+                contentDescription = "Coba lagi ${option.link.host.label}",
+                tint = Warning,
+                modifier = Modifier.size(18.dp),
+            )
+
+            StreamServerStatus.READY -> if (active) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Sedang diputar",
+                    tint = playerAccent,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Hands the episode page to the system browser; playback leaves the app. */
+private fun openBrowser(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
 }
 
 @Composable

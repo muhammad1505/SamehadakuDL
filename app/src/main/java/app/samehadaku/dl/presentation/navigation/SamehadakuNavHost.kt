@@ -68,7 +68,7 @@ object Routes {
     /** Player for a video handed over by another app through "Buka dengan". */
     const val PLAYER_EXTERNAL = "player-external"
 
-    /** Same player screen, playing the streamed episode from the playback store. */
+    /** Same player screen, streaming an episode from the site's download hosts. */
     const val PLAYER_STREAM = "player-stream"
 
     /** Player route; both parts are URI-encoded because file names may contain `/`. */
@@ -81,7 +81,11 @@ object Routes {
     /** Home catalog route; the mode is a [CatalogMode] name. */
     fun catalog(mode: CatalogMode): String = "$CATALOG/${mode.name}"
 
-    /** Streaming route; the episode URL is encoded so query strings survive. */
+    /** Streaming player route; the episode URL drives loading the servers. */
+    fun playerStream(episodeUrl: String): String =
+        "$PLAYER_STREAM?url=${Uri.encode(episodeUrl)}"
+
+    /** Site embed player (WebView fallback); the episode URL is encoded. */
     fun stream(episodeUrl: String): String = "$STREAM?url=${Uri.encode(episodeUrl)}"
 
     /** Manual download route; an optional URL pre-fills the field for shared links. */
@@ -286,7 +290,7 @@ fun SamehadakuNavHost(
                     onOpenQuality = { navController.navigate(Routes.QUALITY) },
                     onOpenCloudflare = { navController.navigate(Routes.CLOUDFLARE) },
                     onOpenStream = { episodeUrl ->
-                        navController.navigate(Routes.stream(episodeUrl)) {
+                        navController.navigate(Routes.playerStream(episodeUrl)) {
                             launchSingleTop = true
                         }
                     },
@@ -355,7 +359,9 @@ fun SamehadakuNavHost(
                     onOpenQueue = { navigateToTab(AppTab.QUEUE) },
                     onOpenQuality = { navController.navigate(Routes.QUALITY) },
                     onStream = { episodeUrl ->
-                        navController.navigate(Routes.stream(episodeUrl)) { launchSingleTop = true }
+                        navController.navigate(Routes.playerStream(episodeUrl)) {
+                            launchSingleTop = true
+                        }
                     },
                 )
             }
@@ -370,14 +376,25 @@ fun SamehadakuNavHost(
                     },
                 ),
             ) {
-                StreamScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenPlayer = { navController.navigate(Routes.PLAYER_STREAM) },
-                )
+                StreamScreen(onBack = { navController.popBackStack() })
             }
 
-            composable(Routes.PLAYER_STREAM) {
-                PlayerScreen(onBack = { navController.popBackStack() })
+            composable(
+                route = "${Routes.PLAYER_STREAM}?url={url}",
+                arguments = listOf(
+                    navArgument("url") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) {
+                PlayerScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenSitePlayer = { episodeUrl ->
+                        navController.navigate(Routes.stream(episodeUrl)) { launchSingleTop = true }
+                    },
+                )
             }
 
             composable(Routes.QUALITY) { entry ->

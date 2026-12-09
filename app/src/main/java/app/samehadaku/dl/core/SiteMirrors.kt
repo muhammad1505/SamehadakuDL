@@ -5,6 +5,9 @@ import java.net.URI
 /**
  * Known Samehadaku hosts and how a page moves between them.
  *
+ * `v2.samehadaku.how` is the domain the site serves today; every other host here is
+ * a mirror, so it always comes first and is the default when no host is known.
+ *
  * There are two URL families:
  *  - [PRIMARY_HOSTS] use the canonical WordPress episode path (`/slug-episode-5/`).
  *  - [WORDPRESS_HOSTS] use the newer permalink (`/slug-episode-5-subtitle-indonesia/`)
@@ -18,9 +21,12 @@ import java.net.URI
  */
 object SiteMirrors {
 
-    /** Path-compatible Samehadaku domains, most reliable first. */
+    /** The domain that currently serves the site; everything else is a mirror. */
+    const val ACTIVE_HOST = "v2.samehadaku.how"
+
+    /** Path-compatible Samehadaku domains: the active one first, then mirrors. */
     private val PRIMARY_HOSTS = listOf(
-        "v2.samehadaku.how",
+        ACTIVE_HOST,
         "samehadaku.how",
     )
 

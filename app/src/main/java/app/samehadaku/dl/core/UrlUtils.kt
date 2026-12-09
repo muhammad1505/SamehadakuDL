@@ -56,11 +56,11 @@ object UrlUtils {
     fun siteRoot(url: String): String = try {
         val uri = URI(url)
         val scheme = uri.scheme ?: "https"
-        val host = uri.host ?: return "https://samehadaku.how/"
+        val host = uri.host ?: return "https://${SiteMirrors.ACTIVE_HOST}/"
         val port = if (uri.port > 0) ":${uri.port}" else ""
         "$scheme://$host$port/"
     } catch (_: Exception) {
-        "https://samehadaku.how/"
+        "https://${SiteMirrors.ACTIVE_HOST}/"
     }
 
     fun resolve(baseUrl: String, href: String): String? {

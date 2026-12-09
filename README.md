@@ -1125,6 +1125,20 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   episode baru tidak lagi menggeser video yang sedang ditonton. Progresnya memakai
   durasi video, dan tombol **Lihat Semua** membuka Koleksi.
 
+## Rilis 2.7.51
+
+- **Pilihan server pindah ke dalam pemutar**: mengetuk episode langsung membuka
+  pemutar, dan server dipilih dari panel **Server** di pemutar tanpa keluar dari video.
+  Panel itu juga menyediakan **pilihan resolusi**, jadi kualitas bisa diganti tanpa
+  kembali ke layar sebelumnya.
+- Server terbaik diputar otomatis sesuai kualitas dan host di Pengaturan, sementara
+  server lain tetap tersedia di daftar untuk dicoba ulang. Ganti server atau resolusi
+  melanjutkan dari posisi yang sedang ditonton. Tombol **Putar player situs** dan
+  **Buka di browser** ikut pindah ke panel tersebut sebagai cadangan.
+- **Domain aktif Samehadaku**: `v2.samehadaku.how` kini dipakai sebagai domain utama
+  dan cadangan default untuk verifikasi Cloudflare, sedangkan domain lain di daftar
+  diperlakukan sebagai mirror.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
