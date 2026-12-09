@@ -1031,6 +1031,22 @@ beranda, dan halaman episode).
 - Di **Langganan** ada tombol **Hapus semua langganan** dengan konfirmasi.
   File yang sudah diunduh tetap aman di Koleksi.
 
+## Rilis 2.7.44
+
+- Identitas aplikasi berganti menjadi **Sakura** dengan logo, wallpaper, ikon
+  launcher, splash, dan palet magenta-ungu baru.
+- **Beranda** dibangun ulang mengikuti desain baru: sapaan hero “Nonton &
+  Download Anime Favoritmu”, tombol **Mulai Sekarang**, lima aksi cepat, dan
+  bottom bar dengan logo Sakura di tengah.
+- Bagian **Anime Terbaru** dan **Anime Populer** membaca katalog Kuramanime,
+  lengkap dengan poster, kualitas, dan episode terakhir. Semua daftar bisa
+  dibuka di layar katalog tiga kolom dengan muat lebih banyak.
+- **Lanjut Nonton** menampilkan episode terakhir yang sudah selesai diunduh,
+  sedangkan kartu **Proses Download** memantau kecepatan dan persentase unduhan
+  yang sedang berjalan. Ketuk kartunya untuk membuka Unduhan.
+- Pencarian, jadwal, unduhan, dan koleksi memakai palet baru; alur lama tetap
+  sama.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
