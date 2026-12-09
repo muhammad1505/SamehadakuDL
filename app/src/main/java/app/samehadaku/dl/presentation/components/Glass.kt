@@ -98,7 +98,7 @@ fun GlassCard(
                     Brush.linearGradient(
                         listOf(
                             BrandPrimary.copy(alpha = 0.62f),
-                            Color(0xFF4BE1FF).copy(alpha = 0.36f),
+                            Color(0xFFFF6BD6).copy(alpha = 0.36f),
                             Color.White.copy(alpha = 0.08f),
                         ),
                     )

@@ -150,7 +150,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             BrandMark(size = 104.dp, glow = false)
             Spacer(Modifier.height(22.dp))
             Text(
-                text = "Samehadaku Downloader",
+                text = "Sakura",
                 color = TextPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -160,7 +160,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Unduhan anime, rapi dan cepat",
+                text = "Anime Streaming & Downloader",
                 color = TextSecondary,
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
@@ -190,7 +190,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                             .clip(CircleShape)
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(BrandPrimary, Color(0xFF4BE1FF), BrandAccent),
+                                    listOf(BrandPrimary, Color(0xFFFF6BD6), BrandAccent),
                                 ),
                             ),
                     )
@@ -213,7 +213,7 @@ fun SplashScreen(onFinished: () -> Unit) {
 
             Spacer(Modifier.height(20.dp))
             Text(
-                text = "Samehadaku Downloader  •  v${BuildConfig.VERSION_NAME}",
+                text = "Sakura  •  v${BuildConfig.VERSION_NAME}",
                 color = TextMuted,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.graphicsLayer { alpha = contentAlpha },

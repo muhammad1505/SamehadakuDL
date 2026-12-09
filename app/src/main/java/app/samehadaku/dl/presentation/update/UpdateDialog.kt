@@ -121,7 +121,7 @@ fun UpdateDialog(
                             fontWeight = FontWeight.ExtraBold,
                         )
                         Text(
-                            text = "Samehadaku Downloader",
+                            text = "Sakura",
                             color = TextMuted,
                             style = MaterialTheme.typography.labelSmall,
                         )
@@ -196,7 +196,7 @@ fun UpdateDialog(
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 text = "Izinkan \"Instal aplikasi tak dikenal\" untuk " +
-                                    "Samehadaku Downloader, lalu kembali ke layar ini.",
+                                    "Sakura, lalu kembali ke layar ini.",
                                 color = BrandGold,
                                 style = MaterialTheme.typography.labelSmall,
                             )

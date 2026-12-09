@@ -1,11 +1,15 @@
-# Samehadaku DL
+# Sakura (Samehadaku DL)
 
-Aplikasi Android untuk mengunduh episode Samehadaku dengan antarmuka **Premium Glassmorphism**:
-tema gelap, aksen cyan/ungu, Plus Jakarta Sans, dan wallpaper kosmik buatan AI yang dipakai
-bersama di seluruh layar (splash, beranda, dan halaman episode).
+Aplikasi Android untuk streaming dan mengunduh anime Samehadaku/Kuramanime dengan
+antarmuka **Sakura Neon Glassmorphism**: tema gelap, aksen magenta/ungu, Plus Jakarta
+Sans, dan ilustrasi samurai-rubah api yang dipakai bersama di seluruh layar (splash,
+beranda, dan halaman episode).
 
 ## Fitur
 
+- Beranda bergaya katalog dengan aksi cepat, **Anime Terbaru**, **Anime Populer**,
+  kartu **Lanjut Nonton** dari unduhan terakhir, poster anime, dan progres unduhan
+  yang sedang berjalan.
 - Deteksi episode dari URL daftar anime maupun episode tunggal, untuk Samehadaku
   dan Kuramanime.
 - Pencarian anime menampilkan hasil dari Samehadaku dan Kuramanime sekaligus, dengan

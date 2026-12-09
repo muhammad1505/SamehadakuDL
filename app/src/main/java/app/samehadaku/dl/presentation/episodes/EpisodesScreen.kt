@@ -417,7 +417,7 @@ private fun EpisodeRow(
                     .background(
                         if (checked) {
                             Brush.linearGradient(
-                                listOf(BrandPrimary.copy(alpha = 0.30f), Color(0xFF4BE1FF).copy(alpha = 0.10f)),
+                                listOf(BrandPrimary.copy(alpha = 0.30f), Color(0xFFFF6BD6).copy(alpha = 0.10f)),
                             )
                         } else {
                             Brush.linearGradient(

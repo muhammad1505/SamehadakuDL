@@ -172,7 +172,7 @@ fun NeonCheckbox(
             .clip(shape)
             .background(
                 if (checked) {
-                    Brush.linearGradient(listOf(BrandPrimary, Color(0xFF4BE1FF)))
+                    Brush.linearGradient(listOf(BrandPrimary, Color(0xFFFF6BD6)))
                 } else {
                     Brush.linearGradient(
                         listOf(Color.White.copy(alpha = 0.055f), Color.White.copy(alpha = 0.03f)),

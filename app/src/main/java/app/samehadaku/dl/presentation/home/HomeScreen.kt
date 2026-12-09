@@ -1,8 +1,9 @@
 package app.samehadaku.dl.presentation.home
 
+import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,31 +25,39 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Eco
-import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.NotificationsNone
-import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -68,10 +78,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -84,6 +93,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -91,6 +101,11 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samehadaku.dl.R
+import app.samehadaku.dl.core.Names
+import app.samehadaku.dl.domain.model.AnimeSearchResult
+import app.samehadaku.dl.domain.model.CatalogMode
+import app.samehadaku.dl.domain.model.DownloadState
+import app.samehadaku.dl.domain.model.DownloadTask
 import app.samehadaku.dl.presentation.components.AppBottomBar
 import app.samehadaku.dl.presentation.components.AppTab
 import app.samehadaku.dl.presentation.components.BrandMark
@@ -99,10 +114,11 @@ import app.samehadaku.dl.presentation.components.GlassTextField
 import app.samehadaku.dl.presentation.components.GradientButton
 import app.samehadaku.dl.presentation.components.IconDot
 import app.samehadaku.dl.presentation.components.InfoBanner
-import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.components.ScreenScaffold
+import app.samehadaku.dl.presentation.components.SectionHeader
 import app.samehadaku.dl.presentation.components.StatusPill
 import app.samehadaku.dl.presentation.components.TinyStatusDot
+import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.theme.BrandAccent
 import app.samehadaku.dl.presentation.theme.BrandGold
 import app.samehadaku.dl.presentation.theme.BrandMint
@@ -116,6 +132,7 @@ import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
 import app.samehadaku.dl.presentation.theme.Warning
 import app.samehadaku.dl.presentation.util.prettyTitleFromUrl
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -127,6 +144,10 @@ fun HomeScreen(
     onOpenSearch: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenCalendar: () -> Unit,
+    onOpenCatalog: (CatalogMode) -> Unit,
+    onOpenDetail: () -> Unit,
+    onOpenQueue: () -> Unit,
+    onPlay: (String, String) -> Unit,
     onTabSelected: (AppTab) -> Unit,
     verified: Boolean,
     onVerifiedHandled: () -> Unit,
@@ -147,6 +168,7 @@ fun HomeScreen(
             when (event) {
                 HomeEvent.OpenEpisodes -> onOpenEpisodes()
                 HomeEvent.OpenQuality -> onOpenQuality()
+                HomeEvent.OpenDetail -> onOpenDetail()
             }
         }
     }
@@ -259,17 +281,47 @@ fun HomeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(11.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp),
         ) {
             state.announcement?.let { announcement ->
                 AnnouncementTicker(text = announcement)
             }
 
-            HeroSection(
-                modifier = Modifier.fillMaxWidth(),
-                onAutoDetect = { pasteAndDetect() },
-                onPickQuality = { onTabSelected(AppTab.SETTINGS) },
+            HomeHero(
+                onStart = onOpenSearch,
+                onOpenQueue = onOpenQueue,
             )
+
+            QuickActions(
+                onLatest = { onOpenCatalog(CatalogMode.LATEST) },
+                onPopular = { onOpenCatalog(CatalogMode.POPULAR) },
+                onDownloads = onOpenQueue,
+                onFavorites = { onTabSelected(AppTab.SUBSCRIPTIONS) },
+                onSettings = { onTabSelected(AppTab.SETTINGS) },
+            )
+
+            state.latestDownload?.let { task ->
+                ContinueWatchingSection(
+                    task = task,
+                    cover = state.downloadCover,
+                    onOpen = { fileName -> onPlay(task.animeSlug, fileName) },
+                    onSeeAll = onOpenQueue,
+                )
+            }
+
+            AnimeListSection(
+                items = state.catalog,
+                covers = state.catalogCovers,
+                loading = state.catalogLoading,
+                error = state.catalogError,
+                onOpen = viewModel::openAnime,
+                onSeeAll = { onOpenCatalog(CatalogMode.LATEST) },
+                onRetry = viewModel::refreshCatalog,
+            )
+
+            state.activeDownload?.let { task ->
+                DownloadProgressCard(task = task, onOpenQueue = onOpenQueue)
+            }
 
             LinkComposerCard(
                 url = state.url,
@@ -298,9 +350,6 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(Modifier.height(9.dp))
-            TipsCard()
-
             if (state.recentUrls.isNotEmpty()) {
                 RecentUrlsSection(
                     urls = state.recentUrls,
@@ -313,8 +362,10 @@ fun HomeScreen(
                 )
             }
 
+            TipsCard()
+
             // Breathing room so the artwork horizon stays visible under the content.
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
         }
     }
 }
@@ -333,29 +384,43 @@ private fun HomeHeader(
             .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BrandMark(size = 38.dp)
-        Spacer(Modifier.width(10.dp))
+        BrandMark(size = 46.dp)
+        Spacer(Modifier.width(7.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = TextPrimary)) { append("Samehadaku ") }
-                    withStyle(SpanStyle(color = BrandPrimary)) { append("Downloader") }
+                    withStyle(
+                        SpanStyle(
+                            color = TextPrimary,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontStyle = FontStyle.Italic,
+                        ),
+                    ) { append("Sa") }
+                    withStyle(
+                        SpanStyle(
+                            color = BrandPink,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontStyle = FontStyle.Italic,
+                        ),
+                    ) { append("Kura") }
                 },
-                fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.3).sp,
+                fontSize = 25.sp,
+                lineHeight = 27.sp,
+                letterSpacing = (-0.6).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "Unduhan anime, rapi dan cepat",
+                text = "Anime Streaming & Downloader",
                 color = TextSecondary,
-                style = MaterialTheme.typography.labelSmall,
+                fontSize = 9.5.sp,
+                lineHeight = 12.sp,
+                letterSpacing = 0.2.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(5.dp))
         HeaderAction(
             icon = Icons.Rounded.Search,
             contentDescription = "Cari anime",
@@ -377,6 +442,7 @@ private fun HomeHeader(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AnnouncementTicker(text: String) {
     GlassCard(
@@ -454,14 +520,15 @@ private fun HeaderAction(
 }
 
 @Composable
-private fun HeroSection(
-    modifier: Modifier = Modifier,
-    onAutoDetect: () -> Unit,
-    onPickQuality: () -> Unit,
+private fun HomeHero(
+    onStart: () -> Unit,
+    onOpenQueue: () -> Unit,
 ) {
     Column(
-        modifier = modifier.padding(top = 24.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -470,8 +537,8 @@ private fun HeroSection(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Ink.copy(alpha = 0.32f))
-                    .border(1.dp, BrandPrimary.copy(alpha = 0.30f), RoundedCornerShape(50))
+                    .background(Ink.copy(alpha = 0.42f))
+                    .border(1.dp, BrandGold.copy(alpha = 0.55f), RoundedCornerShape(50))
                     .padding(horizontal = 11.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -484,10 +551,10 @@ private fun HeroSection(
                 )
                 Text(
                     text = "PREMIUM DOWNLOADER",
-                    color = TextPrimary.copy(alpha = 0.94f),
+                    color = BrandGold,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.1.sp,
+                    letterSpacing = 0.9.sp,
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -498,171 +565,673 @@ private fun HeroSection(
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(
-                text = "Unduh Anime",
-                color = TextPrimary,
-                fontSize = 29.sp,
-                lineHeight = 31.sp,
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = "Nonton & Download",
+            color = TextPrimary,
+            fontSize = 23.sp,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontStyle = FontStyle.Italic,
+            letterSpacing = (-0.4).sp,
+        )
+        Text(
+            text = "Anime",
+            style = TextStyle(
+                brush = Brush.horizontalGradient(
+                    listOf(BrandPink, BrandPrimary, BrandAccent),
+                ),
+                fontSize = 38.sp,
+                lineHeight = 40.sp,
                 fontWeight = FontWeight.ExtraBold,
                 fontStyle = FontStyle.Italic,
-                letterSpacing = (-0.5).sp,
-            )
-            Column {
-                Text(
-                    text = "Favoritmu",
-                    style = TextStyle(
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFF38E1FF), Color(0xFF8A6BFF)),
-                        ),
-                        fontSize = 29.sp,
-                        lineHeight = 31.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontStyle = FontStyle.Italic,
-                        letterSpacing = (-0.5).sp,
+                letterSpacing = (-1).sp,
+            ),
+        )
+        Text(
+            text = "Favoritmu",
+            color = TextPrimary,
+            fontSize = 38.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontStyle = FontStyle.Italic,
+            letterSpacing = (-1).sp,
+        )
+        Text(
+            text = "Dalam Satu Aplikasi",
+            color = TextPrimary,
+            fontSize = 21.sp,
+            lineHeight = 25.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontStyle = FontStyle.Italic,
+            letterSpacing = (-0.3).sp,
+        )
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Streaming, unduh episode, dan pantau anime favorit dari Samehadaku " +
+                "maupun Kuramanime.",
+            color = TextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 300.dp),
+        )
+
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .widthIn(max = 250.dp)
+                .fillMaxWidth()
+                .height(50.dp)
+                .pressable(role = Role.Button, pressedScale = 0.97f, onClick = onStart)
+                .clip(RoundedCornerShape(50))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF7B2BFF), BrandPrimary, BrandPink),
                     ),
                 )
-                HeroSwoosh()
-            }
-            Text(
-                text = "Tempel URL anime satuan atau daftar (list) sekaligus, dari " +
-                    "Samehadaku maupun Kuramanime. Episode dan kualitas terdeteksi otomatis.",
-                color = TextSecondary,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 278.dp),
-            )
-            Row(
-                modifier = Modifier.padding(top = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HeroActionChip(
-                    icon = Icons.Rounded.Bolt,
-                    label = "Deteksi Otomatis",
-                    onClick = onAutoDetect,
-                )
-                HeroActionChip(
-                    icon = Icons.Rounded.HighQuality,
-                    label = "Pilih Kualitas",
-                    onClick = onPickQuality,
-                )
-            }
-            Row(
+                .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(50))
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                    .size(27.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
             ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(9.dp))
+            Text(
+                text = "Mulai Sekarang",
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+            )
+            Icon(
+                imageVector = Icons.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size(17.dp),
+            )
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .pressable(pressedScale = 0.96f, onClick = onOpenQueue)
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Download,
+                contentDescription = null,
+                tint = BrandPink.copy(alpha = 0.9f),
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = "Unduhan berjalan otomatis di latar belakang",
+                color = TextMuted,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickActions(
+    onLatest: () -> Unit,
+    onPopular: () -> Unit,
+    onDownloads: () -> Unit,
+    onFavorites: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 11.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            QuickAction(
+                icon = Icons.Rounded.NewReleases,
+                label = "Anime Terbaru",
+                accent = BrandPink,
+                onClick = onLatest,
+                modifier = Modifier.weight(1f),
+            )
+            QuickAction(
+                icon = Icons.Rounded.LocalFireDepartment,
+                label = "Anime Populer",
+                accent = BrandGold,
+                onClick = onPopular,
+                modifier = Modifier.weight(1f),
+            )
+            QuickAction(
+                icon = Icons.Rounded.Download,
+                label = "Download Manager",
+                accent = BrandPrimary,
+                onClick = onDownloads,
+                modifier = Modifier.weight(1f),
+            )
+            QuickAction(
+                icon = Icons.Rounded.Star,
+                label = "Daftar Favorit",
+                accent = Color(0xFFFF7AD9),
+                onClick = onFavorites,
+                modifier = Modifier.weight(1f),
+            )
+            QuickAction(
+                icon = Icons.Rounded.Settings,
+                label = "Pengaturan",
+                accent = BrandAccent,
+                onClick = onSettings,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickAction(
+    icon: ImageVector,
+    label: String,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .pressable(role = Role.Button, pressedScale = 0.93f, onClick = onClick)
+            .padding(horizontal = 1.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(43.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.13f)),
+                    ),
+                )
+                .border(1.dp, accent.copy(alpha = 0.44f), RoundedCornerShape(13.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = accent,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = label,
+            color = TextPrimary.copy(alpha = 0.95f),
+            fontSize = 9.sp,
+            lineHeight = 11.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ContinueWatchingSection(
+    task: DownloadTask,
+    cover: Bitmap?,
+    onOpen: (String) -> Unit,
+    onSeeAll: () -> Unit,
+) {
+    val fileName = task.fileName
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        SectionHeader(
+            title = "Lanjut Nonton",
+            icon = Icons.Rounded.PlayArrow,
+            action = "Lihat Semua",
+            onAction = onSeeAll,
+        )
+        GlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (fileName != null) {
+                        Modifier.pressable(
+                            role = Role.Button,
+                            pressedScale = 0.985f,
+                            onClick = { onOpen(fileName) },
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+            shape = RoundedCornerShape(20.dp),
+            contentPadding = PaddingValues(9.dp),
+            highlighted = true,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .width(20.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(BrandPrimary),
-                )
-                Spacer(Modifier.width(5.dp))
-                repeat(2) {
+                        .size(width = 92.dp, height = 76.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(BrandPrimary.copy(alpha = 0.5f), BrandPink.copy(alpha = 0.35f)),
+                            ),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (cover != null) {
+                        Image(
+                            bitmap = cover.asImageBitmap(),
+                            contentDescription = "Cover ${Names.fromSlug(task.animeSlug)}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Movie,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                     Box(
                         modifier = Modifier
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.26f)),
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, Ink.copy(alpha = 0.30f)),
+                                ),
+                            ),
                     )
-                    Spacer(Modifier.width(5.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = Names.fromSlug(task.animeSlug),
+                        color = TextPrimary,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "Episode ${task.episodeNumber} • ${task.resolution} • ${task.format.label}",
+                        color = TextSecondary,
+                        fontSize = 10.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(listOf(BrandPrimary, BrandPink)),
+                                ),
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Siap ditonton",
+                            color = BrandMint,
+                            fontSize = 9.5.sp,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "100%",
+                            color = TextPrimary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(listOf(BrandPink, BrandPrimary)),
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.34f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = "Putar episode",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
         }
     }
 }
 
-/** Gradient swoosh the mockup draws under the highlighted hero word. */
 @Composable
-private fun HeroSwoosh() {
-    Canvas(
-        modifier = Modifier
-            .padding(start = 3.dp, top = 1.dp)
-            .offset(y = 1.dp)
-            .width(168.dp)
-            .height(9.dp),
-    ) {
-        val swoosh = Path().apply {
-            moveTo(0f, size.height * 0.70f)
-            cubicTo(
-                size.width * 0.30f,
-                size.height * 0.02f,
-                size.width * 0.58f,
-                size.height * 1.04f,
-                size.width,
-                size.height * 0.22f,
-            )
+private fun AnimeListSection(
+    items: List<AnimeSearchResult>,
+    covers: Map<String, Bitmap?>,
+    loading: Boolean,
+    error: String?,
+    onOpen: (AnimeSearchResult) -> Unit,
+    onSeeAll: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeader(
+            title = "Daftar Anime",
+            icon = Icons.Rounded.Star,
+            action = "Lihat Semua",
+            onAction = onSeeAll,
+        )
+
+        when {
+            loading && items.isEmpty() -> Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                repeat(3) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(0.68f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)),
+                    )
+                }
+            }
+
+            items.isEmpty() -> GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconDot(icon = Icons.Rounded.Movie, size = 34.dp, tint = BrandPink)
+                    Spacer(Modifier.width(9.dp))
+                    Text(
+                        text = error ?: "Daftar anime belum tersedia.",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "Coba lagi",
+                        color = BrandPrimary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .pressable(pressedScale = 0.94f, onClick = onRetry)
+                            .clip(RoundedCornerShape(50))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                    )
+                }
+            }
+
+            else -> LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                contentPadding = PaddingValues(end = 2.dp),
+            ) {
+                items(items, key = { it.slug }) { item ->
+                    AnimePosterCard(
+                        item = item,
+                        cover = covers[item.slug],
+                        onClick = { onOpen(item) },
+                    )
+                }
+            }
         }
-        val brush = Brush.horizontalGradient(
-            listOf(Color(0xFF38E1FF), Color(0xFF8A6BFF), Color(0xFFFF5CBE)),
+    }
+}
+
+@Composable
+private fun AnimePosterCard(
+    item: AnimeSearchResult,
+    cover: Bitmap?,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(104.dp)
+            .pressable(pressedScale = 0.96f, onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(148.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.05f))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp)),
+        ) {
+            if (cover != null) {
+                Image(
+                    bitmap = cover.asImageBitmap(),
+                    contentDescription = "Poster ${item.title}",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Movie,
+                    contentDescription = null,
+                    tint = BrandPrimary.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(26.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Ink.copy(alpha = 0.86f)),
+                        ),
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(BrandPink)
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = item.type?.takeIf { it.isNotBlank() } ?: "HD",
+                    color = Color.White,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            item.episodeLabel?.takeIf { it.isNotBlank() }?.let { label ->
+                Text(
+                    text = label,
+                    color = TextPrimary,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = item.title,
+            color = TextPrimary,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
-        drawPath(
-            path = swoosh,
-            brush = brush,
-            style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
-            alpha = 0.22f,
-        )
-        drawPath(
-            path = swoosh,
-            brush = brush,
-            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
+        Text(
+            text = item.source ?: "Kuramanime",
+            color = TextMuted,
+            fontSize = 9.sp,
+            maxLines = 1,
         )
     }
 }
 
 @Composable
-private fun HeroActionChip(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
+private fun DownloadProgressCard(
+    task: DownloadTask,
+    onOpenQueue: () -> Unit,
 ) {
-    Row(
+    val title = task.fileName ?: "${Names.fromSlug(task.animeSlug)} Ep ${task.episodeNumber}"
+    GlassCard(
         modifier = Modifier
-            .pressable(pressedScale = 0.95f, onClick = onClick)
-            .clip(RoundedCornerShape(50))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(Color.White.copy(alpha = 0.10f), BrandPrimary.copy(alpha = 0.10f)),
-                ),
-            )
-            .border(1.dp, BrandPrimary.copy(alpha = 0.42f), RoundedCornerShape(50))
-            .padding(horizontal = 11.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .fillMaxWidth()
+            .pressable(role = Role.Button, pressedScale = 0.99f, onClick = onOpenQueue),
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 10.dp),
+        highlighted = true,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = BrandPrimary,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = label,
-            color = TextPrimary,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-        Box(
-            modifier = Modifier
-                .size(15.dp)
-                .clip(CircleShape)
-                .background(BrandMint),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = null,
-                tint = Ink,
-                modifier = Modifier.size(10.dp),
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(BrandPrimary.copy(alpha = 0.20f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Download,
+                    contentDescription = null,
+                    tint = BrandPrimary,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Proses Download",
+                        color = TextPrimary,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = formatSpeed(task.speedBytesPerSecond),
+                        color = BrandPrimary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text(
+                    text = title,
+                    color = TextSecondary,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(task.progress.coerceIn(0f, 1f))
+                                .height(5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(listOf(BrandPrimary, BrandPink)),
+                                ),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${(task.progress * 100).toInt()}%",
+                        color = TextPrimary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Spacer(Modifier.width(9.dp))
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(BrandPrimary.copy(alpha = 0.20f))
+                    .border(1.dp, BrandPrimary.copy(alpha = 0.45f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (task.state == DownloadState.PAUSED) {
+                        Icons.Rounded.PlayArrow
+                    } else {
+                        Icons.Rounded.Pause
+                    },
+                    contentDescription = "Buka unduhan",
+                    tint = BrandPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
+}
+
+private fun formatSpeed(bytesPerSecond: Long): String = when {
+    bytesPerSecond <= 0L -> "Menyiapkan…"
+    bytesPerSecond >= 1024L * 1024L -> String.format(
+        Locale.US,
+        "%.1f MB/s",
+        bytesPerSecond / (1024.0 * 1024.0),
+    )
+    else -> String.format(Locale.US, "%.0f KB/s", bytesPerSecond / 1024.0)
 }
 
 @Composable
@@ -684,7 +1253,7 @@ private fun LinkComposerCard(
             IconDot(
                 icon = Icons.Rounded.Link,
                 size = 36.dp,
-                tint = BrandPrimary,
+                tint = BrandPink,
             )
             Spacer(Modifier.width(9.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -990,7 +1559,7 @@ private fun PasteAction(
             .background(
                 if (enabled) {
                     Brush.horizontalGradient(
-                        listOf(Color(0xFF12B8E8), Color(0xFF2CE4FF)),
+                        listOf(BrandPrimary, BrandPink),
                     )
                 } else {
                     Brush.horizontalGradient(

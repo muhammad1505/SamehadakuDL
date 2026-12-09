@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.samehadaku.dl.presentation.theme.BrandAccent
+import app.samehadaku.dl.presentation.theme.BrandPink
 import app.samehadaku.dl.presentation.theme.BrandPrimary
 import app.samehadaku.dl.presentation.theme.Ink
 import app.samehadaku.dl.presentation.theme.SlateSurface
@@ -40,7 +41,7 @@ import app.samehadaku.dl.presentation.theme.TextPrimary
 private val PrimaryGradient = Brush.linearGradient(
     listOf(
         BrandPrimary,
-        Color(0xFF39DCFF),
+        Color(0xFFFF6BD6),
         BrandAccent,
     ),
 )
@@ -86,7 +87,7 @@ fun GradientButton(
                     Brush.linearGradient(
                         listOf(
                             BrandPrimary.copy(alpha = 0.30f),
-                            Color(0xFF39DCFF).copy(alpha = 0.30f),
+                            Color(0xFFFF6BD6).copy(alpha = 0.30f),
                             BrandAccent.copy(alpha = 0.30f),
                         ),
                     )
@@ -251,7 +252,7 @@ fun PillChip(
             .clip(shape)
             .background(
                 if (selected) {
-                    Brush.horizontalGradient(listOf(BrandPrimary, Color(0xFF4BE1FF)))
+                    Brush.horizontalGradient(listOf(BrandPrimary, BrandPink))
                 } else {
                     Brush.horizontalGradient(
                         listOf(Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.04f)),

@@ -70,9 +70,9 @@ enum class AppTab(
     val label: String,
     val icon: ImageVector,
 ) {
-    QUEUE("queue", "Unduhan", Icons.Rounded.Download),
-    COLLECTIONS("collections", "Koleksi", Icons.Rounded.Folder),
     HOME("home", "Beranda", Icons.Rounded.Home),
+    COLLECTIONS("collections", "Koleksi", Icons.Rounded.Folder),
+    QUEUE("queue", "Unduhan", Icons.Rounded.Download),
     SUBSCRIPTIONS("subscriptions", "Langganan", Icons.Rounded.Bookmark),
     SETTINGS("settings", "Pengaturan", Icons.Rounded.Settings),
 }
@@ -267,8 +267,8 @@ fun AppBottomBar(
                     .height(76.dp),
             ) {
                 AppTab.entries.forEach { tab ->
-                    if (tab == AppTab.HOME) {
-                        HomeTabItem(
+                    if (tab == AppTab.QUEUE) {
+                        CenterTabItem(
                             selected = tab == selectedTab,
                             onClick = { onTabSelected(tab) },
                             homeSize = compactHomeSize,
@@ -353,7 +353,7 @@ private fun NavTabItem(
 }
 
 @Composable
-private fun HomeTabItem(
+private fun CenterTabItem(
     selected: Boolean,
     onClick: () -> Unit,
     homeSize: Dp,
@@ -417,8 +417,8 @@ private fun HomeTabItem(
                         width = 2.4.dp,
                         brush = Brush.linearGradient(
                             listOf(
-                                Color(0xFFB9F6FF),
-                                Color(0xFF6FD3FF),
+                                Color(0xFFFFD1F2),
+                                Color(0xFFFF7AD9),
                                 BrandPink,
                                 Color(0xFFB46BFF),
                             ),
@@ -426,7 +426,7 @@ private fun HomeTabItem(
                         shape = CircleShape,
                     ),
             )
-            // Violet disc holding both the home icon and its label.
+            // Violet disc holding the Sakura emblem and the Unduhan label.
             Box(
                 modifier = Modifier
                     .size(homeSize - 5.dp)
@@ -434,24 +434,19 @@ private fun HomeTabItem(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color(0xFF2B1C86),
-                                Color(0xFF5B2BD6),
-                                Color(0xFF8A38E8),
+                                Color(0xFF2B1060),
+                                Color(0xFF5B1B9E),
+                                Color(0xFF9B2BD6),
                             ),
                         ),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = AppTab.HOME.icon,
-                        contentDescription = AppTab.HOME.label,
-                        tint = Color.White,
-                        modifier = Modifier.size(25.dp),
-                    )
-                    Spacer(Modifier.height(2.dp))
+                    BrandMark(size = 30.dp, glow = false)
+                    Spacer(Modifier.height(1.dp))
                     Text(
-                        text = AppTab.HOME.label,
+                        text = AppTab.QUEUE.label,
                         color = Color.White,
                         fontSize = 11.sp,
                         lineHeight = 12.sp,
@@ -467,7 +462,7 @@ private fun HomeTabItem(
                             .clip(RoundedCornerShape(50))
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color(0xFF7CF3FF), BrandPink),
+                                    listOf(Color(0xFFFF9BE0), BrandPink),
                                 ),
                             ),
                     )

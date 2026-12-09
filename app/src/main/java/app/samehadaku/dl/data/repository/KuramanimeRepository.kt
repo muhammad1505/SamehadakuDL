@@ -5,6 +5,7 @@ import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.kuramanime.KuramanimeClient
 import app.samehadaku.dl.data.network.FetchFailureException
 import app.samehadaku.dl.data.network.NeedsVerificationException
+import app.samehadaku.dl.data.parser.KuramanimeCatalogParser
 import app.samehadaku.dl.data.parser.KuramanimeDetailParser
 import app.samehadaku.dl.data.parser.KuramanimeEpisodeParser
 import app.samehadaku.dl.data.parser.KuramanimeLinkParser
@@ -12,6 +13,7 @@ import app.samehadaku.dl.data.parser.KuramanimeScheduleParser
 import app.samehadaku.dl.data.parser.KuramanimeSearchParser
 import app.samehadaku.dl.domain.model.AnimeDetail
 import app.samehadaku.dl.domain.model.AnimeSearchResult
+import app.samehadaku.dl.domain.model.CatalogMode
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.Episode
@@ -97,6 +99,19 @@ class KuramanimeRepository @Inject constructor(
         }
         Timber.i("Kuramanime search '%s': %d result(s)", term, results.size)
         return results.values.toList()
+    }
+
+    /**
+     * One page of the Beranda catalog: latest updates or the most watched anime.
+     * The list pages carry 18 cards, so callers only read more when needed.
+     */
+    suspend fun loadCatalog(mode: CatalogMode, page: Int = 1): List<AnimeSearchResult> {
+        val suffix = if (page > 1) "&page=$page" else ""
+        val url = KuramanimeUrls.DEFAULT_BASE + mode.path + suffix
+        val fetched = client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+        val cards = KuramanimeCatalogParser.parse(fetched.html, fetched.finalUrl)
+        Timber.i("Kuramanime catalog %s page %d: %d item", mode.name, page, cards.size)
+        return cards
     }
 
     /**

@@ -25,6 +25,7 @@ import app.samehadaku.dl.presentation.about.AboutScreen
 import app.samehadaku.dl.presentation.cloudflare.CloudflareScreen
 import app.samehadaku.dl.presentation.collections.CollectionsScreen
 import app.samehadaku.dl.presentation.calendar.ReleaseCalendarScreen
+import app.samehadaku.dl.presentation.catalog.CatalogScreen
 import app.samehadaku.dl.presentation.components.AppBackground
 import app.samehadaku.dl.presentation.components.AppTab
 import app.samehadaku.dl.presentation.episodes.EpisodesScreen
@@ -36,6 +37,7 @@ import app.samehadaku.dl.presentation.quality.QualityScreen
 import app.samehadaku.dl.presentation.queue.QueueScreen
 import app.samehadaku.dl.presentation.search.SearchScreen
 import app.samehadaku.dl.presentation.search.SearchDetailScreen
+import app.samehadaku.dl.domain.model.CatalogMode
 import app.samehadaku.dl.presentation.settings.SettingsScreen
 import app.samehadaku.dl.presentation.smartstorage.SmartStorageDetailScreen
 import app.samehadaku.dl.presentation.subscriptions.SubscriptionsScreen
@@ -55,6 +57,7 @@ object Routes {
     const val ABOUT = "about"
     const val LOGS = "logs"
     const val CALENDAR = "calendar"
+    const val CATALOG = "catalog"
     const val SMART_STORAGE = "smart-storage"
     const val PLAYER = "player"
 
@@ -67,6 +70,9 @@ object Routes {
 
     /** External video route; the whole URI is encoded so query strings survive. */
     fun playerExternal(uri: String): String = "$PLAYER_EXTERNAL/${Uri.encode(uri)}"
+
+    /** Home catalog route; the mode is a [CatalogMode] name. */
+    fun catalog(mode: CatalogMode): String = "$CATALOG/${mode.name}"
 }
 
 /** Tabs cross-fade; every other route is a pushed detail page. */
@@ -207,6 +213,16 @@ fun SamehadakuNavHost(
                         navController.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
                     },
                     onOpenCalendar = { navController.navigate(Routes.CALENDAR) { launchSingleTop = true } },
+                    onOpenCatalog = { mode ->
+                        navController.navigate(Routes.catalog(mode)) { launchSingleTop = true }
+                    },
+                    onOpenDetail = {
+                        navController.navigate(Routes.SEARCH_DETAIL) { launchSingleTop = true }
+                    },
+                    onOpenQueue = { navigateToTab(AppTab.QUEUE) },
+                    onPlay = { folderName, fileName ->
+                        navController.navigate(Routes.player(folderName, fileName))
+                    },
                     onTabSelected = ::navigateToTab,
                     verified = verified,
                     onVerifiedHandled = { entry.savedStateHandle["verified"] = false },
@@ -246,6 +262,20 @@ fun SamehadakuNavHost(
                     onOpenRoute = { route ->
                         navController.popBackStack()
                         openRoute(route)
+                    },
+                )
+            }
+
+            composable(
+                route = "${Routes.CATALOG}/{mode}",
+                arguments = listOf(
+                    navArgument("mode") { type = NavType.StringType },
+                ),
+            ) {
+                CatalogScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenDetail = {
+                        navController.navigate(Routes.SEARCH_DETAIL) { launchSingleTop = true }
                     },
                 )
             }

@@ -498,7 +498,7 @@ private fun QueueSummary(state: QueueUiState) {
                     .clip(RoundedCornerShape(50))
                     .background(
                         Brush.horizontalGradient(
-                            listOf(BrandPrimary, Color(0xFF4BE1FF), BrandAccent),
+                            listOf(BrandPrimary, Color(0xFFFF6BD6), BrandAccent),
                         ),
                     ),
             )

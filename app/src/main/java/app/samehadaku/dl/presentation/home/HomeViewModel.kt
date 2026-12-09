@@ -1,15 +1,23 @@
 package app.samehadaku.dl.presentation.home
 
+import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.SessionStore
 import app.samehadaku.dl.core.UrlUtils
+import app.samehadaku.dl.data.download.DownloadQueue
 import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.notifications.NotificationRepository
+import app.samehadaku.dl.data.repository.AnimeCoverRepository
+import app.samehadaku.dl.data.repository.KuramanimeRepository
 import app.samehadaku.dl.data.settings.SettingsRepository
-import app.samehadaku.dl.domain.usecase.DetectEpisodesUseCase
+import app.samehadaku.dl.domain.model.AnimeSearchResult
+import app.samehadaku.dl.domain.model.CatalogMode
+import app.samehadaku.dl.domain.model.DownloadState
+import app.samehadaku.dl.domain.model.DownloadTask
 import app.samehadaku.dl.domain.repository.SiteRepository
+import app.samehadaku.dl.domain.usecase.DetectEpisodesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
@@ -28,11 +36,19 @@ data class HomeUiState(
     val needsVerification: Boolean = false,
     val unreadNotifications: Int = 0,
     val announcement: String? = null,
+    val catalog: List<AnimeSearchResult> = emptyList(),
+    val catalogCovers: Map<String, Bitmap?> = emptyMap(),
+    val catalogLoading: Boolean = true,
+    val catalogError: String? = null,
+    val latestDownload: DownloadTask? = null,
+    val activeDownload: DownloadTask? = null,
+    val downloadCover: Bitmap? = null,
 )
 
 sealed interface HomeEvent {
     data object OpenEpisodes : HomeEvent
     data object OpenQuality : HomeEvent
+    data object OpenDetail : HomeEvent
 }
 
 @HiltViewModel
@@ -43,6 +59,9 @@ class HomeViewModel @Inject constructor(
     private val cloudflareSession: CloudflareSession,
     private val notifications: NotificationRepository,
     private val siteRepository: SiteRepository,
+    private val kuramanime: KuramanimeRepository,
+    private val coverRepository: AnimeCoverRepository,
+    private val queue: DownloadQueue,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -50,6 +69,9 @@ class HomeViewModel @Inject constructor(
 
     private val _events = Channel<HomeEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
+
+    private var catalogGeneration = 0
+    private var downloadCoverSlug: String? = null
 
     init {
         viewModelScope.launch {
@@ -62,7 +84,30 @@ class HomeViewModel @Inject constructor(
                 _state.update { it.copy(unreadNotifications = count) }
             }
         }
+        viewModelScope.launch {
+            queue.tasks.collect { tasks ->
+                val latestDone = tasks
+                    .filter { it.state == DownloadState.DONE && !it.fileName.isNullOrBlank() }
+                    .maxByOrNull { it.finishedAt ?: it.createdAt }
+                val active = tasks.firstOrNull { it.state == DownloadState.DOWNLOADING }
+                    ?: tasks.firstOrNull { it.state.isActive }
+                    ?: tasks.firstOrNull { it.state == DownloadState.PAUSED }
+                _state.update { current ->
+                    current.copy(latestDownload = latestDone, activeDownload = active)
+                }
+                if (latestDone != null && latestDone.animeSlug != downloadCoverSlug) {
+                    downloadCoverSlug = latestDone.animeSlug
+                    viewModelScope.launch {
+                        val cover = coverRepository.load(latestDone.animeSlug)
+                        if (downloadCoverSlug == latestDone.animeSlug) {
+                            _state.update { it.copy(downloadCover = cover) }
+                        }
+                    }
+                }
+            }
+        }
         refreshAnnouncement()
+        loadCatalog()
     }
 
     fun refreshAnnouncement() {
@@ -73,6 +118,54 @@ class HomeViewModel @Inject constructor(
                 .ifBlank { null }
             _state.update { it.copy(announcement = announcement) }
         }
+    }
+
+    fun refreshCatalog() = loadCatalog()
+
+    private fun loadCatalog() {
+        catalogGeneration++
+        val generation = catalogGeneration
+        _state.update { it.copy(catalogLoading = true, catalogError = null) }
+        viewModelScope.launch {
+            runCatching { kuramanime.loadCatalog(CatalogMode.LATEST, page = 1) }
+                .onSuccess { results ->
+                    if (generation != catalogGeneration) return@onSuccess
+                    val visible = results.take(HOME_CATALOG_SIZE)
+                    _state.update {
+                        it.copy(catalog = visible, catalogLoading = false, catalogError = null)
+                    }
+                    loadCovers(visible, generation)
+                }
+                .onFailure { error ->
+                    if (generation != catalogGeneration) return@onFailure
+                    _state.update {
+                        it.copy(
+                            catalogLoading = false,
+                            catalogError = error.message ?: "Daftar anime belum bisa dimuat.",
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun loadCovers(items: List<AnimeSearchResult>, generation: Int) {
+        items.forEach { item ->
+            if (_state.value.catalogCovers.containsKey(item.slug)) return@forEach
+            viewModelScope.launch {
+                val cover = item.imageUrl
+                    ?.let { url -> coverRepository.loadImage(url, referer = item.url) }
+                    ?: coverRepository.load(item.slug)
+                if (generation != catalogGeneration) return@launch
+                _state.update { current ->
+                    current.copy(catalogCovers = current.catalogCovers + (item.slug to cover))
+                }
+            }
+        }
+    }
+
+    fun openAnime(item: AnimeSearchResult) {
+        sessionStore.selectedSearchResult = item
+        _events.trySend(HomeEvent.OpenDetail)
     }
 
     fun onUrlChange(value: String) {
@@ -155,5 +248,9 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { settings.clearRecentUrls() }
         }
+    }
+
+    private companion object {
+        const val HOME_CATALOG_SIZE = 10
     }
 }

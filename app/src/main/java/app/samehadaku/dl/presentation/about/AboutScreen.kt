@@ -66,7 +66,7 @@ fun AboutScreen(
         topBar = {
             ScreenTopBar(
                 title = "Tentang",
-                subtitle = "Samehadaku Downloader • pembaruan dan changelog",
+                subtitle = "Sakura • pembaruan dan changelog",
                 onBack = onBack,
             )
         },
@@ -133,14 +133,14 @@ private fun AboutHero() {
                 tint = BrandPrimary,
             )
             Text(
-                text = "Samehadaku Downloader",
+                text = "Sakura",
                 color = TextPrimary,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.ExtraBold,
             )
             Text(
-                text = "Pengunduh episode dengan pilihan kualitas, antrean, langganan, " +
-                    "dan koleksi file yang rapi.",
+                text = "Anime streaming & downloader dengan pilihan kualitas, antrean, " +
+                    "langganan, dan koleksi file yang rapi.",
                 color = TextSecondary,
                 style = MaterialTheme.typography.bodySmall,
             )
