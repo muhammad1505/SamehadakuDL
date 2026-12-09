@@ -11,6 +11,7 @@ import app.samehadaku.dl.data.parser.KuramanimeEpisodeParser
 import app.samehadaku.dl.data.parser.KuramanimeLinkParser
 import app.samehadaku.dl.data.parser.KuramanimeScheduleParser
 import app.samehadaku.dl.data.parser.KuramanimeSearchParser
+import app.samehadaku.dl.data.parser.StreamPlayerParser
 import app.samehadaku.dl.domain.model.AnimeDetail
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.CatalogMode
@@ -18,6 +19,7 @@ import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
+import app.samehadaku.dl.domain.model.StreamSource
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -165,6 +167,30 @@ class KuramanimeRepository @Inject constructor(
             return null
         }
         return KuramanimeDetailParser.parse(page.html, page.finalUrl)
+    }
+
+    /**
+     * Kuramanime has no embed iframe: the page builds an hls.js player from a token, so
+     * the page itself is the only thing that can be opened. [StreamSource.embedded] stays
+     * false and the player screen runs the whole page in its WebView.
+     */
+    suspend fun loadStreamSource(episodeUrl: String): StreamSource? {
+        if (!KuramanimeUrls.isKuramanimeUrl(episodeUrl)) return null
+        val page = try {
+            client.fetch(episodeUrl, referer = KuramanimeUrls.DEFAULT_BASE)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Timber.d(error, "Kuramanime: player tidak terbaca: %s", episodeUrl)
+            return null
+        }
+        val servedUrl = page.finalUrl.ifBlank { episodeUrl }
+        val player = StreamPlayerParser.parse(page.html, servedUrl)
+        return StreamSource(
+            playUrl = player ?: servedUrl,
+            pageUrl = servedUrl,
+            embedded = player != null,
+        )
     }
 
     suspend fun loadDownloadLinks(episodeUrl: String): DownloadLinks? {

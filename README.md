@@ -26,6 +26,8 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Progres, kecepatan, ukuran, server aktif, dan alasan kegagalan per task.
 - Satu notifikasi unduhan yang berubah dari progres ke jeda lalu selesai, lengkap
   dengan judul anime, episode, kualitas, server, ukuran, kecepatan, dan alasan gagal.
+- **Tonton Streaming** langsung dari daftar episode tanpa mengunduh lebih dulu,
+  memakai player situs di dalam aplikasi.
 - Koleksi per judul anime: tampilan folder ringkas, ketuk untuk memutar file terakhir,
   tekan lama untuk aksi berbagi atau menghapus folder.
 - Pemberitahuan saat file episode yang sama sudah ada sehingga tidak diunduh ulang.
@@ -1074,6 +1076,15 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   Manual** dengan URL sudah terisi dan episode langsung dideteksi.
 - URL terakhir kini berupa daftar yang bisa digulir, dengan tombol hapus per URL
   dan **Bersihkan** untuk menghapus semuanya setelah konfirmasi.
+
+## Rilis 2.7.48
+
+- **Tonton Streaming**: setiap episode di layar Pilih Episode sekarang punya tombol
+  play. Samehadaku memutar embed halamannya langsung (tanpa iklan situs), sedangkan
+  Kuramanime memuat halaman episodenya karena player-nya dibangun dengan hls.js.
+  Video bisa layar penuh, ada tombol muat ulang dan buka di browser.
+- Player streaming memakai WebView yang sama sekali terpisah dari pemutar unduhan,
+  jadi PiP, subtitle, dan pengaturan decoder untuk file lokal tidak berubah.
 
 ## Rilis 2.7.47
 

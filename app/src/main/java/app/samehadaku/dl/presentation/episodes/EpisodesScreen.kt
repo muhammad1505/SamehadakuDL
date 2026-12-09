@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +75,7 @@ fun EpisodesScreen(
     onBack: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenQuality: () -> Unit,
+    onStream: (String) -> Unit,
     viewModel: EpisodesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -209,6 +211,7 @@ fun EpisodesScreen(
                         episode = episode,
                         checked = episode.url in state.selectedUrls,
                         onToggle = { viewModel.toggleEpisode(episode.url) },
+                        onStream = { onStream(episode.url) },
                     )
                 }
             }
@@ -395,6 +398,7 @@ private fun EpisodeRow(
     episode: Episode,
     checked: Boolean,
     onToggle: () -> Unit,
+    onStream: () -> Unit,
 ) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
@@ -449,6 +453,12 @@ private fun EpisodeRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            GlassIconButton(
+                icon = Icons.Rounded.PlayCircle,
+                contentDescription = "Tonton streaming episode ${episode.number}",
+                onClick = onStream,
+                tint = BrandPrimary,
+            )
             if (checked) {
                 IconDotCheck()
             }

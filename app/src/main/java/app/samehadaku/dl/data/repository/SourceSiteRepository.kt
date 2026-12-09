@@ -6,6 +6,7 @@ import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
+import app.samehadaku.dl.domain.model.StreamSource
 import app.samehadaku.dl.domain.repository.SiteRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -38,6 +39,13 @@ class SourceSiteRepository @Inject constructor(
             kuramanime.loadDownloadLinks(episodeUrl)
         } else {
             samehadaku.loadDownloadLinks(episodeUrl)
+        }
+
+    override suspend fun loadStreamSource(episodeUrl: String): StreamSource? =
+        if (KuramanimeUrls.isKuramanimeUrl(episodeUrl)) {
+            kuramanime.loadStreamSource(episodeUrl)
+        } else {
+            samehadaku.loadStreamSource(episodeUrl)
         }
 
     /** Mirrors are a Samehadaku-only feature; Kuramanime episodes have a single page. */

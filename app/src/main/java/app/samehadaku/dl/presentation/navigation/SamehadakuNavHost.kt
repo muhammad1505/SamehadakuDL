@@ -41,6 +41,7 @@ import app.samehadaku.dl.presentation.search.SearchDetailScreen
 import app.samehadaku.dl.domain.model.CatalogMode
 import app.samehadaku.dl.presentation.settings.SettingsScreen
 import app.samehadaku.dl.presentation.smartstorage.SmartStorageDetailScreen
+import app.samehadaku.dl.presentation.stream.StreamScreen
 import app.samehadaku.dl.presentation.subscriptions.SubscriptionsScreen
 
 object Routes {
@@ -61,6 +62,7 @@ object Routes {
     const val CALENDAR = "calendar"
     const val CATALOG = "catalog"
     const val SMART_STORAGE = "smart-storage"
+    const val STREAM = "stream"
     const val PLAYER = "player"
 
     /** Player for a video handed over by another app through "Buka dengan". */
@@ -75,6 +77,9 @@ object Routes {
 
     /** Home catalog route; the mode is a [CatalogMode] name. */
     fun catalog(mode: CatalogMode): String = "$CATALOG/${mode.name}"
+
+    /** Streaming route; the episode URL is encoded so query strings survive. */
+    fun stream(episodeUrl: String): String = "$STREAM?url=${Uri.encode(episodeUrl)}"
 
     /** Manual download route; an optional URL pre-fills the field for shared links. */
     fun manualDownload(url: String? = null): String =
@@ -341,7 +346,23 @@ fun SamehadakuNavHost(
                     onBack = { navController.popBackStack() },
                     onOpenQueue = { navigateToTab(AppTab.QUEUE) },
                     onOpenQuality = { navController.navigate(Routes.QUALITY) },
+                    onStream = { episodeUrl ->
+                        navController.navigate(Routes.stream(episodeUrl)) { launchSingleTop = true }
+                    },
                 )
+            }
+
+            composable(
+                route = "${Routes.STREAM}?url={url}",
+                arguments = listOf(
+                    navArgument("url") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) {
+                StreamScreen(onBack = { navController.popBackStack() })
             }
 
             composable(Routes.QUALITY) { entry ->

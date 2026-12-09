@@ -14,6 +14,7 @@ import app.samehadaku.dl.data.parser.EpisodeListParser
 import app.samehadaku.dl.data.parser.ReleaseScheduleParser
 import app.samehadaku.dl.data.parser.SamehadakuCatalogParser
 import app.samehadaku.dl.data.parser.SearchResultParser
+import app.samehadaku.dl.data.parser.StreamPlayerParser
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
@@ -21,6 +22,7 @@ import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.model.AnimeDetail
 import app.samehadaku.dl.domain.model.CatalogMode
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
+import app.samehadaku.dl.domain.model.StreamSource
 import app.samehadaku.dl.domain.repository.SiteRepository
 import java.net.URI
 import java.net.URLEncoder
@@ -328,6 +330,29 @@ class SiteRepositoryImpl @Inject constructor(
      * the quality screen shows the same hosts regardless of which mirror the user
      * copied the URL from.
      */
+    /**
+     * Reads the episode page and hands back its embed player. The page is fetched on
+     * its own host only: a mirror's iframe would point at another host's player and
+     * could be dead, so the streaming screen opens exactly what the page serves.
+     */
+    override suspend fun loadStreamSource(episodeUrl: String): StreamSource? {
+        val page = try {
+            fetcher.fetch(episodeUrl, referer = UrlUtils.siteRoot(episodeUrl))
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Timber.d(error, "Player tidak terbaca untuk %s", episodeUrl)
+            return null
+        }
+        val servedUrl = page.finalUrl.ifBlank { episodeUrl }
+        val player = StreamPlayerParser.parse(page.html, servedUrl)
+        return StreamSource(
+            playUrl = player ?: servedUrl,
+            pageUrl = servedUrl,
+            embedded = player != null,
+        )
+    }
+
     override suspend fun loadDownloadLinks(episodeUrl: String): DownloadLinks? {
         val key = UrlUtils.normalizeUrl(episodeUrl)
         freshLinks(key)?.let {

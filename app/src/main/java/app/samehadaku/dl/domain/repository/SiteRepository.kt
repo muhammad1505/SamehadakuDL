@@ -5,6 +5,7 @@ import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.AnimeDetail
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
+import app.samehadaku.dl.domain.model.StreamSource
 
 interface SiteRepository {
     suspend fun detectEpisodes(url: String): DetectionResult
@@ -18,6 +19,13 @@ interface SiteRepository {
     suspend fun loadReleaseSchedule(): List<ReleaseScheduleItem>
     suspend fun loadSiteAnnouncements(): List<String>
     suspend fun loadDownloadLinks(episodeUrl: String): DownloadLinks?
+
+    /**
+     * Player for watching [episodeUrl] online without downloading it. The episode page
+     * is always read first, because the embed URL only exists in the served HTML.
+     * Returns null when the page itself cannot be read.
+     */
+    suspend fun loadStreamSource(episodeUrl: String): StreamSource?
 
     /**
      * Reads the episode page from every Samehadaku mirror and returns each distinct

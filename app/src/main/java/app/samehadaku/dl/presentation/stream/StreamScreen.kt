@@ -1,0 +1,230 @@
+package app.samehadaku.dl.presentation.stream
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.net.Uri
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.samehadaku.dl.presentation.components.EmptyState
+import app.samehadaku.dl.presentation.components.GlassIconButton
+import app.samehadaku.dl.presentation.components.ScreenScaffold
+import app.samehadaku.dl.presentation.components.ScreenTopBar
+import app.samehadaku.dl.presentation.theme.BrandPrimary
+
+/**
+ * Watches an episode online in the site's own player.
+ *
+ * The player is a WebView on purpose: Samehadaku embeds (upbolt/desustream/blogspot)
+ * and the Kuramanime hls.js player both need JavaScript, cookies and their own
+ * controls, and resolving a direct `.m3u8` per host breaks whenever a host changes
+ * its token scheme. Downloaded episodes keep using the native [PlayerScreen].
+ */
+@Composable
+fun StreamScreen(
+    onBack: () -> Unit,
+    viewModel: StreamViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var webView by remember { mutableStateOf<WebView?>(null) }
+
+    BackHandler {
+        val current = webView
+        if (current != null && current.canGoBack()) current.goBack() else onBack()
+    }
+
+    ScreenScaffold(
+        topBar = {
+            ScreenTopBar(
+                title = "Tonton Streaming",
+                subtitle = viewModel.subtitle,
+                onBack = onBack,
+                actions = {
+                    val source = state.source
+                    if (source != null) {
+                        GlassIconButton(
+                            icon = Icons.Rounded.Refresh,
+                            contentDescription = "Muat ulang player",
+                            onClick = { webView?.reload() },
+                        )
+                        GlassIconButton(
+                            icon = Icons.Rounded.OpenInNew,
+                            contentDescription = "Buka di browser",
+                            onClick = { openInBrowser(context, source.pageUrl) },
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            val source = state.source
+            when {
+                state.loading -> CircularProgressIndicator(
+                    color = BrandPrimary,
+                    strokeWidth = 3.dp,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .align(Alignment.Center),
+                )
+
+                source == null -> EmptyState(
+                    modifier = Modifier.align(Alignment.Center),
+                    icon = Icons.Rounded.CloudOff,
+                    title = "Player tidak tersedia",
+                    message = state.error ?: "Halaman episode tidak bisa dibaca.",
+                    actionLabel = "Coba lagi",
+                    onAction = viewModel::load,
+                )
+
+                else -> StreamWebView(
+                    url = source.playUrl,
+                    onCreated = { webView = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun StreamWebView(
+    url: String,
+    onCreated: (WebView) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    var created by remember { mutableStateOf<WebView?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            created?.apply {
+                loadUrl("about:blank")
+                destroy()
+            }
+            created = null
+        }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            WebView(ctx).apply {
+                setBackgroundColor(AndroidColor.BLACK)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                settings.cacheMode = WebSettings.LOAD_DEFAULT
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                webViewClient = PlayerWebViewClient(ctx)
+                webChromeClient = FullscreenChromeClient(activity)
+                tag = url
+                loadUrl(url)
+                created = this
+                onCreated(this)
+            }
+        },
+        update = { view ->
+            if (view.tag != url) {
+                view.tag = url
+                view.loadUrl(url)
+            }
+        },
+    )
+}
+
+/** Keeps in-page navigation, hands odd schemes (`intent://`, `market://`) to Android. */
+private class PlayerWebViewClient(private val context: Context) : WebViewClient() {
+
+    override fun shouldOverrideUrlLoading(
+        view: WebView,
+        request: android.webkit.WebResourceRequest,
+    ): Boolean {
+        val target = request.url.toString()
+        if (target.startsWith("http://", true) || target.startsWith("https://", true)) {
+            return false
+        }
+        openInBrowser(context, target)
+        return true
+    }
+}
+
+/**
+ * The embed hosts play fullscreen video through [WebChromeClient.onShowCustomView].
+ * The view is attached to the window decor, which is what lets the video cover the
+ * app bars without fighting Compose layout.
+ */
+private class FullscreenChromeClient(private val activity: Activity?) : WebChromeClient() {
+
+    private var fullscreenView: View? = null
+    private var callback: CustomViewCallback? = null
+
+    override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+        val decor = activity?.window?.decorView as? ViewGroup
+        if (decor == null || fullscreenView != null) {
+            callback.onCustomViewHidden()
+            return
+        }
+        fullscreenView = view
+        this.callback = callback
+        decor.addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    override fun onHideCustomView() {
+        val decor = activity?.window?.decorView as? ViewGroup
+        fullscreenView?.let { decor?.removeView(it) }
+        fullscreenView = null
+        callback?.onCustomViewHidden()
+        callback = null
+    }
+}
+
+private fun openInBrowser(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    else -> (this as? ContextWrapper)?.baseContext?.findActivity()
+}
