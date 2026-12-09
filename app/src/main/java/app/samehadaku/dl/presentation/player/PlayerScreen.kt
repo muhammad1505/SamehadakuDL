@@ -906,6 +906,10 @@ fun PlayerScreen(
         ended = false
         buffering = true
         autoNextCancelled = false
+        // A new episode or server has its own tracks; keeping the previous
+        // heights would keep advertising the old resolution until ExoPlayer
+        // reports the new ones.
+        if (!sameItem) videoHeights = emptyList()
         if (state.isStream) {
             exoPlayer.setStreamMediaItem(videoUri.toString(), state.streamHeaders)
         } else {
@@ -1367,13 +1371,24 @@ fun PlayerScreen(
     }
     val audioSummary = selectedAudio?.label ?: "Default"
 
-    // Resolution badge next to the title, using the chosen cap when the user
-    // picked one and the best track in the file otherwise. The exact height is
-    // shown instead of the SD/HD/FHD/4K bands, which read as unexplained
+    // Resolution badge next to the title. A stream shows the resolution of the
+    // server that is actually playing, so the badge can never disagree with the
+    // server panel. A local file shows the chosen cap when the user picked one
+    // and the best track in the file otherwise. The exact height is shown
+    // instead of the SD/HD/FHD/4K bands, which read as unexplained
     // abbreviations next to an episode title.
-    val qualityLabel = remember(qualityHeight, videoHeights) {
-        val height = if (qualityHeight > 0) qualityHeight else videoHeights.maxOrNull() ?: 0
-        height.takeIf { it > 0 }?.let { "${it}p" }
+    val qualityLabel = remember(
+        state.isStream,
+        state.streamResolution,
+        qualityHeight,
+        videoHeights,
+    ) {
+        if (state.isStream) {
+            state.streamResolution
+        } else {
+            val height = if (qualityHeight > 0) qualityHeight else videoHeights.maxOrNull() ?: 0
+            height.takeIf { it > 0 }?.let { "${it}p" }
+        }
     }
     // Phones held sideways can still be only 568dp wide; there the deck drops
     // the audio pill and the volume slider instead of overlapping the transport.

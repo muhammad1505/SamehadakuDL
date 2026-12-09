@@ -339,7 +339,7 @@ class PlayerViewModel @Inject constructor(
         _state.update {
             it.copy(
                 loading = false,
-                folderLabel = "Streaming • ${playback.host.label}",
+                folderLabel = "Streaming • ${playback.host.label} • ${playback.resolution}",
                 entries = listOf(entry),
                 index = 0,
                 isStream = true,

@@ -1139,6 +1139,15 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   dan cadangan default untuk verifikasi Cloudflare, sedangkan domain lain di daftar
   diperlakukan sebagai mirror.
 
+## Rilis 2.7.52
+
+- **Label resolusi pemutar mengikuti server yang diputar**: badge di samping judul
+  kini memakai resolusi server yang benar-benar aktif, jadi tidak lagi bisa berbeda
+  dengan pilihan di panel Server (misalnya judul 1080p padahal yang dipilih 480p).
+  Baris keterangan di bawah judul juga menampilkan host dan resolusinya.
+- Saat berpindah server atau episode, informasi resolusi lama dibuang lebih dulu
+  sehingga angka dari video sebelumnya tidak tertinggal sampai video baru siap.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
