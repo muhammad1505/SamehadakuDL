@@ -29,6 +29,8 @@ data class CatalogUiState(
     val error: String? = null,
     val page: Int = 0,
     val endReached: Boolean = false,
+    /** null shows both sites; a site name filters the merged list. */
+    val source: String? = null,
 )
 
 sealed interface CatalogEvent {
@@ -67,11 +69,15 @@ class CatalogViewModel @Inject constructor(
 
     fun retry() = load(_state.value.mode)
 
+    fun selectSource(source: String?) {
+        _state.update { it.copy(source = source) }
+    }
+
     private fun load(mode: CatalogMode) {
         loadJob?.cancel()
         generation++
         val current = generation
-        _state.value = CatalogUiState(mode = mode)
+        _state.value = CatalogUiState(mode = mode, source = _state.value.source)
         loadJob = viewModelScope.launch {
             runCatching { repository.load(mode, page = 1) }
                 .onSuccess { items ->

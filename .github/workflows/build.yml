@@ -149,12 +149,12 @@ jobs:
             fi
           elif [ -s release-notes.md ]; then
             gh release create "$TAG" "$ASSET" SHA256SUMS \
-              --title "Samehadaku DL $TAG" \
+              --title "Sakura $TAG" \
               --notes-file release-notes.md \
               --verify-tag
           else
             gh release create "$TAG" "$ASSET" SHA256SUMS \
-              --title "Samehadaku DL $TAG" \
+              --title "Sakura $TAG" \
               --generate-notes \
               --verify-tag
           fi

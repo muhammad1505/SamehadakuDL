@@ -4,10 +4,12 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
@@ -50,6 +53,7 @@ import app.samehadaku.dl.presentation.components.EmptyState
 import app.samehadaku.dl.presentation.components.GlassButton
 import app.samehadaku.dl.presentation.components.GlassIconButton
 import app.samehadaku.dl.presentation.components.InfoBanner
+import app.samehadaku.dl.presentation.components.PillChip
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
 import app.samehadaku.dl.presentation.components.SegmentTab
@@ -69,6 +73,11 @@ fun CatalogScreen(
     viewModel: CatalogViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val visibleItems = if (state.source == null) {
+        state.items
+    } else {
+        state.items.filter { it.source == state.source }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -110,6 +119,21 @@ fun CatalogScreen(
                 },
             )
 
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SOURCES.forEach { (label, source) ->
+                    PillChip(
+                        label = label,
+                        selected = state.source == source,
+                        onClick = { viewModel.selectSource(source) },
+                    )
+                }
+            }
+
             when {
                 state.loading && state.items.isEmpty() -> CatalogLoading()
                 state.error != null && state.items.isEmpty() -> {
@@ -129,6 +153,14 @@ fun CatalogScreen(
                     actionLabel = "Muat ulang",
                     onAction = viewModel::retry,
                 )
+                visibleItems.isEmpty() -> EmptyState(
+                    icon = Icons.Rounded.Movie,
+                    title = "Tidak ada anime dari ${state.source.orEmpty()}",
+                    message = "Sumber ini belum mengirim kartu untuk daftar ini. " +
+                        "Pilih Semua untuk melihat gabungan kedua situs.",
+                    actionLabel = "Tampilkan semua",
+                    onAction = { viewModel.selectSource(null) },
+                )
                 else -> LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
                     modifier = Modifier.weight(1f),
@@ -136,7 +168,7 @@ fun CatalogScreen(
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(state.items, key = { it.slug }) { item ->
+                    items(visibleItems, key = { it.slug }) { item ->
                         CatalogCard(
                             item = item,
                             cover = state.covers[item.slug],
@@ -185,6 +217,13 @@ fun CatalogScreen(
         }
     }
 }
+
+/** Label and value pairs for the source filter; null means both sites. */
+private val SOURCES: List<Pair<String, String?>> = listOf(
+    "Semua" to null,
+    "Samehadaku" to "Samehadaku",
+    "Kuramanime" to "Kuramanime",
+)
 
 @Composable
 private fun CatalogLoading() {

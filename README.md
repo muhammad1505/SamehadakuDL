@@ -1049,6 +1049,17 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Pencarian, jadwal, unduhan, dan koleksi memakai palet baru; alur lama tetap
   sama.
 
+## Rilis 2.7.46
+
+- Layar **Unduhan** kini punya tombol tempel URL di kanan atas yang langsung
+  membuka **Unduh Manual**, jadi URL baru bisa diproses tanpa kembali ke
+  Beranda lebih dulu.
+- Katalog punya **filter sumber**: Semua, Samehadaku, atau Kuramanime. Filter
+  tetap tersimpan saat berpindah tab Terbaru/Populer, dan kalau sumber yang
+  dipilih sedang kosong, ada tombol untuk kembali menampilkan semua.
+- Halaman rilis GitHub sekarang berjudul **Sakura vX.Y.Z**, mengikuti nama
+  aplikasi.
+
 ## Rilis 2.7.45
 
 - **Daftar Anime** di Beranda dan layar katalog sekarang mengambil dari

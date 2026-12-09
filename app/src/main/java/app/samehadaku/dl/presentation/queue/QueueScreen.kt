@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -127,6 +128,7 @@ import kotlinx.coroutines.launch
 fun QueueScreen(
     onTabSelected: (AppTab) -> Unit,
     onBrowse: () -> Unit,
+    onManualDownload: () -> Unit,
     onPlay: (folderName: String, fileName: String) -> Unit,
     viewModel: QueueViewModel = hiltViewModel(),
 ) {
@@ -273,6 +275,14 @@ fun QueueScreen(
                         "${state.finishedCount} unduhan tersimpan di riwayat"
                     else -> "Antrean, progres, dan riwayat unduhan"
                 },
+                actions = {
+                    GlassIconButton(
+                        icon = Icons.Rounded.AddLink,
+                        contentDescription = "Tempel URL untuk unduh manual",
+                        onClick = onManualDownload,
+                        tint = TextSecondary,
+                    )
+                },
             )
         },
         bottomBar = {
@@ -293,9 +303,9 @@ fun QueueScreen(
                 EmptyState(
                     icon = Icons.Rounded.Download,
                     title = "Belum ada unduhan",
-                    message = "Tempel URL Samehadaku atau Kuramanime di Beranda, pilih episode, " +
-                        "lalu mulai unduh. Unduhan yang selesai tetap tersimpan di tab ini " +
-                        "sebagai riwayat.",
+                    message = "Tempel URL Samehadaku atau Kuramanime lewat tombol di kanan atas, " +
+                        "pilih episode, lalu mulai unduh. Unduhan yang selesai tetap tersimpan " +
+                        "di tab ini sebagai riwayat.",
                     actionLabel = "Jelajahi anime",
                     onAction = onBrowse,
                 )
