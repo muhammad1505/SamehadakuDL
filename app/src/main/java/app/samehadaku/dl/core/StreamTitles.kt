@@ -19,9 +19,8 @@ object StreamTitles {
         }
         if (!fromSite.isNullOrBlank()) return fromSite
 
-        val segment = url
-            .substringBefore('?')
-            .substringBefore('#')
+        val path = runCatching { java.net.URI(url).path.orEmpty() }.getOrDefault("")
+        val segment = path
             .trim('/')
             .substringAfterLast('/')
             .removeSuffix("-subtitle-indonesia")
