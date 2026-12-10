@@ -267,8 +267,16 @@ class PlayerViewModel @Inject constructor(
                 streamServers = servers,
                 loading = servers.isNotEmpty(),
                 error = if (servers.isEmpty()) {
-                    "Episode ini tidak menyertakan server yang bisa diputar. Coba player " +
-                        "situs atau buka di browser."
+                    if (source.embedded) {
+                        // Samehadaku's current domain often lists no download host for
+                        // an episode and only keeps the site's own player. Saying so
+                        // beats a dead end without a server list.
+                        "Episode ini tidak menyertakan server unduhan. Putar lewat " +
+                            "player situs yang sudah tersedia."
+                    } else {
+                        "Episode ini tidak menyertakan server yang bisa diputar. Coba " +
+                            "player situs atau buka di browser."
+                    }
                 } else {
                     null
                 },

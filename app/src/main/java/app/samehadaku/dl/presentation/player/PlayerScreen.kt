@@ -2352,10 +2352,25 @@ fun PlayerScreen(
                         }
                         if (state.isStream) {
                             if (state.streamServers.isEmpty()) {
-                                GlassButton(
-                                    text = "Coba lagi",
-                                    onClick = viewModel::retryStream,
-                                )
+                                // The download table can be empty while the site still
+                                // embeds its own player; offer it right here instead of
+                                // leaving only a retry that cannot succeed.
+                                if (state.streamEmbedded) {
+                                    GlassButton(
+                                        text = "Putar player situs",
+                                        icon = Icons.Rounded.Language,
+                                        onClick = {
+                                            state.streamEpisodeUrl
+                                                .takeIf { it.isNotBlank() }
+                                                ?.let(onOpenSitePlayer)
+                                        },
+                                    )
+                                } else {
+                                    GlassButton(
+                                        text = "Coba lagi",
+                                        onClick = viewModel::retryStream,
+                                    )
+                                }
                             } else {
                                 GlassButton(
                                     text = "Pilih server",

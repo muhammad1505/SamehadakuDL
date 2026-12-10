@@ -161,9 +161,10 @@ class SiteRepositoryImpl @Inject constructor(
             UrlUtils.lastPathSegment(input)
         }
 
+        val complete = fillEpisodeGaps(episodes, resolvedPage.finalUrl, animeSlug)
         Timber.i(
             "Detected %d episode(s) for %s via %s",
-            episodes.size,
+            complete.size,
             animeSlug,
             resolvedPage.finalUrl,
         )
@@ -171,9 +172,51 @@ class SiteRepositoryImpl @Inject constructor(
             sourceUrl = input,
             finalUrl = resolvedPage.finalUrl,
             animeSlug = animeSlug,
-            episodes = episodes,
+            episodes = complete,
             isListPage = true,
         )
+    }
+
+    /**
+     * The site's cached episode list sometimes loses entries, which showed up as
+     * episodes jumping from 13 to 16 in the app. When the numbers are not
+     * contiguous, the other mirrors are read once and the missing entries are
+     * filled in; a list without holes is returned untouched and costs no request.
+     */
+    private suspend fun fillEpisodeGaps(
+        episodes: List<Episode>,
+        pageUrl: String,
+        animeSlug: String,
+    ): List<Episode> {
+        if (episodes.size < 2) return episodes
+        val known = episodes.map { it.number }.toSet()
+        val first = episodes.minOf { it.number }
+        val last = episodes.maxOf { it.number }
+        if (known.size >= last - first + 1) return episodes
+
+        val sources = SiteMirrors.candidates(pageUrl).toMutableList()
+        if (sources.isEmpty()) return episodes
+        for (source in sources.take(MAX_GAP_MIRRORS)) {
+            val parsed = try {
+                val page = fetcher.fetch(source, referer = UrlUtils.siteRoot(source))
+                EpisodeListParser.parse(page.html, page.finalUrl)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                continue
+            }
+            if (parsed.isEmpty()) continue
+            val missing = parsed.filter { it.number !in known }
+            if (missing.isEmpty()) continue
+            Timber.i(
+                "Episode list for %s misses %s; filled from %s",
+                animeSlug,
+                missing.map { it.number },
+                source,
+            )
+            return (episodes + missing).distinctBy { it.number }.sortedBy { it.number }
+        }
+        return episodes
     }
 
     override suspend fun searchAnime(query: String): List<AnimeSearchResult> {
@@ -737,6 +780,8 @@ class SiteRepositoryImpl @Inject constructor(
         const val RICH_LINKS_THRESHOLD = 3
         const val STREAM_ENRICH_TIMEOUT_MS = 15_000L
         const val MIN_SEARCH_LENGTH = 2
+        /** Extra page reads allowed to fill holes in a cached episode list. */
+        const val MAX_GAP_MIRRORS = 2
         const val MAX_SEARCH_MIRRORS = 3
         const val MAX_SCHEDULE_MIRRORS = 3
     }

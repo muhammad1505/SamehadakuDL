@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -333,8 +335,17 @@ fun SearchDetailScreen(
 
             if (state.episodes.isNotEmpty()) {
                 // Episodes are already read while the detail loads, so watching the
-                // newest one never needs the download screen first.
-                val shown = state.episodes.takeLast(EPISODE_LIST_LIMIT).reversed()
+                // newest one never needs the download screen first. The list is split
+                // into pages so older episodes stay reachable without one endless
+                // block that only showed the newest few.
+                val pages = remember(state.episodes) {
+                    state.episodes.chunked(EPISODE_LIST_LIMIT)
+                }
+                var episodePage by rememberSaveable { mutableStateOf(0) }
+                val pageCount = pages.size.coerceAtLeast(1)
+                val currentPage = episodePage.coerceIn(0, pageCount - 1)
+                val index = pageCount - 1 - currentPage
+                val shown = pages.getOrNull(index)?.asReversed().orEmpty()
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
@@ -364,13 +375,13 @@ fun SearchDetailScreen(
                                 onPlay = { onOpenStream(episode.url) },
                             )
                         }
-                        if (state.episodes.size > shown.size) {
-                            Text(
-                                text = "${state.episodes.size - shown.size} episode lain tersedia " +
-                                    "di tombol Unduh.",
-                                color = TextMuted,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        if (pageCount > 1) {
+                            EpisodePager(
+                                page = currentPage,
+                                pageCount = pageCount,
+                                from = shown.lastOrNull()?.number,
+                                to = shown.firstOrNull()?.number,
+                                onPage = { episodePage = it },
                             )
                         }
                     }
@@ -432,8 +443,52 @@ fun SearchDetailScreen(
     }
 }
 
-/** Long anime would make the detail page heavy, so only the newest episodes are listed. */
+/** Long anime would make the detail page heavy, so the episodes are shown per page. */
 private const val EPISODE_LIST_LIMIT = 24
+
+/** Page switch for the episode list; page 1 always holds the newest episodes. */
+@Composable
+private fun EpisodePager(
+    page: Int,
+    pageCount: Int,
+    from: Int?,
+    to: Int?,
+    onPage: (Int) -> Unit,
+) {
+    val range = if (from != null && to != null) {
+        if (from == to) "Episode $from" else "Episode $from\u2013$to"
+    } else {
+        ""
+    }
+    Column(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = "$range \u2022 Halaman ${page + 1} dari $pageCount",
+            color = TextMuted,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassButton(
+                text = "Lebih baru",
+                icon = Icons.Rounded.KeyboardArrowUp,
+                enabled = page > 0,
+                onClick = { onPage(page - 1) },
+                height = 42.dp,
+                modifier = Modifier.weight(1f),
+            )
+            GlassButton(
+                text = "Lebih lama",
+                icon = Icons.Rounded.KeyboardArrowDown,
+                enabled = page < pageCount - 1,
+                onClick = { onPage(page + 1) },
+                height = 42.dp,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
 
 /** One tappable episode row; tapping it streams the episode right away. */
 @Composable

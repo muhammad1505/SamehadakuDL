@@ -51,6 +51,40 @@ class StreamPlayerParserTest {
     }
 
     @Test
+    fun `reads the player stored as a base64 option`() {
+        val embed = """<IFRAME SRC="https://www.blogger.com/video.g?token=AD6v5abc" WIDTH=640 HEIGHT=360 allowfullscreen></IFRAME>"""
+        val encoded = java.util.Base64.getEncoder().encodeToString(embed.toByteArray())
+        val html = """
+            <html><body>
+              <select class="mirror" name="mirror">
+                <option value="">Select Video Server</option>
+                <option value="$encoded" data-index="1">Video</option>
+              </select>
+            </body></html>
+        """.trimIndent()
+
+        assertEquals(
+            "https://www.blogger.com/video.g?token=AD6v5abc",
+            StreamPlayerParser.parse(html, pageUrl),
+        )
+    }
+
+    @Test
+    fun `reads the player stored as a data uri option`() {
+        val embed = """<iframe src="https://upbolt.to/e/wz747as3cp4m"></iframe>"""
+        val encoded = java.util.Base64.getEncoder().encodeToString(embed.toByteArray())
+        val html = """
+            <html><body>
+              <select class="mirror">
+                <option value="data:text/html;base64,$encoded">HD-1</option>
+              </select>
+            </body></html>
+        """.trimIndent()
+
+        assertEquals("https://upbolt.to/e/wz747as3cp4m", StreamPlayerParser.parse(html, pageUrl))
+    }
+
+    @Test
     fun `resolves a protocol relative player source`() {
         val html = """
             <html><body>

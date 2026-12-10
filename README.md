@@ -1212,6 +1212,21 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   Gofile, sehingga pemutaran tidak selalu mulai dari Gofile. Urutan gabungan dari
   halaman utama dan mirror juga diurutkan ulang, bukan menaruh Gofile di depan.
 
+## Rilis 2.7.57
+
+- **Streaming Samehadaku tetap bisa diputar walau tanpa server unduhan**: sebagian
+  episode di domain `samehadaku.li` tidak lagi memuat tabel host dan hanya
+  menyimpan player situs di dalam opsi tersandi. Player itu sekarang dikenali,
+  sehingga tombol **Putar player situs** muncul di layar pemutar saat daftar server
+  kosong (sebelumnya layar hanya menampilkan pesan error).
+- **Daftar episode di halaman detail anime dibagi per halaman**: setiap halaman
+  berisi 24 episode dengan tombol "Lebih baru" dan "Lebih lama" serta keterangan
+  rentang episode, jadi episode lama tetap bisa dibuka tanpa menggulir daftar
+  panjang.
+- **Episode yang hilang dari daftar situs dilengkapi**: bila daftar episode dari
+  situs meloncat (misalnya 13 langsung ke 16), aplikasi membaca halaman anime di
+  mirror dan mengisi nomor yang tidak ada sebelum daftar ditampilkan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
