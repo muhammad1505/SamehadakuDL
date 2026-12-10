@@ -2824,12 +2824,29 @@ private fun ColumnScope.ServerTab(
                     )
                 }
             }
+            if (resolutions.size == 1) {
+                // Nothing to switch to: say so instead of letting the single chip
+                // look like a broken picker.
+                Text(
+                    text = "Situs hanya menyediakan resolusi ${resolutions.first()} " +
+                        "untuk episode ini.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
             Text(
                 text = "Server",
                 color = TextSecondary,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(top = 2.dp),
             )
+            if (visible.size == 1) {
+                Text(
+                    text = "Halaman episode hanya menyertakan satu server di $resolution.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
             if (visible.isEmpty()) {
                 Text(
                     text = "Tidak ada server untuk $resolution.",

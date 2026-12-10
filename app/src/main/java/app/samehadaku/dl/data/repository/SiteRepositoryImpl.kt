@@ -367,11 +367,36 @@ class SiteRepositoryImpl @Inject constructor(
                 emptyList()
             }
         }.orEmpty()
+        // A page can come back without its full download table (the site sometimes
+        // renders only one host, and a mirror may list fewer servers than the
+        // canonical page). When the first read is that thin, the other mirrors are
+        // asked as well so the player is not left with a single server to switch
+        // between. The common case costs nothing extra.
+        val servers = if (hostLinks.size < MIN_STREAM_SERVERS) {
+            val extra = withTimeoutOrNull(STREAM_ENRICH_TIMEOUT_MS) {
+                try {
+                    loadMirrorLinks(servedUrl).flatMap { links ->
+                        streamPicker.candidates(links)
+                    }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Exception) {
+                    Timber.d(error, "Stream: server cadangan tidak terbaca untuk %s", servedUrl)
+                    emptyList()
+                }
+            }.orEmpty()
+            if (extra.isNotEmpty()) {
+                Timber.i("Stream: %d server dari halaman, %d dari mirror", hostLinks.size, extra.size)
+            }
+            (hostLinks + extra).distinctBy { it.url }
+        } else {
+            hostLinks
+        }
         return StreamSource(
             playUrl = player ?: servedUrl,
             pageUrl = servedUrl,
             embedded = player != null,
-            hosts = hostLinks,
+            hosts = servers,
         )
     }
 
@@ -673,6 +698,9 @@ class SiteRepositoryImpl @Inject constructor(
 
         /** The web player stays available when the host lookup is too slow. */
         const val STREAM_LOOKUP_TIMEOUT_MS = 20_000L
+        /** Below this, the server list is treated as thin and the mirrors are asked. */
+        const val MIN_STREAM_SERVERS = 3
+        const val STREAM_ENRICH_TIMEOUT_MS = 15_000L
         const val MIN_SEARCH_LENGTH = 2
         const val MAX_SEARCH_MIRRORS = 3
         const val MAX_SCHEDULE_MIRRORS = 3

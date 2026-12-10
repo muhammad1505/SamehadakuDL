@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /** One playable episode inside the collection folder the player was opened from. */
@@ -310,8 +311,38 @@ class PlayerViewModel @Inject constructor(
 
     /** Switches the media item to another host, keeping the current position. */
     fun playServer(link: StreamHostLink, positionMs: Long) {
-        // Tapping a server while another one is still resolving must switch at once;
-        // the pending attempt is cancelled instead of dropping the tap.
+        switchStream(listOf(link), positionMs)
+    }
+
+    /**
+     * Switches to another quality from the resolution chips. Every server that
+     * publishes that quality is tried in turn (the playing host first), so one host
+     * that cannot be resolved no longer makes the quality look stuck at the old
+     * video. The same quality can also be picked again to retry a failed switch.
+     */
+    fun playResolution(resolution: String, positionMs: Long) {
+        val current = _state.value
+        val options = current.streamServers.filter { it.link.resolution == resolution }
+        if (options.isEmpty()) {
+            _state.update {
+                it.copy(error = "Situs tidak menyediakan resolusi $resolution untuk episode ini.")
+            }
+            return
+        }
+        val ordered = options
+            .sortedBy { option -> if (option.link.host.label == current.streamHostLabel) 0 else 1 }
+            .map { it.link }
+        switchStream(ordered, positionMs)
+    }
+
+    /**
+     * Tries [links] in order until one of them plays. A tap while another attempt is
+     * still running replaces it instead of being ignored, and a single unreachable
+     * host can no longer keep the player on the previous video (or leave the server
+     * rows disabled) because every resolve has its own timeout.
+     */
+    private fun switchStream(links: List<StreamHostLink>, positionMs: Long) {
+        if (links.isEmpty()) return
         streamJob?.cancel()
         streamJob = viewModelScope.launch {
             _state.update { current ->
@@ -328,37 +359,31 @@ class PlayerViewModel @Inject constructor(
                     },
                 )
             }
-            markServer(link, StreamServerStatus.RESOLVING)
-            val playback = resolve(link)
-            if (playback == null) {
-                markServer(link, StreamServerStatus.FAILED)
-                _state.update {
-                    it.copy(
-                        streamBusy = false,
-                        error = "${link.host.label} tidak bisa diputar. Pilih server lain.",
-                    )
+            for (link in links) {
+                markServer(link, StreamServerStatus.RESOLVING)
+                val playback = resolve(link)
+                if (playback != null) {
+                    markServer(link, StreamServerStatus.READY)
+                    startStream(playback, positionMs)
+                    _state.update { it.copy(streamBusy = false) }
+                    return@launch
                 }
-                return@launch
+                markServer(link, StreamServerStatus.FAILED)
             }
-            markServer(link, StreamServerStatus.READY)
-            startStream(playback, positionMs)
-            _state.update { it.copy(streamBusy = false) }
+            val target = links.first()
+            _state.update {
+                it.copy(
+                    streamBusy = false,
+                    error = if (links.size == 1) {
+                        "${target.host.label} ${target.resolution} ${target.format.label} " +
+                            "tidak bisa diputar. Pilih server lain atau buka di browser."
+                    } else {
+                        "Semua server ${target.resolution} tidak bisa diputar. " +
+                            "Coba resolusi lain atau buka di browser."
+                    },
+                )
+            }
         }
-    }
-
-    /**
-     * Switches to another quality from the resolution chips. The best server at that
-     * quality is picked (same host first), so choosing "720p" changes the video
-     * instead of only filtering the list.
-     */
-    fun playResolution(resolution: String, positionMs: Long) {
-        val current = _state.value
-        if (resolution == current.streamResolution) return
-        val options = current.streamServers.filter { it.link.resolution == resolution }
-        if (options.isEmpty()) return
-        val pick = options.firstOrNull { it.link.host.label == current.streamHostLabel }
-            ?: options.first()
-        playServer(pick.link, positionMs)
     }
 
     /** Retries the whole list after the servers that were tried all failed. */
@@ -409,7 +434,9 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun resolve(link: StreamHostLink): StreamLinkPicker.Playback? = try {
-        picker.resolve(link)
+        // A host that never answers must not keep the switch spinning forever: the
+        // attempt is dropped and the next server is tried.
+        withTimeoutOrNull(RESOLVE_TIMEOUT_MS) { picker.resolve(link) }
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (error: Exception) {
@@ -604,6 +631,7 @@ class PlayerViewModel @Inject constructor(
         const val POSITION_SAVE_INTERVAL_MS = 10_000L
         const val WATCHED_RATIO = 0.9
         const val AUTO_ATTEMPTS = 3
+        const val RESOLVE_TIMEOUT_MS = 15_000L
 
         /** Downloads are named `<episode-slug>_<format>_<resolution>.ext`. */
         val EPISODE_PATTERN = Regex("(?i)(?:episode|eps?)[-_ ]?(\\d{1,4})")

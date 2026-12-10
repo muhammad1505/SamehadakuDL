@@ -36,7 +36,7 @@ class StreamLinkPicker @Inject constructor(
         val resolution: String,
     )
 
-    private data class Cached(val playback: Playback?, val savedAt: Long)
+    private data class Cached(val playback: Playback, val savedAt: Long)
 
     private val cache = mutableMapOf<String, Cached>()
 
@@ -61,8 +61,8 @@ class StreamLinkPicker @Inject constructor(
     }
 
     /**
-     * Resolves one candidate. A host that fails is remembered as failed for a short
-     * while so tapping it again does not repeat a slow request.
+     * Resolves one candidate. Only successful links are cached: a tap on a server is
+     * an explicit retry, so a failed host must be allowed to answer again.
      */
     suspend fun resolve(link: StreamHostLink): Playback? {
         cache[link.url]?.let { cached ->
@@ -85,9 +85,15 @@ class StreamLinkPicker @Inject constructor(
                 resolution = link.resolution,
             )
         }
-        cache[link.url] = Cached(playback, System.currentTimeMillis())
+        // Only a working link is remembered. A failure used to be cached for five
+        // minutes as well, so a server that failed once (for example while the
+        // automatic start-up scan tried it) failed again instantly on every tap and
+        // the episode looked like it only had one usable server.
         if (playback != null) {
+            cache[link.url] = Cached(playback, System.currentTimeMillis())
             Timber.i("Stream: %s %s via %s", link.resolution, link.format.label, link.host.label)
+        } else {
+            cache.remove(link.url)
         }
         return playback
     }

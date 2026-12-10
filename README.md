@@ -1163,6 +1163,25 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   sekadar menyaring daftar. Ketukan server baru juga tidak lagi diabaikan saat server
   lain masih menyiapkan tautan, dan pemutaran selalu dimuat ulang walau tautannya sama.
 
+## Rilis 2.7.54
+
+- **Ganti resolusi mencoba semua server**: memilih kualitas kini menjalankan setiap
+  server yang menyediakan kualitas itu (server yang sedang dipakai lebih dulu) sampai
+  ada yang bisa diputar. Sebelumnya satu server yang gagal membuat video tetap di
+  resolusi lama tanpa perubahan apa pun.
+- **Server yang gagal tidak lagi dianggap mati**: kegagalan menyiapkan tautan
+  sebelumnya diingat selama lima menit, sehingga server yang sempat gagal (termasuk
+  yang dicoba otomatis saat episode baru dibuka) langsung gagal lagi setiap diketuk —
+  efeknya hanya satu server yang terasa bisa dipakai. Sekarang mengetuk server selalu
+  benar-benar mencoba ulang, dan setiap tautan punya batas waktu sendiri supaya server
+  yang tidak menjawab tidak menahan proses ganti server.
+- **Daftar server diisi ulang saat minim**: bila halaman episode hanya menyertakan
+  sedikit server (misalnya hanya Gofile), mirror lain ikut dibaca agar pilihan server
+  tidak tinggal satu.
+- **Keterbatasan episode ditampilkan**: bila halaman episode memang hanya punya satu
+  server atau satu resolusi, panel Server menyebutkannya jelas supaya tidak terlihat
+  seperti pemilih yang rusak.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
