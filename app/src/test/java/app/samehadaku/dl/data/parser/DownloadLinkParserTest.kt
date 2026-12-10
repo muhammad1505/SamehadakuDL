@@ -72,6 +72,41 @@ class DownloadLinkParserTest {
     }
 
     @Test
+    fun `reads v2 download-eps sections with acefile only`() {
+        val html = """
+            <html><body>
+              <div class="download-eps" id="downloadb">
+                <strong>360p</strong>
+                <div class="download-eps-links">
+                  <span><a href="https://acefile.co/f/29691515/jk-01-360p-samehadaku-vip-mkv">Acefile</a></span>
+                </div>
+              </div>
+              <div class="download-eps" id="downloadb">
+                <strong>1080p</strong>
+                <div class="download-eps-links">
+                  <span><a href="https://acefile.co/f/29693866/jk-01-1080p-samehadaku-vip-mkv">Acefile</a></span>
+                </div>
+              </div>
+            </body></html>
+        """.trimIndent()
+
+        val links = DownloadLinkParser.parse(
+            html,
+            "https://v2.samehadaku.how/jujutsu-kaisen-episode-1/",
+        )
+
+        assertNotNull(links)
+        assertEquals(
+            "https://acefile.co/f/29691515/jk-01-360p-samehadaku-vip-mkv",
+            links!!.url(VideoFormat.MKV, "360p", Host.ACEFILE),
+        )
+        assertEquals(
+            "https://acefile.co/f/29693866/jk-01-1080p-samehadaku-vip-mkv",
+            links.url(VideoFormat.MKV, "1080p", Host.ACEFILE),
+        )
+    }
+
+    @Test
     fun `parses formats resolutions and hosts`() {
         val links = DownloadLinkParser.parse(fixture, pageUrl)
         assertNotNull(links)

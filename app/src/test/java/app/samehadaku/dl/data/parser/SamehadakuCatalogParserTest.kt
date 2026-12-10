@@ -85,4 +85,53 @@ class SamehadakuCatalogParserTest {
         assertEquals(listOf("sora-wa-akai-kawa-no-hotori", "one-piece"), items.map { it.slug })
         assertEquals(emptyList<String>(), SamehadakuCatalogParser.parse("<html></html>", pageUrl).map { it.title })
     }
+
+    @Test
+    fun `reads the v2 tailwind catalog cards`() {
+        val html = """
+            <html><body>
+              <main>
+                <article class="animepost post-54522 anime type-anime">
+                  <div class="animposx">
+                    <a href="https://v2.samehadaku.how/anime/hyouken-no-majutsushi-ga-sekai-wo-suberu-s2/"
+                       title="Hyouken no Majutsushi ga Sekai wo Suberu S2">
+                      <div class="content-thumb">
+                        <img src="https://v2.samehadaku.how/wp-content/uploads/2026/10/poster.jpg" />
+                        <div class="type TV">TV</div>
+                      </div>
+                      <div class="data">
+                        <div class="title">
+                          <h2>Hyouken no Majutsushi ga Sekai wo Suberu S2</h2>
+                        </div>
+                        <div class="type">Ongoing</div>
+                      </div>
+                    </a>
+                  </div>
+                  <div class="stooltip">
+                    <div class="title"><h4>Hyouken no Majutsushi ga Sekai wo Suberu S2</h4></div>
+                  </div>
+                </article>
+              </main>
+            </body></html>
+        """.trimIndent()
+
+        val item = SamehadakuCatalogParser.parse(
+            html,
+            "https://v2.samehadaku.how/anime/",
+        ).single()
+
+        assertEquals("Hyouken no Majutsushi ga Sekai wo Suberu S2", item.title)
+        assertEquals("hyouken-no-majutsushi-ga-sekai-wo-suberu-s2", item.slug)
+        assertEquals(
+            "https://v2.samehadaku.how/anime/hyouken-no-majutsushi-ga-sekai-wo-suberu-s2/",
+            item.url,
+        )
+        assertEquals("TV", item.type)
+        assertEquals("Ongoing", item.episodeLabel)
+        assertEquals(
+            "https://v2.samehadaku.how/wp-content/uploads/2026/10/poster.jpg",
+            item.imageUrl,
+        )
+        assertEquals("Samehadaku", item.source)
+    }
 }

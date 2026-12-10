@@ -55,13 +55,28 @@ class SiteMirrorsTest {
 
     @Test
     fun `current domain is the one offered first`() {
-        assertEquals("samehadaku.li", SiteMirrors.ACTIVE_HOST)
-        assertEquals("samehadaku.li", SiteMirrors.knownHosts().first())
+        assertEquals("v2.samehadaku.how", SiteMirrors.ACTIVE_HOST)
+        assertEquals("v2.samehadaku.how", SiteMirrors.knownHosts().first())
         assertTrue(
             SiteMirrors.candidates(
                 "https://samehadaku.li/ao-ashi-season-2-episode-5-subtitle-indonesia/",
             ).contains("https://v2.samehadaku.how/ao-ashi-season-2-episode-5/"),
         )
+    }
+
+    @Test
+    fun `anime page is offered on every mirror family`() {
+        val fromCurrent = SiteMirrors.candidates(
+            "https://v2.samehadaku.how/anime/ao-ashi-s2/",
+        )
+        assertTrue(fromCurrent.contains("https://samehadaku.li/anime/ao-ashi-s2/"))
+        assertTrue(fromCurrent.contains("https://samehadaku.how/anime/ao-ashi-s2/"))
+
+        val fromOld = SiteMirrors.candidates(
+            "https://samehadaku.li/anime/ao-ashi-season-2/",
+        )
+        assertTrue(fromOld.contains("https://v2.samehadaku.how/anime/ao-ashi-season-2/"))
+        assertTrue(fromOld.contains("https://samehadaku.how/anime/ao-ashi-season-2/"))
     }
 
     @Test

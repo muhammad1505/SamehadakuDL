@@ -33,4 +33,18 @@ class AcefileUrlParserTest {
             AcefileUrlParser.mirrorUrl("123"),
         )
     }
+
+    @Test
+    fun `decodes the google drive id behind a free mirror`() {
+        assertEquals(
+            "1LRvXMguOBXm6Nh-ubzTrTr03jEfO19c_",
+            AcefileUrlParser.driveFileId("MUxSdlhNZ3VPQlhtNk5oLXVielRyVHIwM2pFZk8xOWNf"),
+        )
+    }
+
+    @Test
+    fun `ignores empty or non id codes`() {
+        assertNull(AcefileUrlParser.driveFileId(""))
+        assertNull(AcefileUrlParser.driveFileId("not base64 at all!"))
+    }
 }

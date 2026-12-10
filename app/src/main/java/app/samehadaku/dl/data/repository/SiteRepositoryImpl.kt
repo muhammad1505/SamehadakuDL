@@ -11,6 +11,7 @@ import app.samehadaku.dl.data.network.NetworkUnavailableException
 import app.samehadaku.dl.data.parser.DownloadLinkParser
 import app.samehadaku.dl.data.parser.AnimeDetailParser
 import app.samehadaku.dl.data.parser.EpisodeListParser
+import app.samehadaku.dl.data.parser.EpisodeSitemapParser
 import app.samehadaku.dl.data.parser.ReleaseScheduleParser
 import app.samehadaku.dl.data.parser.SamehadakuCatalogParser
 import app.samehadaku.dl.data.parser.SearchResultParser
@@ -44,10 +45,18 @@ class SiteRepositoryImpl @Inject constructor(
 
     private data class WorkingMirror(val url: String, val savedAt: Long)
 
+    private data class CachedSitemap(
+        val episodes: List<Episode>,
+        val savedAt: Long,
+    )
+
     private val linkCache = ConcurrentHashMap<String, CachedLinks>()
 
     /** Episode page that last produced usable links when it was not the URL's own host. */
     private val mirrorCache = ConcurrentHashMap<String, WorkingMirror>()
+
+    /** Sitemap episode history, so reopening a detail page does not re-read the XML. */
+    private val sitemapCache = ConcurrentHashMap<String, CachedSitemap>()
 
     override suspend fun detectEpisodes(url: String): DetectionResult {
         val input = UrlUtils.normalizeInput(url)
@@ -161,7 +170,7 @@ class SiteRepositoryImpl @Inject constructor(
             UrlUtils.lastPathSegment(input)
         }
 
-        val complete = fillEpisodeGaps(episodes, resolvedPage.finalUrl, animeSlug)
+        val complete = completeEpisodeList(episodes, resolvedPage.finalUrl, animeSlug)
         Timber.i(
             "Detected %d episode(s) for %s via %s",
             complete.size,
@@ -178,34 +187,59 @@ class SiteRepositoryImpl @Inject constructor(
     }
 
     /**
-     * The site's cached episode list sometimes loses entries, which showed up as
-     * episodes jumping from 13 to 16 in the app. When the numbers are not
-     * contiguous, the other mirrors are read once and the missing entries are
-     * filled in; a list without holes is returned untouched and costs no request.
+     * Anime pages only render their newest episodes (the active domain caps the list
+     * at 100). When the page came from an older mirror its list can also be stale, so
+     * the active domain is merged first, then the WordPress sitemap supplies older
+     * posts and any hole the visible list dropped.
      */
-    private suspend fun fillEpisodeGaps(
+    private suspend fun completeEpisodeList(
         episodes: List<Episode>,
         pageUrl: String,
         animeSlug: String,
     ): List<Episode> {
-        if (episodes.size < 2) return episodes
-        val known = episodes.map { it.number }.toSet()
-        val first = episodes.minOf { it.number }
-        val last = episodes.maxOf { it.number }
-        if (known.size >= last - first + 1) return episodes
+        var merged = episodes.distinctBy { it.number }.sortedBy { it.number }
+        val pageHost = UrlUtils.hostOf(pageUrl)
+        if (!SiteMirrors.ACTIVE_HOST.equals(pageHost, ignoreCase = true)) {
+            val current = activeAnimeEpisodes(pageUrl, animeSlug)
+            if (current.isNotEmpty()) {
+                val before = merged.size
+                merged = mergeEpisodes(merged, current)
+                if (merged.size > before) {
+                    Timber.i(
+                        "Active domain added %d episode(s) for %s",
+                        merged.size - before,
+                        animeSlug,
+                    )
+                }
+            }
+        }
 
-        val sources = SiteMirrors.candidates(pageUrl).toMutableList()
-        if (sources.isEmpty()) return episodes
-        for (source in sources.take(MAX_GAP_MIRRORS)) {
-            val parsed = try {
-                val page = fetcher.fetch(source, referer = UrlUtils.siteRoot(source))
-                EpisodeListParser.parse(page.html, page.finalUrl)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
+        if (needsEpisodeHistory(merged) || merged.size == EPISODE_PAGE_CAP) {
+            // The sitemap can contain typo slugs such as `one-piece-episode-2800`
+            // for episode 280, so only numbers up to the page's own newest episode
+            // are used; older posts are the reason this fallback runs.
+            val newest = merged.maxOf { it.number }
+            val sitemap = sitemapEpisodes(pageUrl, animeSlug)
+                .filter { it.number in 1..newest }
+            if (sitemap.isNotEmpty()) {
+                val before = merged.size
+                merged = mergeEpisodes(merged, sitemap)
+                Timber.i(
+                    "Sitemap for %s added %d episode(s), total %d",
+                    animeSlug,
+                    merged.size - before,
+                    merged.size,
+                )
+            }
+        }
+
+        if (!needsEpisodeHistory(merged)) return merged
+        for (source in SiteMirrors.candidates(pageUrl)) {
+            if (UrlUtils.hostOf(source)?.equals(SiteMirrors.ACTIVE_HOST, true) == true) {
                 continue
             }
-            if (parsed.isEmpty()) continue
+            val parsed = episodesFrom(source, animeSlug) ?: continue
+            val known = merged.map { it.number }.toSet()
             val missing = parsed.filter { it.number !in known }
             if (missing.isEmpty()) continue
             Timber.i(
@@ -214,9 +248,137 @@ class SiteRepositoryImpl @Inject constructor(
                 missing.map { it.number },
                 source,
             )
-            return (episodes + missing).distinctBy { it.number }.sortedBy { it.number }
+            merged = mergeEpisodes(merged, missing)
+            if (!needsEpisodeHistory(merged)) return merged
         }
-        return episodes
+        return merged
+    }
+
+    /** Merge the active domain's anime page even when the input mirror looks complete. */
+    private suspend fun activeAnimeEpisodes(pageUrl: String, animeSlug: String): List<Episode> {
+        val path = try {
+            URI(pageUrl).path.orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        if (path.trim('/').startsWith("anime/")) {
+            val direct = "https://${SiteMirrors.ACTIVE_HOST}${path.removeSuffix("/")}/"
+            episodesFrom(direct, animeSlug)?.let { return it }
+        }
+        // A different slug family (`ao-ashi-season-2` vs `ao-ashi-s2`) cannot be
+        // reached by swapping the host; search the active domain instead.
+        val page = animePageBySearch(SiteMirrors.ACTIVE_HOST, animeSlug) ?: return emptyList()
+        return EpisodeListParser.parse(page.html, page.finalUrl)
+            .filter { episodeBelongsToAnime(it, animeSlug) }
+    }
+
+    /** Episode list of [source], or null when the page belongs to another anime. */
+    private suspend fun episodesFrom(source: String, animeSlug: String): List<Episode>? {
+        val page = try {
+            fetcher.fetch(source, referer = UrlUtils.siteRoot(source))
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            return null
+        }
+        val pageSlug = UrlUtils.lastPathSegment(page.finalUrl)
+        if (!Names.sameAnime(pageSlug, animeSlug)) {
+            Timber.i("Skip episode mirror %s: different anime", page.finalUrl)
+            return null
+        }
+        return EpisodeListParser.parse(page.html, page.finalUrl)
+            .takeIf { it.isNotEmpty() }
+            ?.filter { episodeBelongsToAnime(it, animeSlug) }
+    }
+
+    /** Missing leading episodes or an internal hole both mean the page is partial. */
+    private fun needsEpisodeHistory(episodes: List<Episode>): Boolean {
+        if (episodes.size < 2) return false
+        val known = episodes.map { it.number }.toSet()
+        val first = episodes.minOf { it.number }
+        val last = episodes.maxOf { it.number }
+        return first > 1 || known.size < last - first + 1
+    }
+
+    private fun mergeEpisodes(
+        current: List<Episode>,
+        extra: List<Episode>,
+    ): List<Episode> = (current + extra)
+        .distinctBy { it.number }
+        .sortedBy { it.number }
+
+    /**
+     * Reads the WordPress post sitemap, preferring the active domain because its
+     * index still contains older posts. Sitemap files are not strictly ordered, so
+     * every file is read; stopping at the first match would miss the rest.
+     */
+    private suspend fun sitemapEpisodes(pageUrl: String, animeSlug: String): List<Episode> {
+        val host = UrlUtils.hostOf(pageUrl) ?: return emptyList()
+        val key = "$host/$animeSlug"
+        sitemapCache[key]?.let { cached ->
+            if (System.currentTimeMillis() - cached.savedAt < CACHE_TTL_MS) {
+                return cached.episodes
+            }
+            sitemapCache.remove(key)
+        }
+
+        val hosts = buildList {
+            add(SiteMirrors.ACTIVE_HOST)
+            add(host)
+            addAll(SiteMirrors.knownHosts())
+        }.distinct()
+        for (sitemapHost in hosts) {
+            val postSitemaps = postSitemaps(sitemapHost)
+            if (postSitemaps.isEmpty()) continue
+
+            val found = linkedMapOf<Int, Episode>()
+            var readablePages = 0
+            for (sitemapUrl in postSitemaps) {
+                val page = try {
+                    fetcher.fetch(sitemapUrl, referer = "https://$sitemapHost/")
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    continue
+                }
+                readablePages++
+                for (episode in EpisodeSitemapParser.episodes(page.html, animeSlug)) {
+                    found.putIfAbsent(episode.number, episode)
+                }
+            }
+            if (readablePages == 0) continue
+            val episodes = found.values.sortedBy { it.number }
+            if (episodes.isNotEmpty()) {
+                sitemapCache[key] = CachedSitemap(episodes, System.currentTimeMillis())
+                return episodes
+            }
+        }
+        return emptyList()
+    }
+
+    private suspend fun postSitemaps(host: String): List<String> {
+        val index = try {
+            fetcher.fetch(
+                "https://$host/wp-sitemap.xml",
+                referer = "https://$host/",
+            ).html
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Timber.d(error, "Sitemap index unavailable at %s", host)
+            return emptyList()
+        }
+        return EpisodeSitemapParser.urls(index)
+            .filter(::isPostSitemap)
+            .distinct()
+            .take(MAX_SITEMAP_FILES)
+    }
+
+    /** WordPress post sitemaps are named `post-sitemap*.xml` or `wp-sitemap-posts-post-*.xml`. */
+    private fun isPostSitemap(url: String): Boolean {
+        val name = UrlUtils.lastPathSegment(url).lowercase()
+        return name.startsWith("post-sitemap") ||
+            name.startsWith("wp-sitemap-posts-post-")
     }
 
     override suspend fun searchAnime(query: String): List<AnimeSearchResult> {
@@ -330,7 +492,7 @@ class SiteRepositoryImpl @Inject constructor(
      */
     suspend fun loadCatalog(mode: CatalogMode, page: Int = 1): List<AnimeSearchResult> {
         val path = if (page > 1) "/anime/page/$page/" else "/anime/"
-        for (host in SiteMirrors.orderedHosts()) {
+        for (host in SiteMirrors.catalogHosts()) {
             val url = "https://$host$path?status=&type=&order=${mode.samehadakuOrder}"
             try {
                 val fetched = fetcher.fetch(url, referer = "https://$host/")
@@ -372,32 +534,32 @@ class SiteRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Reads the episode page from its own domain, remembering a mirror that already
-     * served this episode. Mirrors are tried when the page cannot be read or carries no
-     * download links at all.
-     *
-     * `.li` pages often list fewer servers (sometimes only Gofile) than the canonical
-     * `.how` page for the same episode. When the input URL is not on a primary host,
-     * every adapted primary candidate is read too and the richest link set wins, so
-     * the quality screen shows the same hosts regardless of which mirror the user
-     * copied the URL from.
-     */
-    /**
-     * Reads the episode page and hands back its embed player. The page is fetched on
-     * its own host only: a mirror's iframe would point at another host's player and
-     * could be dead, so the streaming screen opens exactly what the page serves.
+     * Reads the episode page and hands back its embed player. The selected host is
+     * tried first; when it is unreachable the same episode is read from the known
+     * mirrors, so a moved or temporarily dead domain does not disable streaming.
      */
     override suspend fun loadStreamSource(episodeUrl: String): StreamSource? {
-        val page = try {
-            fetcher.fetch(episodeUrl, referer = UrlUtils.siteRoot(episodeUrl))
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: Exception) {
-            Timber.d(error, "Player tidak terbaca untuk %s", episodeUrl)
+        var page: FetchedPage? = null
+        var lastError: Exception? = null
+        val sources = (listOf(episodeUrl) + SiteMirrors.candidates(episodeUrl))
+            .distinctBy { UrlUtils.normalizeUrl(it) }
+        for (source in sources) {
+            try {
+                page = fetcher.fetch(source, referer = UrlUtils.siteRoot(source))
+                break
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                lastError = lastError ?: error
+                Timber.d(error, "Player tidak terbaca untuk %s", source)
+            }
+        }
+        val fetched = page ?: run {
+            Timber.d(lastError, "Player tidak tersedia untuk %s", episodeUrl)
             return null
         }
-        val servedUrl = page.finalUrl.ifBlank { episodeUrl }
-        val player = StreamPlayerParser.parse(page.html, servedUrl)
+        val servedUrl = fetched.finalUrl.ifBlank { episodeUrl }
+        val player = StreamPlayerParser.parse(fetched.html, servedUrl)
         // The download hosts carry the actual video file, so the player screen can
         // open the same servers the downloader uses instead of the episode page.
         val hostLinks = withTimeoutOrNull(STREAM_LOOKUP_TIMEOUT_MS) {
@@ -780,8 +942,10 @@ class SiteRepositoryImpl @Inject constructor(
         const val RICH_LINKS_THRESHOLD = 3
         const val STREAM_ENRICH_TIMEOUT_MS = 15_000L
         const val MIN_SEARCH_LENGTH = 2
-        /** Extra page reads allowed to fill holes in a cached episode list. */
-        const val MAX_GAP_MIRRORS = 2
+        /** Anime pages render at most 100 episodes, so a full page may be truncated. */
+        const val EPISODE_PAGE_CAP = 100
+        /** Sitemap pages allowed for a complete episode history (WordPress posts). */
+        const val MAX_SITEMAP_FILES = 12
         const val MAX_SEARCH_MIRRORS = 3
         const val MAX_SCHEDULE_MIRRORS = 3
     }

@@ -5,7 +5,7 @@ import java.net.URI
 /**
  * Known Samehadaku hosts and how a page moves between them.
  *
- * `samehadaku.li` is the domain the site serves today; every other host here is
+ * `v2.samehadaku.how` is the domain the site serves today; every other host here is
  * a mirror, so it always comes first and is the default when no host is known.
  *
  * There are two URL families:
@@ -23,30 +23,40 @@ import java.net.URI
 object SiteMirrors {
 
     /** The domain that currently serves the site; everything else is a mirror. */
-    const val ACTIVE_HOST = "samehadaku.li"
+    const val ACTIVE_HOST = "v2.samehadaku.how"
 
     /** Canonical-path Samehadaku domains; they carry the fullest server list. */
     private val PRIMARY_HOSTS = listOf(
-        "v2.samehadaku.how",
+        ACTIVE_HOST,
         "samehadaku.how",
     )
 
-    /** WordPress owner of the current domain, using the `-subtitle-indonesia` path. */
+    /** Old WordPress mirror, still kept for its `-subtitle-indonesia` episode path. */
     private val WORDPRESS_HOSTS = listOf(
-        ACTIVE_HOST,
+        "samehadaku.li",
     )
 
     /**
      * Host that last served a page in this session. The site moves between domains,
-     * so whichever host worked is tried first instead of a fixed order; a host that
-     * redirects to a new domain is remembered as well, which keeps the catalogue and
-     * search working without a new build.
+     * so search and detail reads try whichever host worked first; a host that
+     * redirects to a new domain is remembered as well, which keeps the site working
+     * without a new build.
      */
     @Volatile
     private var servingHost: String? = null
 
     /** Every live host, the domain in use first; used for site-wide pages such as search. */
-    fun knownHosts(): List<String> = WORDPRESS_HOSTS + PRIMARY_HOSTS
+    fun knownHosts(): List<String> = PRIMARY_HOSTS + WORDPRESS_HOSTS
+
+    /**
+     * Catalog pages keep the active domain first even when another mirror happened to
+     * answer search earlier. A discovered host is appended as a last resort instead of
+     * permanently replacing the current domain.
+     */
+    fun catalogHosts(): List<String> = buildList {
+        addAll(knownHosts())
+        servingHost?.let { add(it) }
+    }.distinct()
 
     /**
      * Hosts in the order worth trying now: the one that last worked, then the known
@@ -121,6 +131,12 @@ object SiteMirrors {
                 for (wordpress in WORDPRESS_HOSTS) {
                     result += "https://$wordpress$episodePath$query"
                 }
+            } else if (isAnimePath(path)) {
+                // Anime pages share `/anime/<slug>/` on both families, so the older
+                // mirror can still provide episodes the active domain does not list.
+                for (wordpress in WORDPRESS_HOSTS) {
+                    result += "https://$wordpress$path$query"
+                }
             }
         }
         return result.toList()
@@ -166,6 +182,13 @@ object SiteMirrors {
         }
         return null
     }
+
+    /** `/anime/<slug>/` has the same shape on the canonical and WordPress mirrors. */
+    private fun isAnimePath(path: String): Boolean =
+        path.trim('/').split('/').let { parts ->
+            parts.size >= 2 && parts[0].equals("anime", ignoreCase = true) &&
+                parts[1].isNotBlank()
+        }
 
     private fun queryOf(uri: URI): String = uri.rawQuery?.let { "?$it" }.orEmpty()
 

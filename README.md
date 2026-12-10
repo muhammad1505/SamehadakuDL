@@ -1227,6 +1227,21 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   situs meloncat (misalnya 13 langsung ke 16), aplikasi membaca halaman anime di
   mirror dan mengisi nomor yang tidak ada sebelum daftar ditampilkan.
 
+## Rilis 2.7.58
+
+- **Beranda Samehadaku mengikuti domain aktif**: katalog kini membaca
+  `v2.samehadaku.how` lebih dulu dan mengenali kartu model barunya, sehingga
+  daftar anime tidak kosong atau tertinggal di domain lama. Mirror lama tetap
+  dipakai sebagai cadangan.
+- **Server Acefile kembali bisa diputar**: Acefile yang hanya memberikan kode
+  mirror kini diselesaikan ke berkas Google Drive, sehingga episode tidak lagi
+  dianggap hanya bisa diunduh lewat login.
+- **Daftar episode detail anime lengkap**: bila daftar dari satu mirror belum
+  lengkap, episode dari mirror lain ikut digabung. Daftar yang terlihat
+  terpotong—misalnya hanya 100 episode terbaru atau meloncat dari 13 ke
+  16—dilengkapi dari sitemap situs. Anime pendek yang daftarnya sudah utuh tidak
+  memicu pembacaan sitemap.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
