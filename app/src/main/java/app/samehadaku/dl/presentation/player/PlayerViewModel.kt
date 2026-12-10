@@ -570,7 +570,7 @@ class PlayerViewModel @Inject constructor(
         if (streamSource) {
             positions.saveStreamInBackground(
                 streamUrl,
-                streamTitle(streamUrl),
+                StreamTitles.of(streamUrl),
                 positionMs,
                 durationMs,
             )
