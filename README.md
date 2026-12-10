@@ -1182,6 +1182,22 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   server atau satu resolusi, panel Server menyebutkannya jelas supaya tidak terlihat
   seperti pemilih yang rusak.
 
+## Rilis 2.7.55
+
+- **Domain situs mengikuti alamat baru**: aplikasi kini memakai `samehadaku.li`
+  sebagai domain utama, dengan `v2.samehadaku.how` sebagai mirror cadangan.
+- **Server tidak lagi tinggal Gofile**: halaman di domain baru sering hanya memuat
+  satu tautan unduhan, jadi aplikasi mencari episode yang sama di mirror dan
+  menggabungkan daftar servernya. Nama musim yang ditulis berbeda (`2nd Season`
+  dan `Season 2`) kini dikenali sebagai anime yang sama, dan pencarian di mirror
+  mencoba kata kunci yang lebih pendek karena judul panjang tidak ditemukan.
+- **Cover "Lanjut Nonton" untuk streaming**: kartu riwayat menonton episode
+  streaming sekarang menampilkan poster anime, bukan kotak kosong, karena cover
+  diambil dari halaman anime di tautan episodenya.
+- **Pilihan yang tidak tersedia dimatikan**: chip resolusi hanya bisa diketuk bila
+  memang ada resolusi lain dan tidak ada perpindahan server yang sedang berjalan,
+  sehingga tidak ada lagi ketukan yang berujung pesan error.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

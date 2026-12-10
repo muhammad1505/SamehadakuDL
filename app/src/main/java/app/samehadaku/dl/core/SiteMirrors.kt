@@ -5,11 +5,12 @@ import java.net.URI
 /**
  * Known Samehadaku hosts and how a page moves between them.
  *
- * `v2.samehadaku.how` is the domain the site serves today; every other host here is
+ * `samehadaku.li` is the domain the site serves today; every other host here is
  * a mirror, so it always comes first and is the default when no host is known.
  *
  * There are two URL families:
- *  - [PRIMARY_HOSTS] use the canonical WordPress episode path (`/slug-episode-5/`).
+ *  - [PRIMARY_HOSTS] use the canonical WordPress episode path (`/slug-episode-5/`)
+ *    and usually list more download servers (`.how`).
  *  - [WORDPRESS_HOSTS] use the newer permalink (`/slug-episode-5-subtitle-indonesia/`)
  *    and occasionally a different anime slug (`ao-ashi-season-2` vs `ao-ashi-s2`).
  *
@@ -22,17 +23,17 @@ import java.net.URI
 object SiteMirrors {
 
     /** The domain that currently serves the site; everything else is a mirror. */
-    const val ACTIVE_HOST = "v2.samehadaku.how"
+    const val ACTIVE_HOST = "samehadaku.li"
 
-    /** Path-compatible Samehadaku domains: the active one first, then mirrors. */
+    /** Canonical-path Samehadaku domains; they carry the fullest server list. */
     private val PRIMARY_HOSTS = listOf(
-        ACTIVE_HOST,
+        "v2.samehadaku.how",
         "samehadaku.how",
     )
 
-    /** WordPress mirror with a different episode permalink, most reliable first. */
+    /** WordPress owner of the current domain, using the `-subtitle-indonesia` path. */
     private val WORDPRESS_HOSTS = listOf(
-        "samehadaku.li",
+        ACTIVE_HOST,
     )
 
     /**
@@ -44,8 +45,8 @@ object SiteMirrors {
     @Volatile
     private var servingHost: String? = null
 
-    /** Every live host, most reliable first; used for site-wide pages such as search. */
-    fun knownHosts(): List<String> = PRIMARY_HOSTS + WORDPRESS_HOSTS
+    /** Every live host, the domain in use first; used for site-wide pages such as search. */
+    fun knownHosts(): List<String> = WORDPRESS_HOSTS + PRIMARY_HOSTS
 
     /**
      * Hosts in the order worth trying now: the one that last worked, then the known

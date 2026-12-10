@@ -2812,9 +2812,14 @@ private fun ColumnScope.ServerTab(
             Text("Resolusi", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 resolutions.forEach { item ->
+                    // Only a quality that can actually be switched to is offered: with a
+                    // single resolution there is nothing to pick, and while another
+                    // stream is resolving a second tap would fight it.
+                    val switchable = resolutions.size > 1 && !busy
                     GridChip(
                         text = item,
                         selected = item == resolution,
+                        enabled = switchable,
                         // Picking a quality switches the video, not just the list.
                         onClick = {
                             resolution = item
@@ -2829,7 +2834,7 @@ private fun ColumnScope.ServerTab(
                 // look like a broken picker.
                 Text(
                     text = "Situs hanya menyediakan resolusi ${resolutions.first()} " +
-                        "untuk episode ini.",
+                        "untuk episode ini, jadi pilihan lain dimatikan.",
                     color = TextMuted,
                     style = MaterialTheme.typography.labelSmall,
                 )
@@ -3828,11 +3833,12 @@ private fun GridChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -3852,7 +3858,12 @@ private fun GridChip(
         ) {
             Text(
                 text = text,
-                color = if (selected) playerAccent else TextPrimary,
+                // A chip that cannot be picked is dimmed instead of looking tappable.
+                color = when {
+                    !enabled -> TextSecondary.copy(alpha = 0.45f)
+                    selected -> playerAccent
+                    else -> TextPrimary
+                },
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,

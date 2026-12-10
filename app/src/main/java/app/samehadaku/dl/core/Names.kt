@@ -46,6 +46,9 @@ object Names {
     fun normalizedAnimeKey(raw: String): String {
         val cleaned = raw
             .lowercase(Locale.ROOT)
+            // `2nd season` is how the newer domain spells what the canonical one writes
+            // as `season 2`; without this the two hosts never recognise each other.
+            .replace(Regex("\\b(\\d+)(?:st|nd|rd|th)\\s*[-_.]?\\s*season\\b"), " s$1 ")
             .replace(Regex("\\bseason\\s*[-_.]?\\s*(\\d+)\\b"), " s$1 ")
             .replace(Regex("\\bs\\s*[-_.]?\\s*(\\d+)\\b"), " s$1 ")
             .replace(Regex("\\bsub(?:title)?\\s*[-_.]?\\s*(?:indo|indonesia)\\b"), " ")

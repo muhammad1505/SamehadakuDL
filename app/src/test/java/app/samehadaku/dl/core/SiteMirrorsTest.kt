@@ -54,6 +54,17 @@ class SiteMirrorsTest {
     }
 
     @Test
+    fun `current domain is the one offered first`() {
+        assertEquals("samehadaku.li", SiteMirrors.ACTIVE_HOST)
+        assertEquals("samehadaku.li", SiteMirrors.knownHosts().first())
+        assertTrue(
+            SiteMirrors.candidates(
+                "https://samehadaku.li/ao-ashi-season-2-episode-5-subtitle-indonesia/",
+            ).contains("https://v2.samehadaku.how/ao-ashi-season-2-episode-5/"),
+        )
+    }
+
+    @Test
     fun `only live hosts are advertised`() {
         val hosts = SiteMirrors.knownHosts()
         assertTrue("v2.samehadaku.how" in hosts)

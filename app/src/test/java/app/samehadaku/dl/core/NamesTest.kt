@@ -27,6 +27,18 @@ class NamesTest {
     }
 
     @Test
+    fun `ordinal season spelling describes the same anime`() {
+        assertTrue(
+            Names.sameAnime(
+                "kikansha-no-mahou-wa-tokubetsu-desu-2nd-season",
+                "kikansha-no-mahou-wa-tokubetsu-desu-season-2",
+            ),
+        )
+        assertTrue(Names.sameAnime("black-clover-2nd-season", "black-clover-season-2"))
+        assertFalse(Names.sameAnime("black-clover-2nd-season", "black-clover-season-3"))
+    }
+
+    @Test
     fun `normalization removes page title noise`() {
         assertEquals(
             "ao ashi s2",

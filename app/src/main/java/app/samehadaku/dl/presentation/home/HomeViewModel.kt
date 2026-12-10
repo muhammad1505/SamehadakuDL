@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SessionStore
+import app.samehadaku.dl.core.SiteMirrors
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.download.DownloadQueue
 import app.samehadaku.dl.data.playback.PlaybackPositionStore
@@ -103,12 +104,20 @@ class HomeViewModel @Inject constructor(
             positions.recent().collect { history ->
                 val entry = history.firstOrNull { it.positionMs > 0L }
                 _state.update { it.copy(continueWatching = entry) }
-                // A streamed episode has no folder; its title is the cover name.
-                val name = entry?.let { if (it.isStream) it.title else it.folderName }
-                if (name != null && name != continueCoverName) {
-                    continueCoverName = name
-                    val cover = coverRepository.load(Names.toSlug(name))
-                    if (continueCoverName == name) {
+                val coverSlug = entry?.let { progress ->
+                    if (progress.isStream) {
+                        // The episode URL knows the anime page; its title carries the
+                        // episode number, which no `/anime/` page answers for.
+                        SiteMirrors.episodeRef(progress.episodeUrl)?.animeSlug
+                            ?: Names.toSlug(progress.title)
+                    } else {
+                        Names.toSlug(progress.folderName)
+                    }
+                }
+                if (!coverSlug.isNullOrBlank() && coverSlug != continueCoverName) {
+                    continueCoverName = coverSlug
+                    val cover = coverRepository.load(coverSlug)
+                    if (continueCoverName == coverSlug) {
                         _state.update { it.copy(continueCover = cover) }
                     }
                 }

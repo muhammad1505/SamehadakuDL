@@ -415,8 +415,10 @@ class SiteRepositoryImpl @Inject constructor(
         var verification: NeedsVerificationException? = null
         var best: DownloadLinks? = null
         var bestSource: String? = null
+        val tried = linkedSetOf<String>()
 
         suspend fun trySource(source: String) {
+            if (!tried.add(UrlUtils.normalizeUrl(source))) return
             val page = try {
                 fetcher.fetchDownloadLinksPage(source)
             } catch (cancellation: CancellationException) {
@@ -458,12 +460,17 @@ class SiteRepositoryImpl @Inject constructor(
         }
 
         val bestHost = bestSource?.let { UrlUtils.hostOf(it) }
-        if (!ownIsPrimary && (best == null || !SiteMirrors.isPrimaryHost(bestHost))) {
+        // The current domain often lists a single host; the canonical pages carry the
+        // full server table. A thin page is therefore treated like a missing one.
+        val thin = best == null || best!!.weight() < RICH_LINKS_THRESHOLD
+        if (thin || (!ownIsPrimary && !SiteMirrors.isPrimaryHost(bestHost))) {
             // Both adapted primary paths failed, usually because this anime uses a
             // different slug there. Find the episode through the mirror's search.
             for (source in searchDerivedEpisodeUrls(
                 episodeUrl = episodeUrl,
-                hosts = SiteMirrors.primaryHosts(),
+                hosts = SiteMirrors.knownHosts().filterNot { host ->
+                    host.equals(ownHost, ignoreCase = true)
+                },
             )) {
                 trySource(source)
             }
@@ -589,6 +596,31 @@ class SiteRepositoryImpl @Inject constructor(
     private suspend fun animePageBySearch(host: String, animeSlug: String): FetchedPage? {
         val term = Names.fromSlug(animeSlug)
         if (term.isBlank()) return null
+        for (query in searchQueries(term)) {
+            val page = animePageFromSearch(host, animeSlug, query) ?: continue
+            return page
+        }
+        return null
+    }
+
+    /**
+     * The site search returns nothing useful for a long, exact title. The full name is
+     * tried first, then shorter queries built from it (the newest domain spells a
+     * season as `2nd season`, which the canonical host writes as `season 2`).
+     */
+    private fun searchQueries(term: String): List<String> {
+        val words = term.split(' ').filter { it.isNotBlank() }
+        val queries = linkedSetOf(term)
+        if (words.size > 3) queries += words.take(3).joinToString(" ")
+        if (words.size > 2) queries += words.take(2).joinToString(" ")
+        return queries.toList()
+    }
+
+    private suspend fun animePageFromSearch(
+        host: String,
+        animeSlug: String,
+        term: String,
+    ): FetchedPage? {
         val results = searchOnHost(host, term)
         if (results.isEmpty()) {
             Timber.i("Mirror search %s for %s returned no result", host, animeSlug)
@@ -700,6 +732,9 @@ class SiteRepositoryImpl @Inject constructor(
         const val STREAM_LOOKUP_TIMEOUT_MS = 20_000L
         /** Below this, the server list is treated as thin and the mirrors are asked. */
         const val MIN_STREAM_SERVERS = 3
+
+        /** A page that lists fewer links than this is enriched from the other hosts. */
+        const val RICH_LINKS_THRESHOLD = 3
         const val STREAM_ENRICH_TIMEOUT_MS = 15_000L
         const val MIN_SEARCH_LENGTH = 2
         const val MAX_SEARCH_MIRRORS = 3
