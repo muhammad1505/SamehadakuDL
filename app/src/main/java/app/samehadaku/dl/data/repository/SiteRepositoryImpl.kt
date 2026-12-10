@@ -388,7 +388,7 @@ class SiteRepositoryImpl @Inject constructor(
             if (extra.isNotEmpty()) {
                 Timber.i("Stream: %d server dari halaman, %d dari mirror", hostLinks.size, extra.size)
             }
-            (hostLinks + extra).distinctBy { it.url }
+            streamPicker.ordered((hostLinks + extra).distinctBy { it.url })
         } else {
             hostLinks
         }

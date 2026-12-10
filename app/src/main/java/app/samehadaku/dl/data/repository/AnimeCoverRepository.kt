@@ -3,8 +3,10 @@ package app.samehadaku.dl.data.repository
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import app.samehadaku.dl.core.KuramanimeUrls
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SiteMirrors
+import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.network.HtmlFetcher
 import app.samehadaku.dl.data.network.HttpClientFactory
 import app.samehadaku.dl.data.parser.AnimeCoverParser
@@ -75,6 +77,31 @@ class AnimeCoverRepository @Inject constructor(
         cache.clear()
         misses.clear()
         diskDir.listFiles()?.forEach { file -> runCatching { file.delete() } }
+    }
+
+    /**
+     * Poster for a page outside the Samehadaku mirrors (Kuramanime). The anime slug
+     * alone is not enough there because the page also needs its numeric id, and the
+     * episode page itself carries the series poster in its `og:image`.
+     */
+    suspend fun loadPageCover(url: String): Bitmap? {
+        val key = "kuramanime-" + (
+            KuramanimeUrls.animeRef(url)?.id ?: Names.toSlug(url).take(48)
+        )
+        cache[key]?.let { return it }
+        if (key in misses) return null
+
+        val cover = withContext(Dispatchers.IO) {
+            readFromDisk(key) ?: gate.withPermit {
+                runCatching {
+                    val page = fetcher.fetch(url, referer = UrlUtils.siteRoot(url))
+                    AnimeCoverParser.parse(page.html, page.finalUrl)
+                        ?.let { imageUrl -> loadImage(imageUrl, page.finalUrl) }
+                }.getOrNull()?.also { saveToDisk(key, it) }
+            }
+        }
+        if (cover == null) misses += key else cache[key] = cover
+        return cover
     }
 
     /** Loads a poster URL that was already extracted from a schedule/search card. */

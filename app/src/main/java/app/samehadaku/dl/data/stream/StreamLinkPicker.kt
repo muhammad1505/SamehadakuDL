@@ -43,21 +43,32 @@ class StreamLinkPicker @Inject constructor(
     /** Streamable links ordered by the saved quality preference, best first. */
     suspend fun candidates(links: DownloadLinks?): List<StreamHostLink> {
         if (links == null || links.isEmpty) return emptyList()
-        val preference = runCatching { settings.currentQualityPreference() }.getOrNull()
-        val all = mutableListOf<Pair<StreamHostLink, VideoFormat>>()
+        val all = mutableListOf<StreamHostLink>()
         for ((format, resolutions) in links.data) {
             for ((resolution, hosts) in resolutions) {
                 for ((host, url) in hosts) {
                     if (host !in STREAMABLE_HOSTS) continue
-                    all += StreamHostLink(host, format, resolution, url) to format
+                    all += StreamHostLink(host, format, resolution, url)
                 }
             }
         }
-        return all.sortedWith(
-            compareBy<Pair<StreamHostLink, VideoFormat>> { rank(it.first, preference) }
-                .thenBy { resolutionRank(it.first.resolution) }
-                .thenBy { formatRank(it.second) },
-        ).map { it.first }
+        return ordered(all)
+    }
+
+    /**
+     * Sorts a list that was merged from several pages. The merged list used to keep
+     * the first page's Gofile rows in front, so the player always started on Gofile
+     * even when a mirror offered Pixeldrain for the same quality.
+     */
+    suspend fun ordered(links: List<StreamHostLink>): List<StreamHostLink> {
+        if (links.size < 2) return links
+        val preference = runCatching { settings.currentQualityPreference() }.getOrNull()
+        return links.sortedWith(
+            compareBy<StreamHostLink> { rank(it, preference) }
+                .thenBy { resolutionRank(it.resolution) }
+                .thenBy { hostRank(it.host) }
+                .thenBy { formatRank(it.format) },
+        )
     }
 
     /**
@@ -106,20 +117,35 @@ class StreamLinkPicker @Inject constructor(
         return null
     }
 
-    /** Lower is better: the saved preference first, then a familiar resolution/host. */
+    /** Lower is better: the saved resolution/format first. */
     private fun rank(link: StreamHostLink, preference: QualityPreference?): Int {
         if (preference == null) return PREFERENCE_NONE
         val sameResolution = link.resolution == preference.resolution
-        val sameHost = link.host == preference.host
         val sameFormat = link.format == preference.format
         return when {
-            sameFormat && sameResolution && sameHost -> 0
-            sameResolution && sameHost -> 1
-            sameResolution && sameFormat -> 2
-            sameResolution -> 3
-            sameHost -> 4
+            sameResolution && sameFormat -> 0
+            sameResolution -> 1
+            sameFormat -> 2
             else -> PREFERENCE_NONE
         }
+    }
+
+    /**
+     * Direct file hosts answer with one redirect, while Gofile needs a token and a
+     * website request that is often rate-limited. Among equally good qualities the
+     * direct hosts therefore play first.
+     */
+    private fun hostRank(host: Host): Int = when (host) {
+        Host.PIXELDRAIN -> 0
+        Host.MEDIAFIRE -> 1
+        Host.FILEDON -> 2
+        Host.ACEFILE -> 3
+        Host.KDRIVE, Host.KTURBO -> 4
+        Host.DROPBOX -> 5
+        Host.GDRIVE -> 6
+        Host.KRAKENFILES -> 7
+        Host.GOFILE -> 8
+        else -> 9
     }
 
     private fun resolutionRank(resolution: String): Int = when (resolution) {

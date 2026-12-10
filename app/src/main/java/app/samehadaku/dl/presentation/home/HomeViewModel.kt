@@ -3,9 +3,11 @@ package app.samehadaku.dl.presentation.home
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.samehadaku.dl.core.KuramanimeUrls
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SessionStore
 import app.samehadaku.dl.core.SiteMirrors
+import app.samehadaku.dl.core.StreamTitles
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.download.DownloadQueue
 import app.samehadaku.dl.data.playback.PlaybackPositionStore
@@ -102,22 +104,45 @@ class HomeViewModel @Inject constructor(
         // freshly downloaded episode never replaces the one being watched.
         viewModelScope.launch {
             positions.recent().collect { history ->
-                val entry = history.firstOrNull { it.positionMs > 0L }
-                _state.update { it.copy(continueWatching = entry) }
-                val coverSlug = entry?.let { progress ->
+                val stored = history.firstOrNull { it.positionMs > 0L }
+                val entry = stored?.let { progress ->
+                    // Older builds could only read the last URL segment, so a
+                    // Kuramanime episode was stored as "24". Deriving the title
+                    // again from the page URL repairs the card without a rewatch.
                     if (progress.isStream) {
-                        // The episode URL knows the anime page; its title carries the
-                        // episode number, which no `/anime/` page answers for.
-                        SiteMirrors.episodeRef(progress.episodeUrl)?.animeSlug
-                            ?: Names.toSlug(progress.title)
+                        progress.copy(title = StreamTitles.of(progress.episodeUrl, progress.title))
                     } else {
-                        Names.toSlug(progress.folderName)
+                        progress
                     }
                 }
-                if (!coverSlug.isNullOrBlank() && coverSlug != continueCoverName) {
-                    continueCoverName = coverSlug
-                    val cover = coverRepository.load(coverSlug)
-                    if (continueCoverName == coverSlug) {
+                _state.update { it.copy(continueWatching = entry) }
+                val coverKey = entry?.let { progress ->
+                    if (progress.isStream) {
+                        if (KuramanimeUrls.isKuramanimeUrl(progress.episodeUrl)) {
+                            "page:${progress.episodeUrl}"
+                        } else {
+                            // The episode URL knows the anime page; its title carries the
+                            // episode number, which no `/anime/` page answers for.
+                            val slug = SiteMirrors.episodeRef(progress.episodeUrl)?.animeSlug
+                                ?: Names.toSlug(progress.title)
+                            slug.takeIf { it.isNotBlank() }?.let { "slug:$it" }
+                        }
+                    } else {
+                        Names.toSlug(progress.folderName)
+                            .takeIf { it.isNotBlank() }
+                            ?.let { "slug:$it" }
+                    }
+                }
+                if (!coverKey.isNullOrBlank() && coverKey != continueCoverName) {
+                    continueCoverName = coverKey
+                    val cover = if (entry?.isStream == true &&
+                        KuramanimeUrls.isKuramanimeUrl(entry.episodeUrl)
+                    ) {
+                        coverRepository.loadPageCover(entry.episodeUrl)
+                    } else {
+                        coverRepository.load(coverKey.substringAfter(':'))
+                    }
+                    if (continueCoverName == coverKey) {
                         _state.update { it.copy(continueCover = cover) }
                     }
                 }

@@ -1198,6 +1198,20 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   memang ada resolusi lain dan tidak ada perpindahan server yang sedang berjalan,
   sehingga tidak ada lagi ketukan yang berujung pesan error.
 
+## Rilis 2.7.56
+
+- **Judul "Lanjut Nonton" Kuramanime lengkap**: halaman episode Kuramanime yang
+  lebih baru berakhiran `/episode/24`, jadi judul yang tersimpan hanya "24" dan
+  kartu riwayat tidak menyebut nama anime. Judul kini dibaca dari slug anime dan
+  nomor episode, dan riwayat lama ikut diperbaiki tanpa perlu menonton ulang.
+- **Cover "Lanjut Nonton" Kuramanime**: poster diambil dari halaman episode
+  Kuramanime yang sedang ditonton, bukan dari halaman Samehadaku yang tidak punya
+  anime tersebut.
+- **Pixeldrain dipakai lebih dulu**: saat beberapa server menyediakan kualitas yang
+  sama, host file langsung (Pixeldrain, Mediafire, Filedon, Acefile) dicoba sebelum
+  Gofile, sehingga pemutaran tidak selalu mulai dari Gofile. Urutan gabungan dari
+  halaman utama dan mirror juga diurutkan ulang, bukan menaruh Gofile di depan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

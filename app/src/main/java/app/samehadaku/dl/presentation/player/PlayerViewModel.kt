@@ -6,7 +6,7 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.samehadaku.dl.core.Names
+import app.samehadaku.dl.core.StreamTitles
 import app.samehadaku.dl.data.download.StorageWriter
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.playback.PlaybackPositionStore
@@ -402,7 +402,7 @@ class PlayerViewModel @Inject constructor(
         }
         val entry = PlayerEntry(
             fileName = streamUrl,
-            title = streamTitle(streamUrl),
+            title = StreamTitles.of(streamUrl),
             uri = uri,
             size = 0L,
             resumeMs = positionMs.coerceAtLeast(0L),
@@ -442,13 +442,6 @@ class PlayerViewModel @Inject constructor(
     } catch (error: Exception) {
         Timber.d(error, "Stream: %s tidak bisa di-resolve", link.host.label)
         null
-    }
-
-    /** `one-piece-episode-1100` -> `One Piece Episode 1100`. */
-    private fun streamTitle(url: String): String {
-        val segment = url.substringBefore('?').trim('/').substringAfterLast('/')
-        if (segment.isBlank()) return "Streaming"
-        return Names.fromSlug(segment)
     }
 
     private fun displayName(uri: Uri): String? = runCatching {
@@ -551,7 +544,7 @@ class PlayerViewModel @Inject constructor(
             if (streamSource) {
                 positions.saveStreamInBackground(
                     streamUrl,
-                    streamTitle(streamUrl),
+                    StreamTitles.of(streamUrl),
                     positionMs,
                     durationMs,
                 )
