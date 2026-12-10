@@ -24,7 +24,14 @@ data class PlaybackProgress(
     val positionMs: Long,
     val durationMs: Long,
     val updatedAt: Long,
+    /** Episode title for a streamed episode; empty for a downloaded file. */
+    val title: String = "",
+    /** Episode page of a streamed episode; empty for a downloaded file. */
+    val episodeUrl: String = "",
 ) {
+    /** True when this progress belongs to a stream, not a downloaded file. */
+    val isStream: Boolean get() = episodeUrl.isNotBlank()
+
     /** 0..1 of the video already watched; 0 when the duration is not known yet. */
     val fraction: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -52,6 +59,8 @@ class PlaybackPositionStore @Inject constructor(
                 positionMs = position.positionMs,
                 durationMs = position.durationMs,
                 updatedAt = position.updatedAt,
+                title = position.title,
+                episodeUrl = position.episodeUrl,
             )
         }
     }
@@ -60,6 +69,64 @@ class PlaybackPositionStore @Inject constructor(
         val key = SmartStoragePolicy.key(folderName, fileName)
         val raw = runCatching { dataStore.data.first()[KEY_POSITIONS] }.getOrNull()
         return parse(raw).firstOrNull { it.key == key }?.positionMs ?: 0L
+    }
+
+    /** Where the streamed episode stopped, so "Lanjut Nonton" can resume it too. */
+    suspend fun streamPosition(episodeUrl: String): Long {
+        if (episodeUrl.isBlank()) return 0L
+        val key = SmartStoragePolicy.key(STREAM_FOLDER, episodeUrl)
+        val raw = runCatching { dataStore.data.first()[KEY_POSITIONS] }.getOrNull()
+        return parse(raw).firstOrNull { it.key == key }?.positionMs ?: 0L
+    }
+
+    /**
+     * Records a streamed episode. It lives in the same history as downloaded files
+     * under a reserved folder name, so "Lanjut Nonton" can offer either one.
+     */
+    suspend fun saveStream(
+        episodeUrl: String,
+        title: String,
+        positionMs: Long,
+        durationMs: Long = 0L,
+    ) {
+        if (episodeUrl.isBlank()) return
+        val key = SmartStoragePolicy.key(STREAM_FOLDER, episodeUrl)
+        dataStore.edit { preferences ->
+            val current = parse(preferences[KEY_POSITIONS])
+            val knownDuration = durationMs.takeIf { it > 0L }
+                ?: current.firstOrNull { it.key == key }?.durationMs
+                ?: 0L
+            val updated = (
+                current.filterNot { it.key == key } +
+                    Position(
+                        folderName = STREAM_FOLDER,
+                        fileName = episodeUrl,
+                        positionMs = positionMs.coerceAtLeast(0L),
+                        durationMs = knownDuration.coerceAtLeast(0L),
+                        updatedAt = System.currentTimeMillis(),
+                        title = title,
+                        episodeUrl = episodeUrl,
+                    )
+                )
+                .sortedByDescending { it.updatedAt }
+                .take(MAX_ENTRIES)
+            preferences[KEY_POSITIONS] = toJson(updated)
+        }
+    }
+
+    fun saveStreamInBackground(
+        episodeUrl: String,
+        title: String,
+        positionMs: Long,
+        durationMs: Long = 0L,
+    ) {
+        writeScope.launch {
+            runCatching { saveStream(episodeUrl, title, positionMs, durationMs) }
+        }
+    }
+
+    fun clearStreamInBackground(episodeUrl: String) {
+        writeScope.launch { runCatching { clear(STREAM_FOLDER, episodeUrl) } }
     }
 
     suspend fun save(
@@ -138,6 +205,8 @@ class PlaybackPositionStore @Inject constructor(
                             positionMs = item.optLong("positionMs", 0L).coerceAtLeast(0L),
                             durationMs = item.optLong("durationMs", 0L).coerceAtLeast(0L),
                             updatedAt = item.optLong("updatedAt", 0L),
+                            title = item.optString("title").trim(),
+                            episodeUrl = item.optString("episodeUrl").trim(),
                         ),
                     )
                 }
@@ -155,6 +224,8 @@ class PlaybackPositionStore @Inject constructor(
                     put("positionMs", entry.positionMs)
                     put("durationMs", entry.durationMs)
                     put("updatedAt", entry.updatedAt)
+                    if (entry.title.isNotBlank()) put("title", entry.title)
+                    if (entry.episodeUrl.isNotBlank()) put("episodeUrl", entry.episodeUrl)
                 },
             )
         }
@@ -167,12 +238,17 @@ class PlaybackPositionStore @Inject constructor(
         val positionMs: Long,
         val durationMs: Long,
         val updatedAt: Long,
+        val title: String = "",
+        val episodeUrl: String = "",
     ) {
         val key: String get() = SmartStoragePolicy.key(folderName, fileName)
     }
 
-    private companion object {
-        const val MAX_ENTRIES = 300
-        val KEY_POSITIONS = stringPreferencesKey("playback_positions")
+    companion object {
+        /** Reserved folder name for streamed episodes in the shared history. */
+        const val STREAM_FOLDER = "stream"
+
+        private const val MAX_ENTRIES = 300
+        private val KEY_POSITIONS = stringPreferencesKey("playback_positions")
     }
 }

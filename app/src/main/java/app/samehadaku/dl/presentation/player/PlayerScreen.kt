@@ -347,6 +347,7 @@ fun PlayerScreen(
     var bufferedMs by remember { mutableLongStateOf(0L) }
     var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
     var loadedUri by remember { mutableStateOf<Uri?>(null) }
+    var loadedPlaybackId by remember { mutableIntStateOf(-1) }
     var pendingResumeMs by remember { mutableLongStateOf(-1L) }
     var pendingPlayWhenReady by remember { mutableStateOf<Boolean?>(null) }
 
@@ -892,9 +893,14 @@ fun PlayerScreen(
 
     // Rebuild the media item when the episode changes or the decoder was
     // re-created; a decoder switch keeps the exact position.
-    LaunchedEffect(exoPlayer, state.uri) {
+    LaunchedEffect(exoPlayer, state.uri, state.playbackId) {
         val videoUri = state.uri ?: return@LaunchedEffect
-        val sameItem = loadedUri == videoUri && exoPlayer.mediaItemCount > 0
+        // A server switch always rebuilds the item: the same URL can come back with
+        // different headers, and the pick must never leave the previous video on
+        // screen. Only a decoder rebuild keeps the exact item.
+        val sameItem = state.playbackId == loadedPlaybackId &&
+            loadedUri == videoUri &&
+            exoPlayer.mediaItemCount > 0
         val resume = when {
             sameItem -> exoPlayer.currentPosition
             pendingResumeMs >= 0L -> pendingResumeMs
@@ -929,6 +935,7 @@ fun PlayerScreen(
         exoPlayer.playWhenReady = pendingPlayWhenReady ?: true
         pendingPlayWhenReady = null
         loadedUri = videoUri
+        loadedPlaybackId = state.playbackId
     }
 
     // Embedded tracks are rendered by Media3; external files are rendered by
@@ -2434,6 +2441,9 @@ fun PlayerScreen(
                                 onSelect = { link ->
                                     viewModel.playServer(link, exoPlayer.currentPosition)
                                 },
+                                onResolution = { resolution ->
+                                    viewModel.playResolution(resolution, exoPlayer.currentPosition)
+                                },
                                 onSitePlayer = {
                                     state.streamEpisodeUrl.takeIf { it.isNotBlank() }?.let(onOpenSitePlayer)
                                 },
@@ -2773,6 +2783,7 @@ private fun ColumnScope.ServerTab(
     embedded: Boolean,
     pageUrl: String?,
     onSelect: (StreamHostLink) -> Unit,
+    onResolution: (String) -> Unit,
     onSitePlayer: () -> Unit,
     onBrowser: () -> Unit,
 ) {
@@ -2804,7 +2815,11 @@ private fun ColumnScope.ServerTab(
                     GridChip(
                         text = item,
                         selected = item == resolution,
-                        onClick = { resolution = item },
+                        // Picking a quality switches the video, not just the list.
+                        onClick = {
+                            resolution = item
+                            onResolution(item)
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }

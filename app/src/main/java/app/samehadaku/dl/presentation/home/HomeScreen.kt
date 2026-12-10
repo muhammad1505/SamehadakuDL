@@ -112,6 +112,7 @@ fun HomeScreen(
     onOpenQueue: () -> Unit,
     onOpenManualDownload: () -> Unit,
     onPlay: (String, String) -> Unit,
+    onPlayStream: (String) -> Unit,
     onTabSelected: (AppTab) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -171,7 +172,13 @@ fun HomeScreen(
                 ContinueWatchingSection(
                     progress = progress,
                     cover = state.continueCover,
-                    onOpen = { onPlay(progress.folderName, progress.fileName) },
+                    onOpen = {
+                        if (progress.isStream) {
+                            onPlayStream(progress.episodeUrl)
+                        } else {
+                            onPlay(progress.folderName, progress.fileName)
+                        }
+                    },
                     onSeeAll = { onTabSelected(AppTab.COLLECTIONS) },
                 )
             }
@@ -661,7 +668,7 @@ private fun ContinueWatchingSection(
                     if (cover != null) {
                         Image(
                             bitmap = cover.asImageBitmap(),
-                            contentDescription = "Cover ${progress.folderName}",
+                            contentDescription = "Cover ${progress.title.ifBlank { progress.folderName }}",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -689,7 +696,11 @@ private fun ContinueWatchingSection(
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Text(
-                        text = watchedTitle(progress.fileName, progress.folderName),
+                        text = if (progress.isStream && progress.title.isNotBlank()) {
+                            progress.title
+                        } else {
+                            watchedTitle(progress.fileName, progress.folderName)
+                        },
                         color = TextPrimary,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
@@ -697,7 +708,7 @@ private fun ContinueWatchingSection(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = progress.folderName,
+                        text = if (progress.isStream) "Streaming" else progress.folderName,
                         color = TextSecondary,
                         fontSize = 10.5.sp,
                         maxLines = 1,

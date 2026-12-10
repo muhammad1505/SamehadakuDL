@@ -35,8 +35,38 @@ object SiteMirrors {
         "samehadaku.li",
     )
 
+    /**
+     * Host that last served a page in this session. The site moves between domains,
+     * so whichever host worked is tried first instead of a fixed order; a host that
+     * redirects to a new domain is remembered as well, which keeps the catalogue and
+     * search working without a new build.
+     */
+    @Volatile
+    private var servingHost: String? = null
+
     /** Every live host, most reliable first; used for site-wide pages such as search. */
     fun knownHosts(): List<String> = PRIMARY_HOSTS + WORDPRESS_HOSTS
+
+    /**
+     * Hosts in the order worth trying now: the one that last worked, then the known
+     * list. A discovered host must still look like a Samehadaku domain.
+     */
+    fun orderedHosts(): List<String> = buildList {
+        servingHost?.let { add(it) }
+        addAll(knownHosts())
+    }.distinct()
+
+    /** Remembers the host behind a URL that just answered successfully. */
+    fun rememberServingHost(url: String?) {
+        if (url.isNullOrBlank()) return
+        val host = runCatching { URI(url).host }.getOrNull()
+        if (!host.isNullOrBlank() && UrlUtils.isSamehadakuHost(host)) servingHost = host
+    }
+
+    /** Clears the remembered host, used when tests need a clean slate. */
+    fun forgetServingHost() {
+        servingHost = null
+    }
 
     /** Hosts that share the canonical episode path. */
     fun primaryHosts(): List<String> = PRIMARY_HOSTS

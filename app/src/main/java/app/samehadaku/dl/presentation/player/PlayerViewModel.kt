@@ -21,6 +21,7 @@ import javax.inject.Inject
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +65,12 @@ data class PlayerUiState(
     val streamHostLabel: String? = null,
     val streamResolution: String? = null,
     val streamBusy: Boolean = false,
+    /**
+     * Bumped for every loaded stream. The player screen keys its media setup on this
+     * value, so picking the same host twice (or two links that resolve to the same
+     * URL) still rebuilds the media item instead of silently keeping the old video.
+     */
+    val playbackId: Int = 0,
 ) {
     val current: PlayerEntry? get() = entries.getOrNull(index)
     val uri: Uri? get() = current?.uri
@@ -118,6 +125,9 @@ class PlayerViewModel @Inject constructor(
 
     private var lastSavedPosition = 0L
     private var completed = false
+
+    /** Current stream attempt; a new pick cancels the previous resolve. */
+    private var streamJob: Job? = null
 
     /** Latest position per episode, so jumping back within one session resumes correctly. */
     private val knownPositions = mutableMapOf<String, Long>()
@@ -263,7 +273,13 @@ class PlayerViewModel @Inject constructor(
                 },
             )
         }
-        if (servers.isNotEmpty()) autoPlayStream()
+        // "Lanjut Nonton" can also resume a streamed episode: the page URL is the
+        // key, so the position survives leaving the player and reopening it later.
+        val resume = runCatching { positions.streamPosition(streamUrl) }.getOrDefault(0L)
+        if (servers.isNotEmpty()) {
+            streamJob?.cancel()
+            streamJob = viewModelScope.launch { autoPlayStream(resume) }
+        }
     }
 
     /** Plays the first server that resolves, trying the preferred ones in order. */
@@ -294,9 +310,24 @@ class PlayerViewModel @Inject constructor(
 
     /** Switches the media item to another host, keeping the current position. */
     fun playServer(link: StreamHostLink, positionMs: Long) {
-        if (_state.value.streamBusy) return
-        viewModelScope.launch {
-            _state.update { it.copy(streamBusy = true, error = null) }
+        // Tapping a server while another one is still resolving must switch at once;
+        // the pending attempt is cancelled instead of dropping the tap.
+        streamJob?.cancel()
+        streamJob = viewModelScope.launch {
+            _state.update { current ->
+                current.copy(
+                    streamBusy = true,
+                    error = null,
+                    // Leave no row stuck on "Menyiapkan tautan…" after a cancelled pick.
+                    streamServers = current.streamServers.map { option ->
+                        if (option.status == StreamServerStatus.RESOLVING) {
+                            option.copy(status = StreamServerStatus.READY)
+                        } else {
+                            option
+                        }
+                    },
+                )
+            }
             markServer(link, StreamServerStatus.RESOLVING)
             val playback = resolve(link)
             if (playback == null) {
@@ -315,10 +346,25 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Switches to another quality from the resolution chips. The best server at that
+     * quality is picked (same host first), so choosing "720p" changes the video
+     * instead of only filtering the list.
+     */
+    fun playResolution(resolution: String, positionMs: Long) {
+        val current = _state.value
+        if (resolution == current.streamResolution) return
+        val options = current.streamServers.filter { it.link.resolution == resolution }
+        if (options.isEmpty()) return
+        val pick = options.firstOrNull { it.link.host.label == current.streamHostLabel }
+            ?: options.first()
+        playServer(pick.link, positionMs)
+    }
+
     /** Retries the whole list after the servers that were tried all failed. */
     fun retryStream() {
-        if (_state.value.streamBusy) return
-        viewModelScope.launch { autoPlayStream() }
+        streamJob?.cancel()
+        streamJob = viewModelScope.launch { autoPlayStream() }
     }
 
     private fun startStream(playback: StreamLinkPicker.Playback, positionMs: Long) {
@@ -346,6 +392,7 @@ class PlayerViewModel @Inject constructor(
                 streamHeaders = playback.headers,
                 streamHostLabel = playback.host.label,
                 streamResolution = playback.resolution,
+                playbackId = it.playbackId + 1,
                 error = null,
             )
         }
@@ -472,11 +519,18 @@ class PlayerViewModel @Inject constructor(
         val entry = _state.value.current ?: return
         knownPositions[entry.fileName.lowercase()] = positionMs
         val firstPosition = lastSavedPosition == 0L
-        if (!streamSource &&
-            (firstPosition || abs(positionMs - lastSavedPosition) >= POSITION_SAVE_INTERVAL_MS)
-        ) {
+        if (firstPosition || abs(positionMs - lastSavedPosition) >= POSITION_SAVE_INTERVAL_MS) {
             lastSavedPosition = positionMs
-            positions.saveInBackground(folderName, entry.fileName, positionMs, durationMs)
+            if (streamSource) {
+                positions.saveStreamInBackground(
+                    streamUrl,
+                    streamTitle(streamUrl),
+                    positionMs,
+                    durationMs,
+                )
+            } else {
+                positions.saveInBackground(folderName, entry.fileName, positionMs, durationMs)
+            }
         }
         if (!completed && durationMs > 0L && positionMs >= durationMs * WATCHED_RATIO) {
             markCompleted()
@@ -493,7 +547,14 @@ class PlayerViewModel @Inject constructor(
         if (positionMs <= 0L || completed) return
         val entry = _state.value.current ?: return
         knownPositions[entry.fileName.lowercase()] = positionMs
-        if (!streamSource) {
+        if (streamSource) {
+            positions.saveStreamInBackground(
+                streamUrl,
+                streamTitle(streamUrl),
+                positionMs,
+                durationMs,
+            )
+        } else {
             positions.saveInBackground(folderName, entry.fileName, positionMs, durationMs)
         }
     }
@@ -504,6 +565,8 @@ class PlayerViewModel @Inject constructor(
         completed = true
         knownPositions[entry.fileName.lowercase()] = 0L
         if (streamSource) {
+            // A finished stream leaves "Lanjut Nonton" instead of resuming at the end.
+            positions.clearStreamInBackground(streamUrl)
             Timber.d("Streaming: %s selesai diputar", entry.title)
             return
         }

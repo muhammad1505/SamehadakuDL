@@ -1148,6 +1148,21 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Saat berpindah server atau episode, informasi resolusi lama dibuang lebih dulu
   sehingga angka dari video sebelumnya tidak tertinggal sampai video baru siap.
 
+## Rilis 2.7.53
+
+- **Daftar anime tidak lagi terikat `samehadaku.li`**: Beranda, pencarian, jadwal,
+  dan pengumuman mencoba domain yang terakhir berhasil lebih dulu, lalu mirror lain.
+  Kalau situs pindah domain melalui pengalihan, domain baru itu langsung dipakai
+  selama sesi tanpa mengharuskan urutan host ditulis ulang.
+- **Lanjut Nonton juga mencatat streaming**: menonton episode dari server unduhan kini
+  menyimpan posisi di riwayat yang sama dengan file lokal, jadi kartu di Beranda bisa
+  melanjutkan episode streaming dari tempat terakhir. Episode streaming yang selesai
+  ditonton otomatis hilang dari daftar.
+- **Ganti resolusi benar-benar mengganti video**: mengetuk chip resolusi (misalnya
+  720p) langsung memutar server terbaik pada kualitas itu dari posisi saat ini, tidak
+  sekadar menyaring daftar. Ketukan server baru juga tidak lagi diabaikan saat server
+  lain masih menyiapkan tautan, dan pemutaran selalu dimuat ulang walau tautannya sama.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

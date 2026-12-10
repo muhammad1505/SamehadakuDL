@@ -103,7 +103,8 @@ class HomeViewModel @Inject constructor(
             positions.recent().collect { history ->
                 val entry = history.firstOrNull { it.positionMs > 0L }
                 _state.update { it.copy(continueWatching = entry) }
-                val name = entry?.folderName
+                // A streamed episode has no folder; its title is the cover name.
+                val name = entry?.let { if (it.isStream) it.title else it.folderName }
                 if (name != null && name != continueCoverName) {
                     continueCoverName = name
                     val cover = coverRepository.load(Names.toSlug(name))

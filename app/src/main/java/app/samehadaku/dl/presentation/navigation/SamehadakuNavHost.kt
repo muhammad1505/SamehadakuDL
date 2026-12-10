@@ -241,6 +241,11 @@ fun SamehadakuNavHost(
                     onPlay = { folderName, fileName ->
                         navController.navigate(Routes.player(folderName, fileName))
                     },
+                    onPlayStream = { episodeUrl ->
+                        navController.navigate(Routes.playerStream(episodeUrl)) {
+                            launchSingleTop = true
+                        }
+                    },
                     onTabSelected = ::navigateToTab,
                 )
             }

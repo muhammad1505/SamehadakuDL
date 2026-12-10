@@ -128,7 +128,7 @@ class SiteRepositoryImpl @Inject constructor(
             // still detectable from an old `.care`/`.how` link.
             val slugGuess = UrlUtils.lastPathSegment(input)
             if (slugGuess.isNotBlank()) {
-                for (host in SiteMirrors.knownHosts()) {
+                for (host in SiteMirrors.orderedHosts()) {
                     val mirrorPage = animePageBySearch(host, slugGuess) ?: continue
                     val mirrorEpisodes = EpisodeListParser.parse(
                         mirrorPage.html,
@@ -183,7 +183,7 @@ class SiteRepositoryImpl @Inject constructor(
         var lastError: Exception? = null
         var verification: NeedsVerificationException? = null
 
-        for (host in SiteMirrors.knownHosts().take(MAX_SEARCH_MIRRORS)) {
+        for (host in SiteMirrors.orderedHosts().take(MAX_SEARCH_MIRRORS)) {
             val root = "https://$host/"
             val url = "$root?s=" + URLEncoder.encode(term, "UTF-8")
             try {
@@ -193,7 +193,10 @@ class SiteRepositoryImpl @Inject constructor(
                 // A readable page with zero cards is often a parked/placeholder
                 // mirror or a temporary empty search response. Keep trying the
                 // remaining hosts instead of letting one bad mirror hide the site.
-                if (results.isNotEmpty()) return results
+                if (results.isNotEmpty()) {
+                    SiteMirrors.rememberServingHost(page.finalUrl)
+                    return results
+                }
             } catch (challenge: NeedsVerificationException) {
                 verification = verification ?: challenge
             } catch (cancellation: CancellationException) {
@@ -229,7 +232,7 @@ class SiteRepositoryImpl @Inject constructor(
         // fail even though the anime exists on the mirror. Search for it there.
         val slug = UrlUtils.lastPathSegment(url)
         if (slug.isNotBlank()) {
-            for (host in SiteMirrors.knownHosts()) {
+            for (host in SiteMirrors.orderedHosts()) {
                 val page = animePageBySearch(host, slug) ?: continue
                 try {
                     val detail = AnimeDetailParser.parse(
@@ -251,7 +254,7 @@ class SiteRepositoryImpl @Inject constructor(
     override suspend fun loadReleaseSchedule(): List<ReleaseScheduleItem> {
         var verification: NeedsVerificationException? = null
         val paths = listOf("/jadwal-rilis/", "/jadwal/")
-        for (host in SiteMirrors.knownHosts().take(MAX_SCHEDULE_MIRRORS)) {
+        for (host in SiteMirrors.orderedHosts().take(MAX_SCHEDULE_MIRRORS)) {
             for (path in paths) {
                 val url = "https://$host$path"
                 try {
@@ -260,7 +263,10 @@ class SiteRepositoryImpl @Inject constructor(
                         org.jsoup.Jsoup.parse(page.html, page.finalUrl),
                         page.finalUrl,
                     )
-                    if (parsed.isNotEmpty()) return parsed
+                    if (parsed.isNotEmpty()) {
+                        SiteMirrors.rememberServingHost(page.finalUrl)
+                        return parsed
+                    }
                 } catch (challenge: NeedsVerificationException) {
                     verification = verification ?: challenge
                 } catch (cancellation: CancellationException) {
@@ -275,19 +281,19 @@ class SiteRepositoryImpl @Inject constructor(
     }
 
     /**
-     * One page of Samehadaku's anime list. The WordPress mirror is tried first because
-     * the canonical hosts currently answer with a challenge page; returning an empty
-     * list keeps the caller's combined catalog usable when the site is unreachable.
+     * One page of Samehadaku's anime list. Every known host is tried, starting with the
+     * one that last answered, so the list keeps working when the site moves to another
+     * domain instead of being pinned to a single mirror.
      */
     suspend fun loadCatalog(mode: CatalogMode, page: Int = 1): List<AnimeSearchResult> {
-        val hosts = (SiteMirrors.wordpressHosts() + SiteMirrors.knownHosts()).distinct()
         val path = if (page > 1) "/anime/page/$page/" else "/anime/"
-        for (host in hosts) {
+        for (host in SiteMirrors.orderedHosts()) {
             val url = "https://$host$path?status=&type=&order=${mode.samehadakuOrder}"
             try {
                 val fetched = fetcher.fetch(url, referer = "https://$host/")
                 val parsed = SamehadakuCatalogParser.parse(fetched.html, fetched.finalUrl)
                 if (parsed.isNotEmpty()) {
+                    SiteMirrors.rememberServingHost(fetched.finalUrl)
                     Timber.i("Samehadaku catalog %s page %d: %d item", mode.name, page, parsed.size)
                     return parsed
                 }
@@ -302,7 +308,7 @@ class SiteRepositoryImpl @Inject constructor(
 
     override suspend fun loadSiteAnnouncements(): List<String> {
         var verification: NeedsVerificationException? = null
-        for (host in SiteMirrors.knownHosts().take(MAX_SCHEDULE_MIRRORS)) {
+        for (host in SiteMirrors.orderedHosts().take(MAX_SCHEDULE_MIRRORS)) {
             val url = "https://$host/"
             try {
                 val page = fetcher.fetch(url, referer = url)
