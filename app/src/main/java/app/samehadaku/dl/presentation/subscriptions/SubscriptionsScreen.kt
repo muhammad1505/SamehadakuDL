@@ -182,7 +182,7 @@ fun SubscriptionsScreen(
                 SubscriptionsEvent.OpenQueue -> onOpenQueue()
                 is SubscriptionsEvent.ExportReady -> {
                     pendingExport = event.json
-                    exportLauncher.launch("samehadaku-subscriptions.json")
+                    exportLauncher.launch("SaKura_subs.json")
                 }
             }
         }
@@ -670,7 +670,7 @@ fun SubscriptionsScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 GlassButton(
-                    text = "Impor dari script (.samehadaku_subs.json)",
+                    text = "Impor dari script (SaKura_subs.json)",
                     onClick = ::pickImportFile,
                     icon = Icons.Rounded.FileDownload,
                     modifier = Modifier.fillMaxWidth(),

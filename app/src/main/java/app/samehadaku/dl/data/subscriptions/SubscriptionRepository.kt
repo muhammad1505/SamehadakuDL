@@ -125,8 +125,9 @@ class SubscriptionRepository @Inject constructor(
     }
 
     /**
-     * Imports `.samehadaku_subs.json` written by the Python downloader:
-     * `subs` holds anime names, `progress` holds `{last, url}` per name.
+     * Imports `SaKura_subs.json` written by the Python downloader (the older
+     * `samehadaku_subs.json` name is still accepted): `subs` holds anime names,
+     * `progress` holds `{last, url}` per name.
      */
     suspend fun importFromScript(json: String): ImportSummary {
         val (parsed, skipped) = parseScriptJson(json)
@@ -169,7 +170,7 @@ class SubscriptionRepository @Inject constructor(
             throw IllegalArgumentException("File bukan JSON langganan yang valid.")
         }
         val subs = root.optJSONArray("subs") ?: throw IllegalArgumentException(
-            "File tidak berisi daftar \"subs\". Pilih .samehadaku_subs.json dari script.",
+                "File tidak berisi daftar \"subs\". Pilih SaKura_subs.json dari script.",
         )
         if (subs.length() == 0) {
             throw IllegalArgumentException("Daftar langganan di file kosong.")

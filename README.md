@@ -1296,6 +1296,12 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   ulang isinya, lengkap dengan indikator yang sama di semua layar. Tombol muat ulang
   di bilah atas tetap ada sebagai jalan pintas.
 
+## Rilis 2.7.64
+
+- **Nama file langganan mengikuti identitas baru**: menu Langganan sekarang memakai
+  `SaKura_subs.json` untuk ekspor backup, dan tombol impor menyebut nama file itu.
+  File lama bernama `samehadaku_subs.json` tetap bisa diimpor karena isinya sama.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
