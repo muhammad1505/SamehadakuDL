@@ -333,6 +333,36 @@ fun SearchDetailScreen(
                 }
             }
 
+            // Download and follow apply to the whole anime, so they belong above the
+            // episode list instead of after a long run of episode rows.
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GradientButton(
+                    text = "Unduh",
+                    onClick = viewModel::download,
+                    enabled = !state.busy,
+                    loading = state.busyAction == "download",
+                    icon = Icons.Rounded.Download,
+                    modifier = Modifier.weight(1f),
+                    height = 48.dp,
+                )
+                GlassButton(
+                    text = "Langganan",
+                    onClick = { showSubscribeDialog = true },
+                    enabled = !state.busy,
+                    icon = Icons.Rounded.Bookmark,
+                    modifier = Modifier.weight(1f),
+                    height = 48.dp,
+                    tint = BrandMint,
+                )
+            }
+
+            Text(
+                "Format, resolusi, dan host unduhan mengikuti Pengaturan. Kamu tidak perlu " +
+                    "memilih ulang di setiap menu.",
+                color = TextMuted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+
             if (state.episodes.isNotEmpty()) {
                 // Episodes are already read while the detail loads, so watching the
                 // newest one never needs the download screen first. The list is split
@@ -411,34 +441,6 @@ fun SearchDetailScreen(
                     onAction = viewModel::load,
                 )
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GradientButton(
-                    text = "Unduh",
-                    onClick = viewModel::download,
-                    enabled = !state.busy,
-                    loading = state.busyAction == "download",
-                    icon = Icons.Rounded.Download,
-                    modifier = Modifier.weight(1f),
-                    height = 48.dp,
-                )
-                GlassButton(
-                    text = "Langganan",
-                    onClick = { showSubscribeDialog = true },
-                    enabled = !state.busy,
-                    icon = Icons.Rounded.Bookmark,
-                    modifier = Modifier.weight(1f),
-                    height = 48.dp,
-                    tint = BrandMint,
-                )
-            }
-
-            Text(
-                "Format, resolusi, dan host unduhan mengikuti Pengaturan. Kamu tidak perlu " +
-                    "memilih ulang di setiap menu.",
-                color = TextMuted,
-                style = MaterialTheme.typography.bodySmall,
-            )
         }
     }
 }

@@ -1242,6 +1242,21 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   16—dilengkapi dari sitemap situs. Anime pendek yang daftarnya sudah utuh tidak
   memicu pembacaan sitemap.
 
+## Rilis 2.7.59
+
+- **Daftar episode Kuramanime kini lengkap**: halaman anime Kuramanime menyimpan
+  episode terlama di halaman pertama dan episode terbaru di halaman terakhir,
+  jadi batas delapan halaman sebelumnya memotong episode baru pada seri panjang.
+  Semua halaman daftar sekarang dibaca berurutan sampai habis, dan halaman yang
+  gagal dibuka diulang supaya tidak ada nomor episode yang hilang.
+- **Pemilihan episode dibagi per halaman**: layar **Pilih Episode** di Samehadaku
+  maupun Kuramanime menampilkan 24 episode per halaman dengan tombol "Lebih
+  baru" dan "Lebih lama". Pilihan yang sudah dicentang tetap tersimpan saat
+  berpindah halaman.
+- **Tombol Unduh dan Langganan di atas daftar episode**: kedua tombol di halaman
+  detail anime sekarang muncul sebelum daftar episode, jadi tidak perlu
+  menggulir melewati puluhan episode untuk mengunduh atau mengikuti anime.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

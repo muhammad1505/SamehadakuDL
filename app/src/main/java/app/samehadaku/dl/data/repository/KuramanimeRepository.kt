@@ -3,6 +3,7 @@ package app.samehadaku.dl.data.repository
 import app.samehadaku.dl.core.KuramanimeUrls
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.kuramanime.KuramanimeClient
+import app.samehadaku.dl.data.kuramanime.KuramanimePage
 import app.samehadaku.dl.data.network.FetchFailureException
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.parser.KuramanimeCatalogParser
@@ -290,38 +291,80 @@ class KuramanimeRepository @Inject constructor(
 
     private suspend fun collectEpisodes(html: String, pageUrl: String): List<Episode> {
         val episodes = linkedMapOf<String, Episode>()
-        for (episode in KuramanimeEpisodeParser.parse(html, pageUrl)) {
-            episodes.putIfAbsent(episode.url, episode)
-        }
 
-        // Long running series spread their episode list over several pages.
-        val visited = linkedSetOf(UrlUtils.normalizeUrl(pageUrl))
-        val pending = java.util.ArrayDeque(
-            KuramanimeEpisodeParser.pageLinks(html, pageUrl)
-                .filter { UrlUtils.normalizeUrl(it) !in visited },
-        )
-        var pages = 1
-        while (pending.isNotEmpty() && pages < MAX_LIST_PAGES) {
-            val next = pending.removeFirst()
-            if (!visited.add(UrlUtils.normalizeUrl(next))) continue
-            val page = try {
-                client.fetch(next, referer = pageUrl)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                Timber.d(error, "Kuramanime: halaman episode gagal dibuka: %s", next)
-                continue
-            }
-            pages++
-            for (episode in KuramanimeEpisodeParser.parse(page.html, page.finalUrl)) {
+        fun absorb(pageHtml: String, url: String): Int {
+            val before = episodes.size
+            for (episode in KuramanimeEpisodeParser.parse(pageHtml, url)) {
                 episodes.putIfAbsent(episode.url, episode)
             }
-            for (link in KuramanimeEpisodeParser.pageLinks(page.html, page.finalUrl)) {
-                if (UrlUtils.normalizeUrl(link) !in visited) pending.addLast(link)
+            return episodes.size - before
+        }
+
+        absorb(html, pageUrl)
+
+        // Page 1 holds the oldest episodes and the newest ones only appear on the
+        // last page, so a fixed page limit silently cut off the newest episodes of a
+        // long series. Walk the numbered pages until one brings nothing new; a page
+        // that fails is retried, then read again after the walk so a single hiccup
+        // cannot leave a hole in the numbering.
+        val nextLink = KuramanimeEpisodeParser.pageLinks(html, pageUrl)
+            .firstOrNull { PAGE_PARAM.containsMatchIn(it) }
+        if (nextLink != null) {
+            val failed = mutableListOf<String>()
+            val visited = linkedSetOf(UrlUtils.normalizeUrl(pageUrl))
+            var fetchedPages = 1
+            var page = 2
+            while (page <= MAX_LIST_PAGES && fetchedPages < MAX_LIST_PAGES) {
+                val url = nextLink.replace(PAGE_PARAM, "page=$page")
+                if (!visited.add(UrlUtils.normalizeUrl(url))) {
+                    page++
+                    continue
+                }
+                val fetched = fetchEpisodeListPage(url, pageUrl)
+                if (fetched == null) {
+                    failed += url
+                    page++
+                    continue
+                }
+                fetchedPages++
+                if (absorb(fetched.html, fetched.finalUrl) == 0) break
+                page++
+            }
+            for (url in failed) {
+                val fetched = fetchEpisodeListPage(url, pageUrl) ?: continue
+                absorb(fetched.html, fetched.finalUrl)
             }
         }
 
-        return episodes.values.sortedBy { it.number }
+        val result = episodes.values.sortedBy { it.number }
+        val known = result.map { it.number }.toSet()
+        val first = result.firstOrNull()?.number ?: return result
+        val missing = (first..result.last().number).filterNot { it in known }
+        if (missing.isNotEmpty()) {
+            Timber.w(
+                "Kuramanime: daftar episode %s masih bolong di %s",
+                missing.take(MAX_LOGGED_MISSING),
+                pageUrl,
+            )
+        }
+        return result
+    }
+
+    /** One episode list page, retried so a transient failure does not skip 12 episodes. */
+    private suspend fun fetchEpisodeListPage(url: String, referer: String): KuramanimePage? {
+        for (attempt in 0 until LIST_PAGE_ATTEMPTS) {
+            if (attempt > 0) delay(LIST_PAGE_RETRY_DELAY_MS * attempt)
+            try {
+                return client.fetch(url, referer = referer, refresh = attempt > 0)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (verification: NeedsVerificationException) {
+                throw verification
+            } catch (error: Exception) {
+                Timber.d(error, "Kuramanime: halaman episode gagal dibuka: %s", url)
+            }
+        }
+        return null
     }
 
     private suspend fun detectSingleEpisode(url: String): DetectionResult {
@@ -366,7 +409,12 @@ class KuramanimeRepository @Inject constructor(
         const val STREAM_LOOKUP_TIMEOUT_MS = 20_000L
         const val LINK_ATTEMPTS = 3
         const val LINK_RETRY_DELAY_MS = 450L
-        const val MAX_LIST_PAGES = 8
+        /** Episode list pages (roughly 13 episodes each) kept for one anime. */
+        const val MAX_LIST_PAGES = 40
+        const val LIST_PAGE_ATTEMPTS = 3
+        const val LIST_PAGE_RETRY_DELAY_MS = 350L
+        const val MAX_LOGGED_MISSING = 20
+        val PAGE_PARAM = Regex("page=\\d+")
         const val MAX_SEARCH_PAGES = 2
         const val MAX_SCHEDULE_PAGES = 12
         const val MIN_SEARCH_LENGTH = 2

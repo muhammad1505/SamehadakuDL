@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PlaylistAddCheck
@@ -34,7 +36,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -164,6 +169,15 @@ fun EpisodesScreen(
                 onAction = onBack,
             )
         } else {
+            // The list runs from the oldest episode to the newest one, so the newest
+            // page is the last chunk. Paging keeps long series light while every
+            // episode stays reachable; the selection itself lives in the view model,
+            // so switching pages never loses it.
+            val pages = remember(state.episodes) { state.episodes.chunked(EPISODE_PAGE_SIZE) }
+            var episodePage by rememberSaveable { mutableStateOf(0) }
+            val pageCount = pages.size.coerceAtLeast(1)
+            val currentPage = episodePage.coerceIn(0, pageCount - 1)
+            val shown = pages.getOrNull(pageCount - 1 - currentPage)?.asReversed().orEmpty()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -206,7 +220,7 @@ fun EpisodesScreen(
                     )
                 }
 
-                items(state.episodes, key = { it.url }) { episode ->
+                items(shown, key = { it.url }) { episode ->
                     EpisodeRow(
                         episode = episode,
                         checked = episode.url in state.selectedUrls,
@@ -214,7 +228,65 @@ fun EpisodesScreen(
                         onStream = { onStream(episode.url) },
                     )
                 }
+
+                if (pageCount > 1) {
+                    item {
+                        EpisodePager(
+                            page = currentPage,
+                            pageCount = pageCount,
+                            from = shown.lastOrNull()?.number,
+                            to = shown.firstOrNull()?.number,
+                            onPage = { episodePage = it },
+                        )
+                    }
+                }
             }
+        }
+    }
+}
+
+/** Keeps a long episode list light; the newest page is shown first. */
+private const val EPISODE_PAGE_SIZE = 24
+
+@Composable
+private fun EpisodePager(
+    page: Int,
+    pageCount: Int,
+    from: Int?,
+    to: Int?,
+    onPage: (Int) -> Unit,
+) {
+    val range = if (from != null && to != null) {
+        if (from == to) "Episode $from" else "Episode $from\u2013$to"
+    } else {
+        ""
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = "$range \u2022 Halaman ${page + 1} dari $pageCount",
+            color = TextMuted,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassButton(
+                text = "Lebih baru",
+                icon = Icons.Rounded.KeyboardArrowUp,
+                enabled = page > 0,
+                onClick = { onPage(page - 1) },
+                height = 42.dp,
+                modifier = Modifier.weight(1f),
+            )
+            GlassButton(
+                text = "Lebih lama",
+                icon = Icons.Rounded.KeyboardArrowDown,
+                enabled = page < pageCount - 1,
+                onClick = { onPage(page + 1) },
+                height = 42.dp,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
