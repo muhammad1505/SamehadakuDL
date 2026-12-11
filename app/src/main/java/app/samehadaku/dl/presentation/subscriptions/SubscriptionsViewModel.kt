@@ -208,22 +208,27 @@ class SubscriptionsViewModel @Inject constructor(
         if (_state.value.refreshing || _state.value.checking) return
         viewModelScope.launch {
             _state.update { it.copy(refreshing = true) }
-            try {
-                val subscriptions = runCatching { repository.currentSubscriptions() }
+            val subscriptions = try {
+                runCatching { repository.currentSubscriptions() }
                     .getOrDefault(_state.value.subscriptions)
-                val covers = subscriptions.mapNotNull { subscription ->
-                    runCatching { coverRepository.load(subscription.slug) }
-                        .getOrNull()
-                        ?.let { cover -> subscription.slug to cover }
-                }.toMap()
-                _state.update { current ->
-                    current.copy(
-                        subscriptions = subscriptions,
-                        covers = current.covers + covers,
-                    )
-                }
             } finally {
+                // The list is what the gesture reloads; posters must not keep the
+                // indicator spinning while slow cover downloads finish one by one.
                 _state.update { it.copy(refreshing = false) }
+            }
+            _state.update { current -> current.copy(subscriptions = subscriptions) }
+            subscriptions.forEach { subscription ->
+                viewModelScope.launch {
+                    val cover = runCatching { coverRepository.load(subscription.slug) }
+                        .getOrNull()
+                    if (cover != null) {
+                        _state.update { current ->
+                            current.copy(
+                                covers = current.covers + (subscription.slug to cover),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

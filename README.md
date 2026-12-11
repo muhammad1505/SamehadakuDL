@@ -1302,6 +1302,14 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   `SaKura_subs.json` untuk ekspor backup, dan tombol impor menyebut nama file itu.
   File lama bernama `samehadaku_subs.json` tetap bisa diimpor karena isinya sama.
 
+## Rilis 2.7.66
+
+- **Perbaikan tarik-ke-bawah di Unduhan dan Langganan**: indikator muat ulang
+  tidak lagi berputar terus. Indikator berhenti begitu antrean/daftar selesai
+  dibaca, lalu poster dimuat di latar belakang satu per satu. Area tarik juga
+  sekarang memakai padding layar yang sama dengan menu lain, sehingga indikator
+  muncul di bawah bilah judul dan bergerak seperti di Beranda atau Koleksi.
+
 ## Rilis 2.7.65
 
 - **Folder penyimpanan mengikuti nama SaKura**: unduhan baru disimpan di

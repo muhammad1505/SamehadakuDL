@@ -217,15 +217,19 @@ class QueueViewModel @Inject constructor(
             _refreshing.value = true
             try {
                 queue.refreshFromStore()
-                val slugs = queue.tasks.value.map { it.animeSlug }.distinct()
-                val reloaded = slugs.mapNotNull { slug ->
-                    runCatching { coverRepository.load(slug) }
-                        .getOrNull()
-                        ?.let { cover -> slug to cover }
-                }.toMap()
-                covers.update { current -> current + reloaded }
             } finally {
+                // Stop the indicator as soon as the data is back; posters load in the
+                // background so a slow cover download cannot keep the spinner spinning.
                 _refreshing.value = false
+            }
+            val slugs = queue.tasks.value.map { it.animeSlug }.distinct()
+            slugs.forEach { slug ->
+                viewModelScope.launch {
+                    val cover = runCatching { coverRepository.load(slug) }.getOrNull()
+                    if (cover != null) {
+                        covers.update { current -> current + (slug to cover) }
+                    }
+                }
             }
         }
     }
