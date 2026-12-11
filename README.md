@@ -1257,6 +1257,15 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   detail anime sekarang muncul sebelum daftar episode, jadi tidak perlu
   menggulir melewati puluhan episode untuk mengunduh atau mengikuti anime.
 
+## Rilis 2.7.60
+
+- **Episode Kuramanime tidak lagi meloncat**: halaman daftar episode berikutnya
+  (`?page=2`, `?page=3`, ...) sebelumnya dianggap sama dengan halaman pertama,
+  sehingga anime seperti *Dongda Gao Wu Xueyuan* hanya menampilkan episode 1–13
+  lalu langsung episode 22 yang terbaru. Halaman lanjutan sekarang benar-benar
+  dibaca, jadi episode 14–21 ikut tampil dan daftar berlanjut sampai episode
+  terbaru.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

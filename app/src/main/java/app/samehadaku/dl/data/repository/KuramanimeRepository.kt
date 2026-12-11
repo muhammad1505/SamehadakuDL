@@ -311,12 +311,15 @@ class KuramanimeRepository @Inject constructor(
             .firstOrNull { PAGE_PARAM.containsMatchIn(it) }
         if (nextLink != null) {
             val failed = mutableListOf<String>()
-            val visited = linkedSetOf(UrlUtils.normalizeUrl(pageUrl))
+            // Page URLs differ only by their query (`?page=2`), and UrlUtils.normalizeUrl
+            // drops the query, so every page used to look like page 1 and was skipped.
+            // Keep the query here so the walk can actually leave the first page.
+            val visited = linkedSetOf(pageUrl.trim().substringBefore('#'))
             var fetchedPages = 1
             var page = 2
             while (page <= MAX_LIST_PAGES && fetchedPages < MAX_LIST_PAGES) {
                 val url = nextLink.replace(PAGE_PARAM, "page=$page")
-                if (!visited.add(UrlUtils.normalizeUrl(url))) {
+                if (!visited.add(url.trim().substringBefore('#'))) {
                     page++
                     continue
                 }
