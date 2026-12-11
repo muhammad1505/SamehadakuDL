@@ -185,104 +185,104 @@ fun ReleaseCalendarScreen(
                 onRefresh = { viewModel.load() },
                 modifier = Modifier.fillMaxSize(),
             ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item {
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        contentPadding = PaddingValues(13.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.CalendarMonth,
-                                contentDescription = null,
-                                tint = BrandMint,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Spacer(Modifier.width(9.dp))
-                            Text(
-                                "Waktu di situs bisa berubah jika anime mengalami delay atau libur.",
-                                color = TextSecondary,
-                                style = MaterialTheme.typography.bodySmall,
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item {
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            contentPadding = PaddingValues(13.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = BrandMint,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(Modifier.width(9.dp))
+                                Text(
+                                    "Waktu di situs bisa berubah jika anime mengalami delay atau libur.",
+                                    color = TextSecondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                    if (state.actionNeedsVerification) {
+                        item {
+                            InfoBanner(
+                                title = "Verifikasi Cloudflare diperlukan",
+                                message = "Selesaikan verifikasi untuk mengubah status Langganan.",
+                                icon = Icons.Rounded.CloudOff,
+                                accent = BrandGold,
+                                actionLabel = "Buka verifikasi",
+                                onAction = onOpenCloudflare,
                             )
                         }
                     }
-                }
-                if (state.actionNeedsVerification) {
                     item {
-                        InfoBanner(
-                            title = "Verifikasi Cloudflare diperlukan",
-                            message = "Selesaikan verifikasi untuk mengubah status Langganan.",
-                            icon = Icons.Rounded.CloudOff,
-                            accent = BrandGold,
-                            actionLabel = "Buka verifikasi",
-                            onAction = onOpenCloudflare,
+                        MonthCalendar(
+                            month = month,
+                            selectedDate = selectedDate,
+                            dates = dates,
+                            scheduleByDate = scheduleByDate,
+                            onPrevious = {
+                                month = month.minusMonths(1)
+                                selectedDate = month.atDay(1)
+                            },
+                            onNext = {
+                                month = month.plusMonths(1)
+                                selectedDate = month.atDay(1)
+                            },
+                            onSelectDate = { date ->
+                                selectedDate = date
+                            },
                         )
                     }
-                }
-                item {
-                    MonthCalendar(
-                        month = month,
-                        selectedDate = selectedDate,
-                        dates = dates,
-                        scheduleByDate = scheduleByDate,
-                        onPrevious = {
-                            month = month.minusMonths(1)
-                            selectedDate = month.atDay(1)
-                        },
-                        onNext = {
-                            month = month.plusMonths(1)
-                            selectedDate = month.atDay(1)
-                        },
-                        onSelectDate = { date ->
-                            selectedDate = date
-                        },
-                    )
-                }
-                item {
-                    Text(
-                        text = selectedDate.format(DATE_FORMATTER),
-                        color = TextPrimary,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-                if (selectedItems.isEmpty() && unscheduledItems.isEmpty()) {
-                    item {
-                        EmptyState(
-                            icon = Icons.Rounded.CalendarMonth,
-                            title = "Tidak ada jadwal",
-                            message = "Belum ada anime yang dijadwalkan pada hari ini.",
-                        )
-                    }
-                } else {
-                    items(
-                        selectedItems,
-                        key = { item -> "${selectedDate}-${releaseScheduleKey(item)}" },
-                    ) { item ->
-                        ScheduleRowSlot(item = item, state = state, viewModel = viewModel)
-                    }
-                }
-                if (unscheduledItems.isNotEmpty()) {
                     item {
                         Text(
-                            text = "Belum ada hari pasti (${unscheduledItems.size})",
+                            text = selectedDate.format(DATE_FORMATTER),
                             color = TextPrimary,
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(top = 2.dp),
+                            style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    items(
-                        unscheduledItems,
-                        key = { item -> "any-${releaseScheduleKey(item)}" },
-                    ) { item ->
-                        ScheduleRowSlot(item = item, state = state, viewModel = viewModel)
+                    if (selectedItems.isEmpty() && unscheduledItems.isEmpty()) {
+                        item {
+                            EmptyState(
+                                icon = Icons.Rounded.CalendarMonth,
+                                title = "Tidak ada jadwal",
+                                message = "Belum ada anime yang dijadwalkan pada hari ini.",
+                            )
+                        }
+                    } else {
+                        items(
+                            selectedItems,
+                            key = { item -> "${selectedDate}-${releaseScheduleKey(item)}" },
+                        ) { item ->
+                            ScheduleRowSlot(item = item, state = state, viewModel = viewModel)
+                        }
+                    }
+                    if (unscheduledItems.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Belum ada hari pasti (${unscheduledItems.size})",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        items(
+                            unscheduledItems,
+                            key = { item -> "any-${releaseScheduleKey(item)}" },
+                        ) { item ->
+                            ScheduleRowSlot(item = item, state = state, viewModel = viewModel)
+                        }
                     }
                 }
-            }
             }
             }
         }

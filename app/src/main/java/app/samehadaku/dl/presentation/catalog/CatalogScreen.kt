@@ -167,58 +167,58 @@ fun CatalogScreen(
                     onRefresh = viewModel::retry,
                     modifier = Modifier.weight(1f),
                 ) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(visibleItems, key = { it.slug }) { item ->
-                        CatalogCard(
-                            item = item,
-                            cover = state.covers[item.slug],
-                            onClick = { viewModel.open(item) },
-                        )
-                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(visibleItems, key = { it.slug }) { item ->
+                            CatalogCard(
+                                item = item,
+                                cover = state.covers[item.slug],
+                                onClick = { viewModel.open(item) },
+                            )
+                        }
 
-                    if (state.loadingMore) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 14.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 2.dp,
-                                    color = BrandPrimary,
+                        if (state.loadingMore) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.dp,
+                                        color = BrandPrimary,
+                                    )
+                                }
+                            }
+                        } else if (!state.endReached) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                GlassButton(
+                                    text = "Muat lebih banyak",
+                                    onClick = viewModel::loadMore,
+                                    icon = Icons.Rounded.Movie,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    height = 46.dp,
                                 )
                             }
                         }
-                    } else if (!state.endReached) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            GlassButton(
-                                text = "Muat lebih banyak",
-                                onClick = viewModel::loadMore,
-                                icon = Icons.Rounded.Movie,
-                                modifier = Modifier.fillMaxWidth(),
-                                height = 46.dp,
-                            )
-                        }
-                    }
 
-                    state.error?.let { message ->
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                text = message,
-                                color = BrandPink,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
+                        state.error?.let { message ->
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = message,
+                                    color = BrandPink,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
                         }
                     }
-                }
                 }
             }
         }

@@ -208,33 +208,33 @@ fun SearchScreen(
                         onRefresh = viewModel::submit,
                         modifier = Modifier.weight(1f),
                     ) {
-                    LazyColumn(
-                        // The search field and banner stay above; the list gets the
-                        // rest of the screen, so the last results are not cut off.
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 4.dp,
-                            bottom = 22.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(state.results, key = { it.url }) { result ->
-                            SearchResultCard(
-                                result = result,
-                                cover = state.covers[result.slug],
-                                onClick = {
-                                    keyboard?.hide()
-                                    viewModel.openDetail(result)
-                                },
-                                onCopyLink = {
-                                    clipboard.setText(AnnotatedString(result.url))
-                                    scope.launch { snackbarHostState.showSnackbar("Link anime disalin") }
-                                },
-                            )
+                        LazyColumn(
+                            // The search field and banner stay above; the list gets the
+                            // rest of the screen, so the last results are not cut off.
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 4.dp,
+                                bottom = 22.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(state.results, key = { it.url }) { result ->
+                                SearchResultCard(
+                                    result = result,
+                                    cover = state.covers[result.slug],
+                                    onClick = {
+                                        keyboard?.hide()
+                                        viewModel.openDetail(result)
+                                    },
+                                    onCopyLink = {
+                                        clipboard.setText(AnnotatedString(result.url))
+                                        scope.launch { snackbarHostState.showSnackbar("Link anime disalin") }
+                                    },
+                                )
+                            }
                         }
-                    }
                     }
                 }
 

@@ -154,61 +154,61 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp),
-        ) {
-            state.announcement?.let { announcement ->
-                AnnouncementTicker(text = announcement)
-            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp),
+            ) {
+                state.announcement?.let { announcement ->
+                    AnnouncementTicker(text = announcement)
+                }
 
-            HomeHero(
-                onStart = onOpenManualDownload,
-                onOpenQueue = onOpenQueue,
-            )
-
-            QuickActions(
-                onLatest = { onOpenCatalog(CatalogMode.LATEST) },
-                onPopular = { onOpenCatalog(CatalogMode.POPULAR) },
-                onManualDownload = onOpenManualDownload,
-                onFavorites = { onTabSelected(AppTab.SUBSCRIPTIONS) },
-                onSettings = { onTabSelected(AppTab.SETTINGS) },
-            )
-
-            state.continueWatching?.let { progress ->
-                ContinueWatchingSection(
-                    progress = progress,
-                    cover = state.continueCover,
-                    onOpen = {
-                        if (progress.isStream) {
-                            onPlayStream(progress.episodeUrl)
-                        } else {
-                            onPlay(progress.folderName, progress.fileName)
-                        }
-                    },
-                    onSeeAll = { onTabSelected(AppTab.COLLECTIONS) },
+                HomeHero(
+                    onStart = onOpenManualDownload,
+                    onOpenQueue = onOpenQueue,
                 )
+
+                QuickActions(
+                    onLatest = { onOpenCatalog(CatalogMode.LATEST) },
+                    onPopular = { onOpenCatalog(CatalogMode.POPULAR) },
+                    onManualDownload = onOpenManualDownload,
+                    onFavorites = { onTabSelected(AppTab.SUBSCRIPTIONS) },
+                    onSettings = { onTabSelected(AppTab.SETTINGS) },
+                )
+
+                state.continueWatching?.let { progress ->
+                    ContinueWatchingSection(
+                        progress = progress,
+                        cover = state.continueCover,
+                        onOpen = {
+                            if (progress.isStream) {
+                                onPlayStream(progress.episodeUrl)
+                            } else {
+                                onPlay(progress.folderName, progress.fileName)
+                            }
+                        },
+                        onSeeAll = { onTabSelected(AppTab.COLLECTIONS) },
+                    )
+                }
+
+                AnimeListSection(
+                    items = state.catalog,
+                    covers = state.catalogCovers,
+                    loading = state.catalogLoading,
+                    error = state.catalogError,
+                    onOpen = viewModel::openAnime,
+                    onSeeAll = { onOpenCatalog(CatalogMode.LATEST) },
+                    onRetry = viewModel::refreshCatalog,
+                )
+
+                state.activeDownload?.let { task ->
+                    DownloadProgressCard(task = task, onOpenQueue = onOpenQueue)
+                }
+
+                Spacer(Modifier.height(16.dp))
             }
-
-            AnimeListSection(
-                items = state.catalog,
-                covers = state.catalogCovers,
-                loading = state.catalogLoading,
-                error = state.catalogError,
-                onOpen = viewModel::openAnime,
-                onSeeAll = { onOpenCatalog(CatalogMode.LATEST) },
-                onRetry = viewModel::refreshCatalog,
-            )
-
-            state.activeDownload?.let { task ->
-                DownloadProgressCard(task = task, onOpenQueue = onOpenQueue)
-            }
-
-            Spacer(Modifier.height(16.dp))
-        }
         }
     }
 }

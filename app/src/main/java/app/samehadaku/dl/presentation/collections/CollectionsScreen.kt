@@ -414,88 +414,88 @@ fun CollectionsScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    CollectionsSummary(
-                        folders = state.totalFolders,
-                        files = state.totalFiles,
-                        bytes = state.totalBytes,
-                        location = state.location,
-                        updatedAt = state.latestModified,
-                    )
-                }
-
-                item {
-                    SearchField(
-                        value = state.query,
-                        onValueChange = viewModel::onQueryChange,
-                        placeholder = "Cari judul anime atau nama file...",
-                    )
-                }
-
-                if (state.hasNoMatch) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     item {
-                        Box(
-                            modifier = Modifier
-                                .animateItem(
-                                    fadeInSpec = tween(durationMillis = 220),
-                                    fadeOutSpec = tween(durationMillis = 140),
+                        CollectionsSummary(
+                            folders = state.totalFolders,
+                            files = state.totalFiles,
+                            bytes = state.totalBytes,
+                            location = state.location,
+                            updatedAt = state.latestModified,
+                        )
+                    }
+
+                    item {
+                        SearchField(
+                            value = state.query,
+                            onValueChange = viewModel::onQueryChange,
+                            placeholder = "Cari judul anime atau nama file...",
+                        )
+                    }
+
+                    if (state.hasNoMatch) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = tween(durationMillis = 220),
+                                        fadeOutSpec = tween(durationMillis = 140),
+                                    )
+                                    .fillMaxWidth(),
+                            ) {
+                                EmptyState(
+                                    icon = Icons.Rounded.FolderOpen,
+                                    title = "Koleksi tidak ditemukan",
+                                    message = "Coba kata kunci lain untuk menemukan folder anime.",
                                 )
-                                .fillMaxWidth(),
-                        ) {
-                            EmptyState(
-                                icon = Icons.Rounded.FolderOpen,
-                                title = "Koleksi tidak ditemukan",
-                                message = "Coba kata kunci lain untuk menemukan folder anime.",
+                            }
+                        }
+                    } else {
+                        items(state.folders, key = { it.name }) { folder ->
+                            FolderGroup(
+                                // Folders fade in/out and the list reflows smoothly while
+                                // the user types in the search field.
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(durationMillis = 240),
+                                    placementSpec = spring(
+                                        stiffness = Spring.StiffnessMediumLow,
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                    ),
+                                    fadeOutSpec = tween(durationMillis = 160),
+                                ),
+                                folder = folder,
+                                cover = state.covers[folder.name],
+                                expanded = expandedFolder == folder.name,
+                                onToggle = {
+                                    expandedFolder = if (expandedFolder == folder.name) {
+                                        null
+                                    } else {
+                                        folder.name
+                                    }
+                                },
+                                onOpenLatest = { viewModel.openLatest(folder) },
+                                onShareLatest = { viewModel.shareLatest(folder) },
+                                onDeleteFolder = { pendingDelete = folder },
+                                watchedCount = folder.files.count { file ->
+                                    state.isWatched(folder.name, file.name)
+                                },
+                                isWatched = { file -> state.isWatched(folder.name, file.name) },
+                                onMarkAllWatched = { viewModel.markAllWatched(folder) },
+                                onClearWatched = { viewModel.clearWatched(folder) },
+                                onPlayFile = { file -> onPlay(folder.name, file.name) },
+                                onShareFile = { file -> viewModel.shareFile(folder, file) },
+                                onToggleWatched = { file -> viewModel.toggleWatched(folder, file) },
+                                onDeleteFile = { file ->
+                                    pendingDeleteFile = PendingFileDelete(folder, file)
+                                },
                             )
                         }
                     }
-                } else {
-                    items(state.folders, key = { it.name }) { folder ->
-                        FolderGroup(
-                            // Folders fade in/out and the list reflows smoothly while
-                            // the user types in the search field.
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = tween(durationMillis = 240),
-                                placementSpec = spring(
-                                    stiffness = Spring.StiffnessMediumLow,
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                ),
-                                fadeOutSpec = tween(durationMillis = 160),
-                            ),
-                            folder = folder,
-                            cover = state.covers[folder.name],
-                            expanded = expandedFolder == folder.name,
-                            onToggle = {
-                                expandedFolder = if (expandedFolder == folder.name) {
-                                    null
-                                } else {
-                                    folder.name
-                                }
-                            },
-                            onOpenLatest = { viewModel.openLatest(folder) },
-                            onShareLatest = { viewModel.shareLatest(folder) },
-                            onDeleteFolder = { pendingDelete = folder },
-                            watchedCount = folder.files.count { file ->
-                                state.isWatched(folder.name, file.name)
-                            },
-                            isWatched = { file -> state.isWatched(folder.name, file.name) },
-                            onMarkAllWatched = { viewModel.markAllWatched(folder) },
-                            onClearWatched = { viewModel.clearWatched(folder) },
-                            onPlayFile = { file -> onPlay(folder.name, file.name) },
-                            onShareFile = { file -> viewModel.shareFile(folder, file) },
-                            onToggleWatched = { file -> viewModel.toggleWatched(folder, file) },
-                            onDeleteFile = { file ->
-                                pendingDeleteFile = PendingFileDelete(folder, file)
-                            },
-                        )
-                    }
                 }
-            }
             }
         }
     }

@@ -202,279 +202,279 @@ fun SearchDetailScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-        // ScreenScaffold leaves system bar insets to the content, so the scroll body
-        // adds the bottom inset itself; otherwise the last control sits under the
-        // phone's navigation bar. Remote paging is scroll-driven, so reaching the end
-        // of the episode list pulls the next chunk without an extra tap.
-        val reachingEnd by remember(scrollState) {
-            derivedStateOf {
-                scrollState.maxValue > 0 &&
-                    scrollState.value >= scrollState.maxValue - EPISODE_SCROLL_THRESHOLD
-            }
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val result = state.result
-            if (result == null) {
-                InfoBanner(
-                    title = "Hasil pencarian tidak tersedia",
-                    message = "Kembali ke pencarian lalu buka hasilnya lagi.",
-                    icon = Icons.Rounded.ErrorOutline,
-                    accent = Warning,
-                )
-                return@Column
-            }
-
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                contentPadding = PaddingValues(16.dp),
-                glow = true,
-            ) {
-                Row(verticalAlignment = Alignment.Top) {
-                    DetailCover(cover = state.cover, title = result.title)
-                    Spacer(Modifier.width(13.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            result.title,
-                            color = TextPrimary,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        val meta = listOfNotNull(result.type, result.episodeLabel)
-                            .filter { it.isNotBlank() }
-                        Text(
-                            meta.joinToString(" • ").ifBlank { result.slug },
-                            color = TextSecondary,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        StatusPill(
-                            text = state.episodeCount?.let {
-                                if (state.hasMoreEpisodes) "$it episode termuat" else "$it episode"
-                            } ?: if (state.inspecting) "Membaca episode…" else "Siap diproses",
-                            color = if (state.episodeCount != null) BrandMint else BrandPrimary,
-                        )
-                    }
+            // ScreenScaffold leaves system bar insets to the content, so the scroll body
+            // adds the bottom inset itself; otherwise the last control sits under the
+            // phone's navigation bar. Remote paging is scroll-driven, so reaching the end
+            // of the episode list pulls the next chunk without an extra tap.
+            val reachingEnd by remember(scrollState) {
+                derivedStateOf {
+                    scrollState.maxValue > 0 &&
+                        scrollState.value >= scrollState.maxValue - EPISODE_SCROLL_THRESHOLD
                 }
-                Spacer(Modifier.height(13.dp))
-                Text(
-                    "${result.url}",
-                    color = TextMuted,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val result = state.result
+                if (result == null) {
+                    InfoBanner(
+                        title = "Hasil pencarian tidak tersedia",
+                        message = "Kembali ke pencarian lalu buka hasilnya lagi.",
+                        icon = Icons.Rounded.ErrorOutline,
+                        accent = Warning,
+                    )
+                    return@Column
+                }
 
-            state.detail?.let { detail ->
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    contentPadding = PaddingValues(14.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    glow = true,
                 ) {
-                    detail.rating?.let { rating ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Star,
-                                contentDescription = "Rating",
-                                tint = app.samehadaku.dl.presentation.theme.BrandGold,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
+                    Row(verticalAlignment = Alignment.Top) {
+                        DetailCover(cover = state.cover, title = result.title)
+                        Spacer(Modifier.width(13.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Rating $rating / 10",
+                                result.title,
                                 color = TextPrimary,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            val meta = listOfNotNull(result.type, result.episodeLabel)
+                                .filter { it.isNotBlank() }
+                            Text(
+                                meta.joinToString(" • ").ifBlank { result.slug },
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            StatusPill(
+                                text = state.episodeCount?.let {
+                                    if (state.hasMoreEpisodes) "$it episode termuat" else "$it episode"
+                                } ?: if (state.inspecting) "Membaca episode…" else "Siap diproses",
+                                color = if (state.episodeCount != null) BrandMint else BrandPrimary,
                             )
                         }
                     }
-                    detail.description?.let { description ->
-                        if (detail.rating != null) Spacer(Modifier.height(9.dp))
-                        Text(
-                            text = description,
-                            color = TextSecondary,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    if (detail.genres.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = detail.genres.joinToString(" • "),
-                            color = BrandMint,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    val metadata = listOfNotNull(
-                        detail.status?.let { "Status: $it" },
-                        detail.type?.let { "Tipe: $it" },
-                        detail.source?.let { "Sumber: $it" },
-                        detail.duration?.let { "Durasi: $it" },
-                        detail.totalEpisodes?.let { "Episode: $it" },
-                        detail.season?.let { "Musim: $it" },
-                        detail.studio?.let { "Studio: $it" },
-                        detail.producers?.let { "Produser: $it" },
-                        detail.released?.let { "Rilis: $it" },
+                    Spacer(Modifier.height(13.dp))
+                    Text(
+                        "${result.url}",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    if (metadata.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            metadata.chunked(2).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    row.forEach { value ->
-                                        Text(
-                                            text = value,
-                                            color = TextMuted,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.weight(1f),
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                }
+
+                state.detail?.let { detail ->
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        contentPadding = PaddingValues(14.dp),
+                    ) {
+                        detail.rating?.let { rating ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = "Rating",
+                                    tint = app.samehadaku.dl.presentation.theme.BrandGold,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Rating $rating / 10",
+                                    color = TextPrimary,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                        detail.description?.let { description ->
+                            if (detail.rating != null) Spacer(Modifier.height(9.dp))
+                            Text(
+                                text = description,
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (detail.genres.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = detail.genres.joinToString(" • "),
+                                color = BrandMint,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        val metadata = listOfNotNull(
+                            detail.status?.let { "Status: $it" },
+                            detail.type?.let { "Tipe: $it" },
+                            detail.source?.let { "Sumber: $it" },
+                            detail.duration?.let { "Durasi: $it" },
+                            detail.totalEpisodes?.let { "Episode: $it" },
+                            detail.season?.let { "Musim: $it" },
+                            detail.studio?.let { "Studio: $it" },
+                            detail.producers?.let { "Produser: $it" },
+                            detail.released?.let { "Rilis: $it" },
+                        )
+                        if (metadata.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                metadata.chunked(2).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        row.forEach { value ->
+                                            Text(
+                                                text = value,
+                                                color = TextMuted,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (row.size == 1) Spacer(Modifier.weight(1f))
                                     }
-                                    if (row.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // Download and follow apply to the whole anime, so they belong above the
-            // episode list instead of after a long run of episode rows.
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GradientButton(
-                    text = "Unduh",
-                    onClick = viewModel::download,
-                    enabled = !state.busy,
-                    loading = state.busyAction == "download",
-                    icon = Icons.Rounded.Download,
-                    modifier = Modifier.weight(1f),
-                    height = 48.dp,
-                )
-                GlassButton(
-                    text = "Langganan",
-                    onClick = { showSubscribeDialog = true },
-                    enabled = !state.busy,
-                    icon = Icons.Rounded.Bookmark,
-                    modifier = Modifier.weight(1f),
-                    height = 48.dp,
-                    tint = BrandMint,
-                )
-            }
-
-            Text(
-                "Format, resolusi, dan host unduhan mengikuti Pengaturan. Kamu tidak perlu " +
-                    "memilih ulang di setiap menu.",
-                color = TextMuted,
-                style = MaterialTheme.typography.bodySmall,
-            )
-
-            if (state.episodes.isNotEmpty()) {
-                // Episodes are already read while the detail loads, so watching the
-                // newest one never needs the download screen first. The list grows by
-                // itself when the reader scrolls to its end, so a long anime stays
-                // light while older episodes remain reachable.
-                var visibleCount by rememberSaveable(state.result?.url) {
-                    mutableStateOf(EPISODE_LIST_LIMIT)
+                // Download and follow apply to the whole anime, so they belong above the
+                // episode list instead of after a long run of episode rows.
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GradientButton(
+                        text = "Unduh",
+                        onClick = viewModel::download,
+                        enabled = !state.busy,
+                        loading = state.busyAction == "download",
+                        icon = Icons.Rounded.Download,
+                        modifier = Modifier.weight(1f),
+                        height = 48.dp,
+                    )
+                    GlassButton(
+                        text = "Langganan",
+                        onClick = { showSubscribeDialog = true },
+                        enabled = !state.busy,
+                        icon = Icons.Rounded.Bookmark,
+                        modifier = Modifier.weight(1f),
+                        height = 48.dp,
+                        tint = BrandMint,
+                    )
                 }
-                val shown = state.episodes.takeLast(visibleCount).asReversed()
-                LaunchedEffect(
-                    reachingEnd,
-                    visibleCount,
-                    state.episodes.size,
-                    state.hasMoreEpisodes,
-                    state.loadingMore,
-                ) {
-                    if (!reachingEnd || state.loadingMore) return@LaunchedEffect
-                    if (visibleCount < state.episodes.size) {
-                        visibleCount = (visibleCount + EPISODE_LIST_LIMIT)
-                            .coerceAtMost(state.episodes.size)
-                    } else if (state.hasMoreEpisodes) {
-                        // Older episodes are read from the site only when the reader
-                        // actually scrolls down to them.
-                        visibleCount += EPISODE_LIST_LIMIT
-                        viewModel.loadMoreEpisodes()
+
+                Text(
+                    "Format, resolusi, dan host unduhan mengikuti Pengaturan. Kamu tidak perlu " +
+                        "memilih ulang di setiap menu.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+
+                if (state.episodes.isNotEmpty()) {
+                    // Episodes are already read while the detail loads, so watching the
+                    // newest one never needs the download screen first. The list grows by
+                    // itself when the reader scrolls to its end, so a long anime stays
+                    // light while older episodes remain reachable.
+                    var visibleCount by rememberSaveable(state.result?.url) {
+                        mutableStateOf(EPISODE_LIST_LIMIT)
                     }
-                }
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "Episode",
-                                color = TextPrimary,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "${state.episodes.size}${if (state.hasMoreEpisodes) "+" else ""} episode",
-                                color = TextMuted,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                        shown.forEach { episode ->
-                            EpisodeStreamRow(
-                                episode = episode,
-                                onPlay = { onOpenStream(episode.url) },
-                            )
-                        }
-                        if (state.loadingMore) {
-                            Text(
-                                text = "Membaca episode sebelumnya…",
-                                color = TextMuted,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            )
+                    val shown = state.episodes.takeLast(visibleCount).asReversed()
+                    LaunchedEffect(
+                        reachingEnd,
+                        visibleCount,
+                        state.episodes.size,
+                        state.hasMoreEpisodes,
+                        state.loadingMore,
+                    ) {
+                        if (!reachingEnd || state.loadingMore) return@LaunchedEffect
+                        if (visibleCount < state.episodes.size) {
+                            visibleCount = (visibleCount + EPISODE_LIST_LIMIT)
+                                .coerceAtMost(state.episodes.size)
+                        } else if (state.hasMoreEpisodes) {
+                            // Older episodes are read from the site only when the reader
+                            // actually scrolls down to them.
+                            visibleCount += EPISODE_LIST_LIMIT
+                            viewModel.loadMoreEpisodes()
                         }
                     }
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        contentPadding = PaddingValues(vertical = 8.dp),
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Episode",
+                                    color = TextPrimary,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "${state.episodes.size}${if (state.hasMoreEpisodes) "+" else ""} episode",
+                                    color = TextMuted,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                            shown.forEach { episode ->
+                                EpisodeStreamRow(
+                                    episode = episode,
+                                    onPlay = { onOpenStream(episode.url) },
+                                )
+                            }
+                            if (state.loadingMore) {
+                                Text(
+                                    text = "Membaca episode sebelumnya…",
+                                    color = TextMuted,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
                 }
-            }
 
-            state.needsVerification.let { needs ->
-                if (needs) {
+                state.needsVerification.let { needs ->
+                    if (needs) {
+                        InfoBanner(
+                            title = "Verifikasi Cloudflare diperlukan",
+                            message = "Selesaikan verifikasi lalu kembali ke detail ini.",
+                            icon = Icons.Rounded.CloudOff,
+                            accent = Warning,
+                            actionLabel = "Buka verifikasi",
+                            onAction = onOpenCloudflare,
+                        )
+                    }
+                }
+
+                state.error?.let { error ->
                     InfoBanner(
-                        title = "Verifikasi Cloudflare diperlukan",
-                        message = "Selesaikan verifikasi lalu kembali ke detail ini.",
-                        icon = Icons.Rounded.CloudOff,
+                        title = "Detail belum lengkap",
+                        message = error,
+                        icon = Icons.Rounded.ErrorOutline,
                         accent = Warning,
-                        actionLabel = "Buka verifikasi",
-                        onAction = onOpenCloudflare,
+                        actionLabel = "Coba lagi",
+                        onAction = viewModel::load,
                     )
                 }
             }
-
-            state.error?.let { error ->
-                InfoBanner(
-                    title = "Detail belum lengkap",
-                    message = error,
-                    icon = Icons.Rounded.ErrorOutline,
-                    accent = Warning,
-                    actionLabel = "Coba lagi",
-                    onAction = viewModel::load,
-                )
-            }
-        }
         }
     }
 }
