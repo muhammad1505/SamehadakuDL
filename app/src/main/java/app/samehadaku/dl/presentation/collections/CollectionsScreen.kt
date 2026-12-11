@@ -89,6 +89,7 @@ import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
 import app.samehadaku.dl.presentation.components.IconDot
 import app.samehadaku.dl.presentation.components.MetricTile
+import app.samehadaku.dl.presentation.components.PullRefresh
 import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.components.pressableCombined
 import app.samehadaku.dl.presentation.components.SearchField
@@ -406,10 +407,15 @@ fun CollectionsScreen(
                 }
             }
 
-            else -> LazyColumn(
+            else -> PullRefresh(
+                refreshing = state.loading,
+                onRefresh = viewModel::refresh,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
+            ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -489,6 +495,7 @@ fun CollectionsScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

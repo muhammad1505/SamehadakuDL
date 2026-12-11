@@ -1289,6 +1289,13 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   setinggi navigation bar/gesture bar sistem, jadi teks dan tombol terakhir tidak
   tertutup dan tetap bisa disentuh.
 
+## Rilis 2.7.63
+
+- **Tarik ke bawah untuk memuat ulang**: Beranda, Pencarian, Detail anime, Katalog,
+  Koleksi, dan Jadwal Anime memakai gerakan tarik-ke-bawah yang sama untuk membaca
+  ulang isinya, lengkap dengan indikator yang sama di semua layar. Tombol muat ulang
+  di bilah atas tetap ada sebagai jalan pintas.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

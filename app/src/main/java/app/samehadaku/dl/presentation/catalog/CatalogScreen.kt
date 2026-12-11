@@ -57,6 +57,7 @@ import app.samehadaku.dl.presentation.components.PillChip
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
 import app.samehadaku.dl.presentation.components.SegmentTab
+import app.samehadaku.dl.presentation.components.PullRefresh
 import app.samehadaku.dl.presentation.components.SegmentedTabs
 import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.theme.BrandPink
@@ -161,9 +162,14 @@ fun CatalogScreen(
                     actionLabel = "Tampilkan semua",
                     onAction = { viewModel.selectSource(null) },
                 )
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                else -> PullRefresh(
+                    refreshing = state.loading,
+                    onRefresh = viewModel::retry,
                     modifier = Modifier.weight(1f),
+                ) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -212,6 +218,7 @@ fun CatalogScreen(
                             )
                         }
                     }
+                }
                 }
             }
         }

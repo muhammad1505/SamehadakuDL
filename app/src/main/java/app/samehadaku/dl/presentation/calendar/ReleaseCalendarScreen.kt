@@ -56,6 +56,7 @@ import app.samehadaku.dl.presentation.components.EmptyState
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
 import app.samehadaku.dl.presentation.components.InfoBanner
+import app.samehadaku.dl.presentation.components.PullRefresh
 import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
@@ -179,7 +180,12 @@ fun ReleaseCalendarScreen(
                     message = "Coba muat ulang beberapa saat lagi.",
                 )
             }
-            else -> LazyColumn(
+            else -> PullRefresh(
+                refreshing = state.loading,
+                onRefresh = { viewModel.load() },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+            LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -276,6 +282,7 @@ fun ReleaseCalendarScreen(
                         ScheduleRowSlot(item = item, state = state, viewModel = viewModel)
                     }
                 }
+            }
             }
             }
         }

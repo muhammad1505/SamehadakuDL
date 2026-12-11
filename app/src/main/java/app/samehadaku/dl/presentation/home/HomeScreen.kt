@@ -86,6 +86,7 @@ import app.samehadaku.dl.presentation.components.AppTab
 import app.samehadaku.dl.presentation.components.BrandMark
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.IconDot
+import app.samehadaku.dl.presentation.components.PullRefresh
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.SectionHeader
 import app.samehadaku.dl.presentation.components.StatusPill
@@ -143,10 +144,19 @@ fun HomeScreen(
             )
         },
     ) { padding ->
+        PullRefresh(
+            refreshing = state.catalogLoading,
+            onRefresh = {
+                viewModel.refreshAnnouncement()
+                viewModel.refreshCatalog()
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp),
@@ -198,6 +208,7 @@ fun HomeScreen(
             }
 
             Spacer(Modifier.height(16.dp))
+        }
         }
     }
 }

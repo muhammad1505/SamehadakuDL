@@ -63,6 +63,7 @@ import app.samehadaku.dl.presentation.components.GlassButton
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
 import app.samehadaku.dl.presentation.components.InfoBanner
+import app.samehadaku.dl.presentation.components.PullRefresh
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
 import app.samehadaku.dl.presentation.components.StatusPill
@@ -194,6 +195,13 @@ fun SearchDetailScreen(
         },
         snackbarHostState = snackbarHostState,
     ) { padding ->
+        PullRefresh(
+            refreshing = state.inspecting,
+            onRefresh = viewModel::load,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
         // ScreenScaffold leaves system bar insets to the content, so the scroll body
         // adds the bottom inset itself; otherwise the last control sits under the
         // phone's navigation bar. Remote paging is scroll-driven, so reaching the end
@@ -207,7 +215,6 @@ fun SearchDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(scrollState)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -467,6 +474,7 @@ fun SearchDetailScreen(
                     onAction = viewModel::load,
                 )
             }
+        }
         }
     }
 }

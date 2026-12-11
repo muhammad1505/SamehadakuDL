@@ -61,6 +61,7 @@ import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
 import app.samehadaku.dl.presentation.components.IconDot
 import app.samehadaku.dl.presentation.components.InfoBanner
+import app.samehadaku.dl.presentation.components.PullRefresh
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
 import app.samehadaku.dl.presentation.components.SearchField
@@ -202,10 +203,15 @@ fun SearchScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+                    PullRefresh(
+                        refreshing = state.loading,
+                        onRefresh = viewModel::submit,
+                        modifier = Modifier.weight(1f),
+                    ) {
                     LazyColumn(
                         // The search field and banner stay above; the list gets the
                         // rest of the screen, so the last results are not cut off.
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
@@ -228,6 +234,7 @@ fun SearchScreen(
                                 },
                             )
                         }
+                    }
                     }
                 }
 
