@@ -45,8 +45,8 @@ android {
         applicationId = "app.samehadaku.dl"
         minSdk = 26
         targetSdk = 35
-        versionCode = 105
-        versionName = "2.7.61"
+        versionCode = 106
+        versionName = "2.7.62"
 
         vectorDrawables {
             useSupportLibrary = true

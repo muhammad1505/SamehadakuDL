@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,8 +25,6 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -40,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,6 +92,7 @@ fun SearchDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showSubscribeDialog by rememberSaveable { mutableStateOf(false) }
     var lastEpisode by rememberSaveable { mutableStateOf("0") }
+    val scrollState = rememberScrollState()
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -193,11 +194,22 @@ fun SearchDetailScreen(
         },
         snackbarHostState = snackbarHostState,
     ) { padding ->
+        // ScreenScaffold leaves system bar insets to the content, so the scroll body
+        // adds the bottom inset itself; otherwise the last control sits under the
+        // phone's navigation bar. Remote paging is scroll-driven, so reaching the end
+        // of the episode list pulls the next chunk without an extra tap.
+        val reachingEnd by remember(scrollState) {
+            derivedStateOf {
+                scrollState.maxValue > 0 &&
+                    scrollState.value >= scrollState.maxValue - EPISODE_SCROLL_THRESHOLD
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -366,17 +378,31 @@ fun SearchDetailScreen(
 
             if (state.episodes.isNotEmpty()) {
                 // Episodes are already read while the detail loads, so watching the
-                // newest one never needs the download screen first. The list is split
-                // into pages so older episodes stay reachable without one endless
-                // block that only showed the newest few.
-                val pages = remember(state.episodes) {
-                    state.episodes.chunked(EPISODE_LIST_LIMIT)
+                // newest one never needs the download screen first. The list grows by
+                // itself when the reader scrolls to its end, so a long anime stays
+                // light while older episodes remain reachable.
+                var visibleCount by rememberSaveable(state.result?.url) {
+                    mutableStateOf(EPISODE_LIST_LIMIT)
                 }
-                var episodePage by rememberSaveable { mutableStateOf(0) }
-                val pageCount = pages.size.coerceAtLeast(1)
-                val currentPage = episodePage.coerceIn(0, pageCount - 1)
-                val index = pageCount - 1 - currentPage
-                val shown = pages.getOrNull(index)?.asReversed().orEmpty()
+                val shown = state.episodes.takeLast(visibleCount).asReversed()
+                LaunchedEffect(
+                    reachingEnd,
+                    visibleCount,
+                    state.episodes.size,
+                    state.hasMoreEpisodes,
+                    state.loadingMore,
+                ) {
+                    if (!reachingEnd || state.loadingMore) return@LaunchedEffect
+                    if (visibleCount < state.episodes.size) {
+                        visibleCount = (visibleCount + EPISODE_LIST_LIMIT)
+                            .coerceAtMost(state.episodes.size)
+                    } else if (state.hasMoreEpisodes) {
+                        // Older episodes are read from the site only when the reader
+                        // actually scrolls down to them.
+                        visibleCount += EPISODE_LIST_LIMIT
+                        viewModel.loadMoreEpisodes()
+                    }
+                }
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
@@ -406,21 +432,12 @@ fun SearchDetailScreen(
                                 onPlay = { onOpenStream(episode.url) },
                             )
                         }
-                        if (pageCount > 1 || state.hasMoreEpisodes) {
-                            EpisodePager(
-                                page = currentPage,
-                                pageCount = pageCount,
-                                from = shown.lastOrNull()?.number,
-                                to = shown.firstOrNull()?.number,
-                                hasMore = state.hasMoreEpisodes,
-                                loadingMore = state.loadingMore,
-                                onPage = { episodePage = it },
-                                onLoadOlder = {
-                                    // The next page appears as soon as the older chunk
-                                    // arrives; the index is clamped meanwhile.
-                                    episodePage = currentPage + 1
-                                    viewModel.loadMoreEpisodes()
-                                },
+                        if (state.loadingMore) {
+                            Text(
+                                text = "Membaca episode sebelumnya…",
+                                color = TextMuted,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             )
                         }
                     }
@@ -456,65 +473,13 @@ fun SearchDetailScreen(
 
 /**
  * Only a handful of episodes are rendered at once and only that many are read when the
- * detail screen opens, so a long anime does not wait for its whole history.
+ * detail screen opens, so a long anime does not wait for its whole history. The same
+ * number is added again each time the reader scrolls to the end of the list.
  */
 private const val EPISODE_LIST_LIMIT = 10
 
-/** Page switch for the episode list; page 1 always holds the newest episodes. */
-@Composable
-private fun EpisodePager(
-    page: Int,
-    pageCount: Int,
-    from: Int?,
-    to: Int?,
-    hasMore: Boolean,
-    loadingMore: Boolean,
-    onPage: (Int) -> Unit,
-    onLoadOlder: () -> Unit,
-) {
-    val range = if (from != null && to != null) {
-        if (from == to) "Episode $from" else "Episode $from\u2013$to"
-    } else {
-        ""
-    }
-    Column(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            text = "$range \u2022 Halaman ${page + 1} dari $pageCount",
-            color = TextMuted,
-            style = MaterialTheme.typography.labelSmall,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassButton(
-                text = "Lebih baru",
-                icon = Icons.Rounded.KeyboardArrowUp,
-                enabled = page > 0,
-                onClick = { onPage(page - 1) },
-                height = 42.dp,
-                modifier = Modifier.weight(1f),
-            )
-            GlassButton(
-                text = if (loadingMore) "Memuat…" else "Lebih lama",
-                icon = Icons.Rounded.KeyboardArrowDown,
-                enabled = !loadingMore && (page < pageCount - 1 || hasMore),
-                onClick = {
-                    if (page < pageCount - 1) onPage(page + 1) else onLoadOlder()
-                },
-                height = 42.dp,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (loadingMore) {
-            Text(
-                text = "Membaca episode sebelumnya…",
-                color = TextMuted,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
-}
+/** Distance from the end of the scroll body that triggers loading older episodes. */
+private const val EPISODE_SCROLL_THRESHOLD = 320
 
 /** One tappable episode row; tapping it streams the episode right away. */
 @Composable

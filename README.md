@@ -1279,6 +1279,16 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   kini hanya untuk memilih episode. Streaming tetap tersedia dari daftar episode
   di halaman detail anime maupun dari pemutar.
 
+## Rilis 2.7.62
+
+- **Episode lama dimuat sendiri saat menggulir**: layar detail anime tidak lagi
+  memakai tombol "Lebih lama"/"Lebih baru". Sepuluh episode terbaru tampil lebih
+  dulu, lalu setiap kali daftar digulir sampai ujung, 10 episode sebelumnya dibaca
+  dari situs dan langsung ditambahkan di bawah daftar.
+- **Navigasi HP tidak lagi menutup isi**: bagian bawah layar detail diberi jarak
+  setinggi navigation bar/gesture bar sistem, jadi teks dan tombol terakhir tidak
+  tertutup dan tetap bisa disentuh.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
