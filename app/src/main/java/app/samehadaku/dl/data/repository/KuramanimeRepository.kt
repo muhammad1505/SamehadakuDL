@@ -397,7 +397,7 @@ class KuramanimeRepository @Inject constructor(
                 parsed.isEmpty() && lastPage > 1 -> lastPage--
                 parsed.isNotEmpty() && parsed.maxOf { it.number } < newest -> lastPage++
                 else -> {
-                    lastPageEpisodes = parsed
+                    lastPageEpisodes = listPageEpisodes(parsed)
                     break
                 }
             }
@@ -418,7 +418,9 @@ class KuramanimeRepository @Inject constructor(
                 fetchEpisodeListPage(
                     nextLink.replace(PAGE_PARAM, "page=$pageNumber"),
                     page.finalUrl,
-                )?.let { KuramanimeEpisodeParser.parse(it.html, it.finalUrl) }.orEmpty()
+                )?.let { KuramanimeEpisodeParser.parse(it.html, it.finalUrl) }
+                    .orEmpty()
+                    .let(::listPageEpisodes)
             }
             for (episode in pageEpisodes) collected.putIfAbsent(episode.url, episode)
             if (collected.size >= limit) break
@@ -451,6 +453,26 @@ class KuramanimeRepository @Inject constructor(
             listOf(Episode(number = number, url = finalUrl, slug = UrlUtils.lastPathSegment(finalUrl))),
             hasMore = false,
         )
+    }
+
+    /**
+     * A list page also shows "Terlama"/"Terbaru" quick links. On pages after the first
+     * the "Terlama" link points far below the page's own run, which would look like a
+     * hole in the preview, so an outlier below the largest gap is dropped.
+     */
+    private fun listPageEpisodes(parsed: List<Episode>): List<Episode> {
+        if (parsed.size < 2) return parsed
+        val sorted = parsed.sortedBy { it.number }
+        var largestGap = 0
+        var gapIndex = 0
+        for (index in 1 until sorted.size) {
+            val gap = sorted[index].number - sorted[index - 1].number
+            if (gap > largestGap) {
+                largestGap = gap
+                gapIndex = index
+            }
+        }
+        return if (largestGap > QUICK_LINK_GAP) sorted.drop(gapIndex) else sorted
     }
 
     /**
@@ -527,6 +549,8 @@ class KuramanimeRepository @Inject constructor(
         const val MAX_LIST_PAGES = 40
         /** Reads spent finding the last list page before the preview gives up adjusting. */
         const val MAX_PAGE_PROBES = 4
+        /** A gap bigger than this separates a quick link from the page's own episodes. */
+        const val QUICK_LINK_GAP = 3
         const val LIST_PAGE_ATTEMPTS = 3
         const val LIST_PAGE_RETRY_DELAY_MS = 350L
         const val MAX_LOGGED_MISSING = 20
