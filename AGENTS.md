@@ -31,7 +31,8 @@ mengubah kode.
 4. Commit dengan pesan bahasa Indonesia yang ringkas. Commit rilis memakai
    format `Rilis <versi>: <ringkasan>`.
 5. Push ke `main`, lalu tunggu CI unit test hijau.
-6. Jangan membuat tag sebelum test di commit yang sama hijau.
+6. Jangan membuat tag sebelum test di commit yang sama hijau dan sebelum
+   ambang rilis di bagian 3 terpenuhi.
 7. Jika perlu validasi build signed sebelum tag, jalankan
    `gh workflow run CI --ref main -f release=true` lalu tunggu job selesai.
 8. Baru buat tag `v<versi>` dan push tag.
@@ -40,6 +41,11 @@ mengubah kode.
 
 ## 3. Versi dan changelog
 
+- Jangan merilis setiap perbaikan kecil. Kumpulkan minimal 5 perbaikan sejak
+  rilis terakhir; rilis hanya setelah ambang itu tercapai atau pengguna meminta
+  rilis secara eksplisit.
+- Selama ambang belum tercapai, jangan menaikkan `versionCode`/`versionName`,
+  menambah heading `## Rilis <versi>`, atau membuat tag.
 - Satu rilis = satu versi. Naikkan patch satu langkah setiap rilis.
 - `versionCode` selalu naik dan tidak pernah dipakai ulang.
 - Jangan memakai suffix `-fix`, `-patch`, atau tanggal.
@@ -118,6 +124,7 @@ mengubah kode.
 
 ## 8. Checklist rilis
 
+- [ ] Ambang rilis terpenuhi (minimal 5 perbaikan) atau pengguna meminta rilis.
 - [ ] Perubahan sesuai permintaan, tanpa regresi yang diketahui.
 - [ ] `git diff --check` bersih.
 - [ ] Tidak ada secret atau artefak build yang ikut ter-commit.

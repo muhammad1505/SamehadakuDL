@@ -236,6 +236,72 @@ class HostSelectorTest {
     }
 
     @Test
+    fun `fallback candidates skip the dead resolution and climb to 720p first`() {
+        val mixed = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MKV to linkedMapOf(
+                    "360p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv360"),
+                    "480p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv480"),
+                    "1080p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv1080"),
+                ),
+                VideoFormat.MP4 to linkedMapOf(
+                    "720p" to linkedMapOf(Host.PIXELDRAIN to "https://pixeldrain.com/u/mp4720"),
+                ),
+            ),
+        )
+        val fallback = HostSelector.findFallbackCandidates(
+            mixed,
+            VideoFormat.MKV,
+            "480p",
+            Host.PIXELDRAIN,
+        )
+        assertEquals(listOf("720p", "1080p", "360p"), fallback.map { it.resolution }.distinct())
+        assertTrue(fallback.none { it.resolution == "480p" })
+        assertEquals(VideoFormat.MP4, fallback.first().format)
+        assertTrue(fallback.all { it.adjusted })
+    }
+
+    @Test
+    fun `fallback candidates try every format before dropping to 360p`() {
+        val mixed = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MKV to linkedMapOf(
+                    "360p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv360"),
+                    "720p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv720"),
+                ),
+                VideoFormat.MP4 to linkedMapOf(
+                    "720p" to linkedMapOf(Host.PIXELDRAIN to "https://pixeldrain.com/u/mp4720"),
+                ),
+                VideoFormat.X265 to linkedMapOf(
+                    "720p" to linkedMapOf(Host.MEDIAFIRE to "https://www.mediafire.com/file/x265720"),
+                ),
+            ),
+        )
+        val fallback = HostSelector.findFallbackCandidates(
+            mixed,
+            VideoFormat.MKV,
+            "480p",
+            Host.PIXELDRAIN,
+        )
+        assertEquals(listOf("720p", "360p"), fallback.map { it.resolution }.distinct())
+        assertEquals(
+            listOf(VideoFormat.MKV, VideoFormat.MP4, VideoFormat.X265, VideoFormat.MKV),
+            fallback.map { it.format },
+        )
+    }
+
+    @Test
+    fun `fallback resolution order keeps 360p last across mirrors`() {
+        assertEquals(
+            listOf("720p", "1080p", "360p"),
+            HostSelector.fallbackResolutionOrder(
+                listOf("360p", "1080p", "720p", "480p"),
+                "480p",
+            ),
+        )
+    }
+
+    @Test
     fun `automatic quality starts with x265 480p`() {
         val mixed = DownloadLinks(
             linkedMapOf(

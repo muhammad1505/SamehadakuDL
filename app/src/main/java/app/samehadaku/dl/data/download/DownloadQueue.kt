@@ -512,8 +512,9 @@ class DownloadQueue @Inject constructor(
 
             // A source may not publish the configured format at all: Kuramanime has no
             // X265, so an X265 preference falls back to MKV at the same resolution even
-            // when the optional quality fallback is off.
-            val allowFormatFallback = runCatching { settings.currentQualityDowngrade() }
+            // when the optional quality fallback is off. Automatic quality adjustment
+            // also allows alternate resolutions when every exact link is dead.
+            val allowQualityFallback = runCatching { settings.currentQualityDowngrade() }
                 .getOrDefault(false) || initial.format !in links.formats()
             fun candidatesFor(
                 linkSet: DownloadLinks,
@@ -634,7 +635,7 @@ class DownloadQueue @Inject constructor(
                 }
             }
 
-            if (outcome !is DownloadOutcome.Done && allowFormatFallback) {
+            if (outcome !is DownloadOutcome.Done && allowQualityFallback) {
                 Timber.i("Episode %d trying same-resolution format fallback", initial.episodeNumber)
                 val fallback = attempt(links, candidatesFor(links, fallbackFormat = true))
                 remember(fallback)
@@ -662,46 +663,55 @@ class DownloadQueue @Inject constructor(
             }
 
             // The source never publishes the configured resolution (Kuramanime often
-            // stops at 720p), so the closest resolution is used instead.
+            // stops at 720p), or every exact link answered dead. Climb to higher
+            // resolutions first, keep 360p as the last resort, and only do this when
+            // automatic quality adjustment is allowed.
             if (outcome !is DownloadOutcome.Done &&
-                !HostSelector.resolutionAvailable(links, initial.resolution)
+                (allowQualityFallback ||
+                    !HostSelector.resolutionAvailable(links, initial.resolution))
             ) {
-                Timber.i("Episode %d trying nearest-resolution fallback", initial.episodeNumber)
+                Timber.i("Episode %d trying alternate-resolution fallback", initial.episodeNumber)
 
-                fun nearestCandidates(linkSet: DownloadLinks): List<HostSelector.Selection> =
-                    HostSelector.findNearestTargets(
-                        links = linkSet,
+                val fallbackSources = listOf(links) +
+                    mirrorSets.filter { mirrorLinks -> mirrorLinks.data != links.data }
+                val fallbackBySource = fallbackSources.map { source ->
+                    source to HostSelector.findFallbackCandidates(
+                        links = source,
                         format = initial.format,
                         resolution = initial.resolution,
                         preferredHost = initial.preferredHost,
-                    )?.let { nearest ->
-                        listOf(
-                            HostSelector.Selection(
-                                format = nearest.format,
-                                resolution = nearest.resolution,
-                                targets = nearest.targets,
-                                adjusted = true,
-                            ),
-                        )
-                    }.orEmpty()
-
-                val nearest = attempt(links, nearestCandidates(links))
-                remember(nearest)
-                if (nearest is DownloadOutcome.Done) {
-                    outcome = nearest
+                    ).groupBy { it.resolution }
                 }
-                for (mirrorLinks in mirrorSets) {
+                val fallbackResolutions = HostSelector.fallbackResolutionOrder(
+                    fallbackSources.flatMap { source ->
+                        source.data.values.flatMap { resolutions -> resolutions.keys }
+                    },
+                    initial.resolution,
+                )
+
+                for (candidateResolution in fallbackResolutions) {
                     if (outcome is DownloadOutcome.Done) break
-                    if (mirrorLinks.data == links.data) continue
-                    val mirrorNearest = attempt(mirrorLinks, nearestCandidates(mirrorLinks))
-                    remember(mirrorNearest)
-                    if (mirrorNearest is DownloadOutcome.Done) {
-                        outcome = mirrorNearest
-                        val servedHost = mirrorLinks.sourceUrl?.let(UrlUtils::hostOf)
-                        mirrorSource = when {
-                            servedHost == null -> "Samehadaku"
-                            servedHost.equals(requestedHost, ignoreCase = true) -> null
-                            else -> servedHost
+                    for ((sourceIndex, sourceEntry) in fallbackBySource.withIndex()) {
+                        if (outcome is DownloadOutcome.Done) break
+                        val (source, byResolution) = sourceEntry
+                        for (candidate in byResolution[candidateResolution].orEmpty()) {
+                            if (outcome is DownloadOutcome.Done) break
+                            val result = attempt(source, listOf(candidate))
+                            remember(result)
+                            if (result is DownloadOutcome.Done) {
+                                outcome = result
+                                if (sourceIndex > 0) {
+                                    val servedHost = source.sourceUrl?.let(UrlUtils::hostOf)
+                                    mirrorSource = when {
+                                        servedHost == null -> "Samehadaku"
+                                        servedHost.equals(
+                                            requestedHost,
+                                            ignoreCase = true,
+                                        ) -> null
+                                        else -> servedHost
+                                    }
+                                }
+                            }
                         }
                     }
                 }

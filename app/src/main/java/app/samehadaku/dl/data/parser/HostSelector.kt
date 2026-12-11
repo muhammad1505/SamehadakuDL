@@ -221,6 +221,72 @@ object HostSelector {
         return null
     }
 
+    /**
+     * Every candidate to try once all links at [resolution] are dead. The requested
+     * resolution is excluded because callers have already tried it. Higher resolutions
+     * come first (720p, 1080p, ...), then lower ones from the highest down, with 360p
+     * kept as the very last resort. At each resolution the configured format is tried
+     * before MKV, MP4, X265, and the remaining formats.
+     */
+    fun findFallbackCandidates(
+        links: DownloadLinks,
+        format: VideoFormat,
+        resolution: String,
+        preferredHost: Host,
+    ): List<Selection> {
+        val orderedResolutions = fallbackResolutionOrder(
+            links.data.values.flatMap { it.keys },
+            resolution,
+        )
+        val formatOrder = linkedSetOf(format).apply {
+            add(VideoFormat.MKV)
+            add(VideoFormat.MP4)
+            add(VideoFormat.X265)
+            addAll(links.formats())
+        }
+
+        return buildList {
+            for (candidateResolution in orderedResolutions) {
+                for (candidateFormat in formatOrder) {
+                    val entry = links.data[candidateFormat]
+                        ?.entries
+                        ?.firstOrNull { it.key.equals(candidateResolution, ignoreCase = true) }
+                        ?: continue
+                    if (entry.value.isEmpty()) continue
+                    add(
+                        Selection(
+                            format = candidateFormat,
+                            resolution = entry.key,
+                            targets = orderedTargets(entry.value, preferredHost),
+                            adjusted = true,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Resolution order shared by the download queue when links come from several
+     * mirrors. The requested resolution is skipped, higher ones come first, then
+     * lower ones from the highest down, and 360p stays last.
+     */
+    fun fallbackResolutionOrder(
+        resolutions: Collection<String>,
+        requestedResolution: String,
+    ): List<String> {
+        fun numberOf(value: String): Int = value.filter(Char::isDigit).toIntOrNull() ?: 0
+        val requested = numberOf(requestedResolution)
+        val published = resolutions.distinct()
+        return published
+            .filter { numberOf(it) > requested }
+            .sortedBy(::numberOf) +
+            published
+                .filter { it != LOWEST_RESOLUTION && numberOf(it) < requested }
+                .sortedByDescending(::numberOf) +
+            published.filter { it == LOWEST_RESOLUTION && numberOf(it) != requested }
+    }
+
     data class NearestTargets(
         val format: VideoFormat,
         val resolution: String,

@@ -80,36 +80,33 @@ class LinkPreflight @Inject constructor(
         allowDowngrade: Boolean,
         links: DownloadLinks,
     ): PreflightResult {
-        val candidates = HostSelector.findCandidates(
+        val qualityFallbackAllowed = allowDowngrade || task.format !in links.formats()
+        val exact = HostSelector.findCandidates(
             links = links,
             format = task.format,
             resolution = task.resolution,
             preferredHost = task.preferredHost,
         ).filter { candidate ->
-            !candidate.adjusted || allowDowngrade || task.format !in links.formats()
-        }.ifEmpty {
-            // Same source gaps as the downloader: closest resolution when the source
-            // never publishes the configured one.
-            if (HostSelector.resolutionAvailable(links, task.resolution)) {
-                emptyList()
-            } else {
-                HostSelector.findNearestTargets(
-                    links = links,
-                    format = task.format,
-                    resolution = task.resolution,
-                    preferredHost = task.preferredHost,
-                )?.let { nearest ->
-                    listOf(
-                        HostSelector.Selection(
-                            format = nearest.format,
-                            resolution = nearest.resolution,
-                            targets = nearest.targets,
-                            adjusted = true,
-                        ),
-                    )
-                }.orEmpty()
-            }
+            !candidate.adjusted || qualityFallbackAllowed
         }
+        // Same source gaps as the downloader: closest resolution when the source
+        // never publishes the configured one. When the exact links exist but all
+        // answer dead, only fall back if automatic quality adjustment is allowed.
+        val requestedAvailable = HostSelector.resolutionAvailable(links, task.resolution)
+        val fallback = if (
+            (exact.isEmpty() && !requestedAvailable) ||
+            (exact.isNotEmpty() && qualityFallbackAllowed)
+        ) {
+            HostSelector.findFallbackCandidates(
+                links = links,
+                format = task.format,
+                resolution = task.resolution,
+                preferredHost = task.preferredHost,
+            )
+        } else {
+            emptyList()
+        }
+        val candidates = exact + fallback
         if (candidates.isEmpty()) {
             return PreflightResult.Dead(
                 listOf("kualitas ${task.resolution} tidak tersedia di semua server"),

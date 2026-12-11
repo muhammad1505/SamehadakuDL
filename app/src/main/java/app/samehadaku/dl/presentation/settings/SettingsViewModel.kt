@@ -473,8 +473,8 @@ class SettingsViewModel @Inject constructor(
 
     private companion object {
         val DEFAULT_QUALITY = QualityPreference(
-            format = VideoFormat.MKV,
-            resolution = "720p",
+            format = VideoFormat.X265,
+            resolution = "480p",
             host = Host.PIXELDRAIN,
         )
     }

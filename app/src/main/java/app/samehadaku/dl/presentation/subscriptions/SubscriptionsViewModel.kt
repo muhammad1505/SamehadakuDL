@@ -8,9 +8,11 @@ import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.autocheck.AutoCheckGate
 import app.samehadaku.dl.data.download.DownloadQueue
 import app.samehadaku.dl.data.network.NeedsVerificationException
+import app.samehadaku.dl.data.parser.HostSelector
 import app.samehadaku.dl.data.repository.AnimeCoverRepository
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.subscriptions.SubscriptionRepository
+import app.samehadaku.dl.domain.model.Host
 import app.samehadaku.dl.domain.model.QualityPreference
 import app.samehadaku.dl.domain.model.Subscription
 import app.samehadaku.dl.domain.usecase.AddSubscriptionUseCase
@@ -521,9 +523,19 @@ class SubscriptionsViewModel @Inject constructor(
         if (saved != null) return ResolvedQuality(saved, automatic = false)
         val sample = result.checks.firstOrNull()?.newEpisodes?.firstOrNull() ?: return null
         val preview = loadQuality(listOf(sample))
-        val format = preview.links.formats().firstOrNull() ?: return null
-        val resolution = preview.links.resolutions(format).firstOrNull() ?: return null
-        val host = preview.links.hosts(format, resolution).firstOrNull() ?: return null
+        // Automatic downloads must not take whatever the page lists first (often
+        // 360p). Use the shared order: X265 480p, MKV/MP4 480p, then higher
+        // resolutions, with 360p as the last resort.
+        val best = HostSelector.bestAvailable(preview.links, Host.PIXELDRAIN)
+        val format = best?.format
+            ?: preview.links.formats().firstOrNull()
+            ?: return null
+        val resolution = best?.resolution
+            ?: preview.links.resolutions(format).firstOrNull()
+            ?: return null
+        val host = best?.targets?.firstOrNull()?.host
+            ?: preview.links.hosts(format, resolution).firstOrNull()
+            ?: return null
         val preference = QualityPreference(format, resolution, host)
         runCatching { settings.saveQualityPreference(format, resolution, host) }
         return ResolvedQuality(preference, automatic = true)
