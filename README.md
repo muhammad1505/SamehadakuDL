@@ -1275,6 +1275,9 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - **Unduhan tetap lengkap**: saat menekan **Unduh**, daftar episode penuh tetap
   dibaca seperti sebelumnya, termasuk episode lama dan penggabungan daftar dari
   mirror maupun sitemap.
+- **Tombol putar di menu pilih episode dihapus**: daftar episode untuk mengunduh
+  kini hanya untuk memilih episode. Streaming tetap tersedia dari daftar episode
+  di halaman detail anime maupun dari pemutar.
 
 ## Penyimpanan dan izin
 

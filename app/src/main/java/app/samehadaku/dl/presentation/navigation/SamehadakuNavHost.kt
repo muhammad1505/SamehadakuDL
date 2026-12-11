@@ -363,11 +363,6 @@ fun SamehadakuNavHost(
                     onBack = { navController.popBackStack() },
                     onOpenQueue = { navigateToTab(AppTab.QUEUE) },
                     onOpenQuality = { navController.navigate(Routes.QUALITY) },
-                    onStream = { episodeUrl ->
-                        navController.navigate(Routes.playerStream(episodeUrl)) {
-                            launchSingleTop = true
-                        }
-                    },
                 )
             }
 
