@@ -138,6 +138,34 @@ class DownloadQueue @Inject constructor(
         }
     }
 
+    /**
+     * Re-reads the persisted queue when the user pulls Unduhan down, so rows written by
+     * another app process (or before the process was killed) show up without a restart.
+     * Downloads that are still running stay untouched; only the stored copy is merged.
+     */
+    suspend fun refreshFromStore(): Int {
+        ready.await()
+        if (_tasks.value.any { task -> task.state.isActive }) return 0
+        val stored = runCatching { queueStore.load() }.getOrDefault(emptyList())
+        if (stored.isEmpty()) return 0
+        val normalized = stored.map { task ->
+            if (task.state.isActive) {
+                task.copy(
+                    state = DownloadState.PAUSED,
+                    speedBytesPerSecond = 0L,
+                    currentHost = null,
+                )
+            } else {
+                task
+            }
+        }
+        if (normalized == _tasks.value) return 0
+        _tasks.value = normalized
+        persist()
+        Timber.i("Antrean dibaca ulang dari penyimpanan: %d entri", normalized.size)
+        return normalized.size
+    }
+
     suspend fun enqueue(newTasks: List<DownloadTask>) {
         if (newTasks.isEmpty()) return
         ready.await()

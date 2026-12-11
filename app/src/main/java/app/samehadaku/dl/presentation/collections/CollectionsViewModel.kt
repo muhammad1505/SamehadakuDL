@@ -147,7 +147,7 @@ class CollectionsViewModel @Inject constructor(
     /**
      * Asks for the folder grant as soon as Koleksi shows episodes from an earlier
      * installation, instead of waiting for the first delete to fail silently and only
-     * then explaining why. The picker opens straight inside `Download/SamehadakuDL`.
+     * then explaining why. The picker opens straight inside `Download/SaKura`.
      */
     private suspend fun offerFolderAccess(folders: List<StoredFolder>) {
         if (folders.isEmpty() || offeredFolderAccess) return
@@ -297,7 +297,7 @@ class CollectionsViewModel @Inject constructor(
                 if (!holdsFolder) {
                     _messages.send(
                         "Folder itu tidak berisi ${pending.label}. Pilih folder yang memuatnya, " +
-                            "biasanya Download/SamehadakuDL.",
+                            "biasanya Download/SaKura atau folder lama SamehadakuDL.",
                     )
                     _folderAccessRequests.trySend(Unit)
                     return@launch

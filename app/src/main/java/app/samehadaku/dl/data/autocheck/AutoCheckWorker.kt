@@ -7,7 +7,9 @@ import app.samehadaku.dl.data.download.DownloadQueue
 import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.network.NetworkUnavailableException
+import app.samehadaku.dl.data.parser.HostSelector
 import app.samehadaku.dl.data.settings.SettingsRepository
+import app.samehadaku.dl.domain.model.Host
 import app.samehadaku.dl.domain.model.QualityPreference
 import app.samehadaku.dl.domain.usecase.CheckSubscriptionsUseCase
 import app.samehadaku.dl.domain.usecase.EnqueueDownloadsUseCase
@@ -147,11 +149,13 @@ class AutoCheckWorker(
         val sample = result.checks.firstOrNull()?.newEpisodes?.firstOrNull() ?: return null
         return try {
             val preview = entry.loadQuality().invoke(listOf(sample))
-            val format = preview.links.formats().firstOrNull() ?: return null
-            val resolution = preview.links.resolutions(format).firstOrNull() ?: return null
-            val host = preview.links.hosts(format, resolution).firstOrNull() ?: return null
-            val preference = QualityPreference(format, resolution, host)
-            settings.saveQualityPreference(format, resolution, host)
+            // Automatic downloads must not take whatever the page lists first (often
+            // 360p). Follow the same order as a manual pick without a saved quality.
+            val selection = HostSelector.bestAvailable(preview.links, Host.PIXELDRAIN)
+                ?: return null
+            val host = selection.targets.firstOrNull()?.host ?: return null
+            val preference = QualityPreference(selection.format, selection.resolution, host)
+            settings.saveQualityPreference(selection.format, selection.resolution, host)
             preference
         } catch (cancellation: CancellationException) {
             throw cancellation

@@ -236,6 +236,110 @@ class HostSelectorTest {
     }
 
     @Test
+    fun `automatic quality starts with x265 480p`() {
+        val mixed = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MKV to linkedMapOf(
+                    "360p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv360"),
+                    "1080p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv1080"),
+                ),
+                VideoFormat.X265 to linkedMapOf(
+                    "480p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/x265-480"),
+                ),
+                VideoFormat.MP4 to linkedMapOf(
+                    "480p" to linkedMapOf(Host.MEDIAFIRE to "https://www.mediafire.com/file/mp4-480"),
+                ),
+            ),
+        )
+        val selection = HostSelector.bestAvailable(mixed, Host.PIXELDRAIN)!!
+        assertEquals(VideoFormat.X265, selection.format)
+        assertEquals("480p", selection.resolution)
+        assertEquals(false, selection.adjusted)
+    }
+
+    @Test
+    fun `automatic quality falls back to mkv then mp4 at 480p`() {
+        val mkvOnly = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MKV to linkedMapOf(
+                    "360p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv360"),
+                    "480p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv-480"),
+                ),
+                VideoFormat.MP4 to linkedMapOf(
+                    "480p" to linkedMapOf(Host.MEDIAFIRE to "https://www.mediafire.com/file/mp4-480"),
+                ),
+            ),
+        )
+        val mkv = HostSelector.bestAvailable(mkvOnly, Host.PIXELDRAIN)!!
+        assertEquals(VideoFormat.MKV, mkv.format)
+        assertEquals("480p", mkv.resolution)
+
+        val mp4Only = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MP4 to linkedMapOf(
+                    "480p" to linkedMapOf(Host.MEDIAFIRE to "https://www.mediafire.com/file/mp4-480"),
+                ),
+            ),
+        )
+        val mp4 = HostSelector.bestAvailable(mp4Only, Host.PIXELDRAIN)!!
+        assertEquals(VideoFormat.MP4, mp4.format)
+        assertEquals("480p", mp4.resolution)
+    }
+
+    @Test
+    fun `automatic quality climbs to a higher resolution before 360p`() {
+        val mixed = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MKV to linkedMapOf(
+                    "360p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv360"),
+                    "720p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv720"),
+                    "1080p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv1080"),
+                ),
+            ),
+        )
+        val selection = HostSelector.bestAvailable(mixed, Host.PIXELDRAIN)!!
+        assertEquals("720p", selection.resolution)
+    }
+
+    @Test
+    fun `automatic quality uses 360p only as the last resort`() {
+        val mixed = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MKV to linkedMapOf(
+                    "1080p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv1080"),
+                    "360p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv360"),
+                ),
+            ),
+        )
+        assertEquals("1080p", HostSelector.bestAvailable(mixed, Host.PIXELDRAIN)!!.resolution)
+
+        val only360 = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MKV to linkedMapOf(
+                    "360p" to linkedMapOf(Host.GOFILE to "https://gofile.io/d/mkv360"),
+                ),
+            ),
+        )
+        assertEquals("360p", HostSelector.bestAvailable(only360, Host.PIXELDRAIN)!!.resolution)
+    }
+
+    @Test
+    fun `automatic quality skips hosts this app cannot download`() {
+        val mixed = DownloadLinks(
+            linkedMapOf(
+                VideoFormat.MKV to linkedMapOf(
+                    "480p" to linkedMapOf(
+                        Host.PIKPAK to "https://pikpak.example/480",
+                        Host.PIXELDRAIN to "https://pixeldrain.com/u/mkv480",
+                    ),
+                ),
+            ),
+        )
+        val selection = HostSelector.bestAvailable(mixed, Host.PIKPAK)!!
+        assertEquals(Host.PIXELDRAIN, selection.targets.first().host)
+    }
+
+    @Test
     fun `nearest fallback prefers closest resolution`() {
         val nearest = HostSelector.findNearestTargets(
             links,

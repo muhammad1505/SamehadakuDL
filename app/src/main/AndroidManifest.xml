@@ -25,7 +25,7 @@
     <!--
         Koleksi needs read access to show episodes written by an earlier install.
         Android ties MediaStore rows to the installation that created them, so
-        without these permissions old downloads in Download/SamehadakuDL only
+        without these permissions old downloads in Download/SaKura only
         reappear after the user picks the folder through SAF.
     -->
     <uses-permission
@@ -33,7 +33,7 @@
         android:maxSdkVersion="32" />
     <!--
         Android 10 only: legacy storage makes plain File access to
-        Download/SamehadakuDL possible, so deleting does not need a SAF folder pick.
+        Download/SaKura possible, so deleting does not need a SAF folder pick.
         Android 11+ ignores both the permission and requestLegacyExternalStorage.
     -->
     <uses-permission

@@ -130,7 +130,7 @@ fun CollectionsScreen(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
             Manifest.permission.READ_MEDIA_VIDEO
         // Android 10 with legacy storage: the storage permission alone lets the app read
-        // and delete Download/SamehadakuDL through File APIs, so the system dialog is the
+        // and delete Download/SaKura through File APIs, so the system dialog is the
         // normal "Izinkan/Tolak" popup instead of the SAF folder picker.
         Build.VERSION.SDK_INT == Build.VERSION_CODES.Q ->
             Manifest.permission.WRITE_EXTERNAL_STORAGE
@@ -233,13 +233,15 @@ fun CollectionsScreen(
                     if (pendingDelete == null) {
                         "Episode di Koleksi berasal dari instalasi sebelumnya, jadi Android " +
                             "perlu izin folder sebelum file itu bisa dihapus. Pemilih sudah " +
-                            "terbuka di Download/SamehadakuDL: ketuk \"Izinkan\" satu kali " +
-                            "supaya hapus episode langsung jalan."
+                            "terbuka di folder unduhan (Download/SaKura atau folder lama " +
+                            "SamehadakuDL): ketuk \"Izinkan\" satu kali supaya hapus episode " +
+                            "langsung jalan."
                     } else {
                         "Android ${Build.VERSION.RELEASE} tidak mengizinkan aplikasi menghapus " +
                             "file dari instalasi sebelumnya tanpa izin folder. Pemilih sudah " +
-                            "terbuka di Download/SamehadakuDL: ketuk \"Izinkan\" satu kali, lalu " +
-                            "penghapusan dilanjutkan otomatis."
+                            "terbuka di folder unduhan (Download/SaKura atau folder lama " +
+                            "SamehadakuDL): ketuk \"Izinkan\" satu kali, lalu penghapusan " +
+                            "dilanjutkan otomatis."
                     },
                 )
             },
@@ -374,7 +376,8 @@ fun CollectionsScreen(
                         icon = Icons.Rounded.FolderOpen,
                         title = "Izin akses file diperlukan",
                         message = "Koleksi perlu izin baca video/penyimpanan untuk menampilkan " +
-                            "episode lama di Download/SamehadakuDL. Tanpa izin, hanya file " +
+                            "episode lama di Download/SaKura (dan folder lama SamehadakuDL). " +
+                            "Tanpa izin, hanya file " +
                             "baru milik aplikasi ini yang terlihat.\n\nJika dialog izin tidak " +
                             "muncul, buka Pengaturan › Aplikasi › SaKura › Izin.",
                         actionLabel = "Beri izin",

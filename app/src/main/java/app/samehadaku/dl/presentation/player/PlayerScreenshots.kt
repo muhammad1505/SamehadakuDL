@@ -24,11 +24,11 @@ import timber.log.Timber
  */
 internal object PlayerScreenshots {
 
-    private const val ALBUM = "SamehadakuDL"
+    private const val ALBUM = "SaKura"
     private val unsafeCharacters = Regex("[^\\p{L}\\p{N}._-]+")
 
     /** Location shown to the user after a successful capture. */
-    const val GALLERY_PATH = "Pictures/SamehadakuDL"
+    const val GALLERY_PATH = "Pictures/SaKura"
 
     fun save(context: Context, bitmap: Bitmap, title: String): Uri? = runCatching {
         val fileName = fileName(title, System.currentTimeMillis())

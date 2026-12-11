@@ -115,7 +115,7 @@ object SmartStoragePolicy {
 
     /** Safe folder name used by both the download writer and the watched store. */
     fun normalizeFolder(folderName: String): String =
-        UrlUtils.fileNameSafe(folderName).ifBlank { "SamehadakuDL" }
+        UrlUtils.fileNameSafe(folderName).ifBlank { "SaKura" }
 
     /** Stable identity for one downloaded file; used by the UI and the store. */
     fun key(folderName: String, fileName: String): String =

@@ -89,6 +89,57 @@ object HostSelector {
         }
     }
 
+    /**
+     * Quality used when the user has not locked a format/resolution yet, so automatic
+     * downloads do not fall back to whatever the site happens to list first:
+     * X265 480p, then MKV 480p, then MP4 480p. When nothing publishes 480p the next
+     * resolution above it is used (lowest first), and 360p stays the last resort.
+     */
+    fun bestAvailable(links: DownloadLinks, preferredHost: Host): Selection? {
+        fun entry(format: VideoFormat, resolution: String): Map.Entry<String, Map<Host, String>>? =
+            links.data[format]
+                ?.entries
+                ?.firstOrNull { it.key.equals(resolution, ignoreCase = true) }
+                ?.takeIf { it.value.isNotEmpty() }
+
+        for ((format, resolution) in PREFERRED_QUALITIES) {
+            val found = entry(format, resolution) ?: continue
+            return Selection(
+                format = format,
+                resolution = found.key,
+                targets = orderedTargets(found.value, preferredHost, downloadableOnly = true),
+                adjusted = false,
+            )
+        }
+
+        fun numberOf(value: String): Int = value.filter(Char::isDigit).toIntOrNull() ?: 0
+        val published = links.data.values.flatMap { it.keys }.distinct()
+        val higher = published.filter { numberOf(it) > 480 }.sortedBy(::numberOf)
+        val rest = published
+            .filter { it !in higher && it != LOWEST_RESOLUTION && numberOf(it) != 480 }
+            .sortedByDescending(::numberOf)
+        val orderedResolutions = higher + rest + published.filter { it == LOWEST_RESOLUTION }
+        val formatOrder = PREFERRED_QUALITIES.map { it.first } + links.formats()
+
+        for (candidateResolution in orderedResolutions) {
+            for (candidateFormat in formatOrder) {
+                val hosts = links.data[candidateFormat]
+                    ?.entries
+                    ?.firstOrNull { it.key.equals(candidateResolution, ignoreCase = true) }
+                    ?.value
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: continue
+                return Selection(
+                    format = candidateFormat,
+                    resolution = candidateResolution,
+                    targets = orderedTargets(hosts, preferredHost, downloadableOnly = true),
+                    adjusted = true,
+                )
+            }
+        }
+        return null
+    }
+
     /** First candidate from [findCandidates], kept for callers that only need one. */
     fun findBestTargets(
         links: DownloadLinks,
@@ -100,9 +151,17 @@ object HostSelector {
     private fun orderedTargets(
         hosts: Map<Host, String>,
         preferredHost: Host,
-    ): List<TargetLink> = hosts.entries
-        .sortedBy { entry -> if (entry.key == preferredHost) 0 else 1 }
-        .map { entry -> TargetLink(entry.key, entry.value) }
+        downloadableOnly: Boolean = false,
+    ): List<TargetLink> {
+        val usable = if (downloadableOnly) {
+            hosts.filterKeys { host -> host.isDownloadable }.ifEmpty { hosts }
+        } else {
+            hosts
+        }
+        return usable.entries
+            .sortedBy { entry -> if (entry.key == preferredHost) 0 else 1 }
+            .map { entry -> TargetLink(entry.key, entry.value) }
+    }
 
     data class Selection(
         val format: VideoFormat,
@@ -166,6 +225,13 @@ object HostSelector {
         val format: VideoFormat,
         val resolution: String,
         val targets: List<TargetLink>,
+    )
+
+    /** Download order when nothing was picked manually. */
+    private val PREFERRED_QUALITIES = listOf(
+        VideoFormat.X265 to "480p",
+        VideoFormat.MKV to "480p",
+        VideoFormat.MP4 to "480p",
     )
 
     /** Only tried when nothing better exists; picture quality is visibly worse. */

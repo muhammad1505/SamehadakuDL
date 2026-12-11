@@ -95,6 +95,7 @@ import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
 import app.samehadaku.dl.presentation.components.IconDot
 import app.samehadaku.dl.presentation.components.MetricTile
+import app.samehadaku.dl.presentation.components.PullRefresh
 import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.components.SearchField
 import app.samehadaku.dl.presentation.components.ScreenScaffold
@@ -133,6 +134,7 @@ fun QueueScreen(
     viewModel: QueueViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -310,7 +312,11 @@ fun QueueScreen(
                     onAction = onBrowse,
                 )
             }
-        } else {
+        } else PullRefresh(
+            refreshing = refreshing,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()

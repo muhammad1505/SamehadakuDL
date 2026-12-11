@@ -197,7 +197,7 @@ fun SettingsScreen(
                         StorageOption(
                             icon = Icons.Rounded.Download,
                             title = "Penyimpanan default",
-                            subtitle = "Download/SamehadakuDL/<judul anime>",
+                            subtitle = "Download/SaKura/<judul anime>",
                             selected = state.treeUri == null,
                             onClick = {
                                 if (state.treeUri != null) viewModel.clearFolder()
@@ -574,7 +574,7 @@ fun SettingsScreen(
                     Caption(
                         "Pembersihan berjalan saat aplikasi dibuka. Unduhan yang sedang " +
                             "berjalan, dijeda, atau menunggu tidak pernah disentuh, dan file " +
-                            "di Download/SamehadakuDL tetap utuh. Tombol “Bersihkan” di layar " +
+                            "di Download/SaKura tetap utuh. Tombol “Bersihkan” di layar " +
                             "Unduhan tetap bisa dipakai kapan saja.",
                     )
                 }
@@ -1157,7 +1157,7 @@ private fun SettingsSummary(state: SettingsUiState) {
                     .background(BrandMint),
             )
             Text(
-                text = state.treeUri?.let(::prettyFolderPath) ?: "Download/SamehadakuDL",
+                text = state.treeUri?.let(::prettyFolderPath) ?: "Download/SaKura",
                 color = TextMuted,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,

@@ -188,7 +188,7 @@ class SettingsViewModel @Inject constructor(
             runCatching { settings.setDownloadTreeUri(null) }
                 .onSuccess {
                     _state.update {
-                        it.copy(message = "Folder default digunakan (Download/SamehadakuDL).")
+                        it.copy(message = "Folder default digunakan (Download/SaKura).")
                     }
                 }
         }

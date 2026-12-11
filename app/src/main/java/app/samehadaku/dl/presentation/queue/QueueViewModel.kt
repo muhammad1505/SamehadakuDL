@@ -21,6 +21,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -94,6 +95,10 @@ class QueueViewModel @Inject constructor(
 
     private val duplicateNotified = mutableSetOf<String>()
     private val covers = MutableStateFlow<Map<String, Bitmap?>>(emptyMap())
+
+    /** Drives the pull-to-refresh indicator; the queue itself is a live flow. */
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -200,6 +205,29 @@ class QueueViewModel @Inject constructor(
 
     fun onTabSelected(index: Int) {
         tab.update { QueueTab.entries.getOrElse(index) { QueueTab.ALL } }
+    }
+
+    /**
+     * Pull-to-refresh: reads the queue and history back from storage and reloads the
+     * posters, so a list left stale by a killed process or a failed cover is corrected.
+     */
+    fun refresh() {
+        if (_refreshing.value) return
+        viewModelScope.launch {
+            _refreshing.value = true
+            try {
+                queue.refreshFromStore()
+                val slugs = queue.tasks.value.map { it.animeSlug }.distinct()
+                val reloaded = slugs.mapNotNull { slug ->
+                    runCatching { coverRepository.load(slug) }
+                        .getOrNull()
+                        ?.let { cover -> slug to cover }
+                }.toMap()
+                covers.update { current -> current + reloaded }
+            } finally {
+                _refreshing.value = false
+            }
+        }
     }
 
     fun pauseAll() = control.pauseAll()

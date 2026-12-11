@@ -98,7 +98,7 @@ class StorageWriter @Inject constructor(
 
     suspend fun save(partFile: File, animeSlug: String, fileName: String): Boolean =
         withContext(Dispatchers.IO) {
-            val safeSlug = UrlUtils.fileNameSafe(animeSlug).ifBlank { "SamehadakuDL" }
+            val safeSlug = UrlUtils.fileNameSafe(animeSlug).ifBlank { APP_FOLDER }
             val treeUri = runCatching { settings.currentDownloadTreeUri() }.getOrNull()
             val saved = try {
                 if (!treeUri.isNullOrBlank()) {
@@ -130,7 +130,7 @@ class StorageWriter @Inject constructor(
     suspend fun existsWithSize(animeSlug: String, fileName: String, size: Long): Boolean =
         withContext(Dispatchers.IO) {
             if (size <= 0L) return@withContext false
-            val safeSlug = UrlUtils.fileNameSafe(animeSlug).ifBlank { "SamehadakuDL" }
+            val safeSlug = UrlUtils.fileNameSafe(animeSlug).ifBlank { APP_FOLDER }
             val treeUri = runCatching { settings.currentDownloadTreeUri() }.getOrNull()
             try {
                 val fromTree = if (!treeUri.isNullOrBlank()) {
@@ -143,7 +143,7 @@ class StorageWriter @Inject constructor(
                 } else {
                     false
                 }
-                val fromLegacy = legacyFile(safeSlug, fileName).let { file ->
+                val fromLegacy = legacyFiles(safeSlug, fileName).any { file ->
                     file.isFile && file.length() == size
                 }
                 fromTree || fromMediaStore || fromLegacy
@@ -154,7 +154,7 @@ class StorageWriter @Inject constructor(
 
     suspend fun findDownloadUri(animeSlug: String, fileName: String): Uri? =
         withContext(Dispatchers.IO) {
-            val safeSlug = UrlUtils.fileNameSafe(animeSlug).ifBlank { "SamehadakuDL" }
+            val safeSlug = UrlUtils.fileNameSafe(animeSlug).ifBlank { APP_FOLDER }
             val treeUri = runCatching { settings.currentDownloadTreeUri() }.getOrNull()
             try {
                 val fromTree = if (!treeUri.isNullOrBlank()) {
@@ -178,7 +178,8 @@ class StorageWriter @Inject constructor(
      * app-data reset). The check is deliberately narrow:
      *
      * - MediaStore rows owned by this package are trusted directly.
-     * - Files in `Download/SamehadakuDL` or the app-private download folder are
+     * - Files in `Download/SaKura` (or the pre-rename `Download/SamehadakuDL`) or the
+     *   app-private download folder are
      *   trusted when their name matches the generated download pattern.
      * - A custom SAF folder is trusted only with the same generated name pattern.
      * - The byte length must always match the listing Koleksi showed.
@@ -202,7 +203,7 @@ class StorageWriter @Inject constructor(
             return@withContext LegacyDownloadCheck.Rejected("ukuran file tidak diketahui")
         }
 
-        val safeSlug = UrlUtils.fileNameSafe(folderName).ifBlank { "SamehadakuDL" }
+        val safeSlug = UrlUtils.fileNameSafe(folderName).ifBlank { APP_FOLDER }
         val namedLikeDownload = SmartStoragePolicy.looksLikeAppDownloadName(fileName)
         val rejectionReasons = mutableListOf<String>()
 
@@ -241,10 +242,10 @@ class StorageWriter @Inject constructor(
             }
         }
 
+        // Both the current and the pre-SaKura app folder count as the app's own
+        // storage, so episodes downloaded before the rename stay recognized.
         val legacyLength = runCatching {
-            legacyFile(safeSlug, fileName).let { file ->
-                if (file.isFile) file.length() else null
-            }
+            legacyFiles(safeSlug, fileName).firstOrNull { it.isFile }?.length()
         }.getOrNull()
         when {
             legacyLength == null -> Unit
@@ -273,7 +274,7 @@ class StorageWriter @Inject constructor(
      * confirmation instead of failing with "izin penyimpanan dicabut".
      */
     suspend fun deleteDownload(animeSlug: String, fileName: String): DeletionResult {
-        val safeSlug = UrlUtils.fileNameSafe(animeSlug).ifBlank { "SamehadakuDL" }
+        val safeSlug = UrlUtils.fileNameSafe(animeSlug).ifBlank { APP_FOLDER }
         return deleteStoredFile(safeSlug, fileName)
     }
 
@@ -333,8 +334,8 @@ class StorageWriter @Inject constructor(
             val treeUri = runCatching { settings.currentDownloadTreeUri() }.getOrNull()
             when {
                 !treeUri.isNullOrBlank() -> "Folder kustom: ${prettyTreePath(Uri.parse(treeUri))}"
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> "Download/SamehadakuDL"
-                else -> "Android/data/${context.packageName}/files/Download/SamehadakuDL"
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> "Download/$APP_FOLDER"
+                else -> "Android/data/${context.packageName}/files/Download/$APP_FOLDER"
             }
         }
 
@@ -373,7 +374,7 @@ class StorageWriter @Inject constructor(
      * Opening the picker at the storage root is what nudges users into granting
      * `Download` itself, which Android 11+ refuses ("folder terlalu sensitif") and which
      * leaves the app unable to reach the episode folders. Starting at the saved tree, or
-     * else at `Download/SamehadakuDL`, keeps the grant one tap away and inside the app
+     * else at `Download/SaKura`, keeps the grant one tap away and inside the app
      * folder. The picker falls back to its default location when the URI does not exist.
      */
     suspend fun pickerInitialUri(): Uri? =
@@ -400,7 +401,7 @@ class StorageWriter @Inject constructor(
 
     /**
      * Whether [treeUri] really contains the folder being deleted, either directly or one
-     * level down inside `SamehadakuDL`.
+     * level down inside `SaKura` / `SamehadakuDL`.
      *
      * The picker returns whatever the user tapped, so a wrong choice (their whole
      * Documents tree, another anime folder) used to be saved as the download location and
@@ -431,13 +432,13 @@ class StorageWriter @Inject constructor(
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext false
             val projection = arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME)
             val selection = "${MediaStore.MediaColumns.IS_PENDING}=0 AND " +
-                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+                appFolderLikeClause(MediaStore.MediaColumns.RELATIVE_PATH)
             val unowned = runCatching {
                 context.contentResolver.query(
                     mediaFileCollection(),
                     projection,
                     selection,
-                    arrayOf("%/$APP_FOLDER/%"),
+                    appFolderLikeArgs(),
                     null,
                 )?.use { cursor ->
                     val ownerColumn = cursor.getColumnIndex(
@@ -591,8 +592,10 @@ class StorageWriter @Inject constructor(
         val tree = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
         val folders = mutableListOf<StoredFolder>()
         folders += treeCollectionFolders(tree)
-        val appFolder = tree.findFile(APP_FOLDER)?.takeIf { it.isDirectory }
-        if (appFolder != null) folders += treeCollectionFolders(appFolder)
+        for (appFolder in APP_FOLDERS) {
+            val directory = tree.findFile(appFolder)?.takeIf { it.isDirectory } ?: continue
+            folders += treeCollectionFolders(directory)
+        }
         return folders
     }
 
@@ -603,7 +606,7 @@ class StorageWriter @Inject constructor(
                 val name = directory.name.orEmpty()
                 name.isNotBlank() &&
                     !name.startsWith(".") &&
-                    !name.equals(APP_FOLDER, ignoreCase = true)
+                    !isAppFolderName(name)
             }
             .mapNotNull { directory ->
                 val folderName = directory.name ?: return@mapNotNull null
@@ -625,7 +628,7 @@ class StorageWriter @Inject constructor(
      * Read access to shared storage goes through the `files` collection, never through
      * `downloads`: providers index a finished episode by its MIME type, so an `.mkv`
      * becomes a video row and disappears from the `downloads` collection even though
-     * it sits in `Download/SamehadakuDL/`. That mismatch is what left Koleksi empty
+     * it sits in `Download/SaKura/`. That mismatch is what left Koleksi empty
      * while the folder was clearly on disk. Writes keep using [MediaStore.Downloads].
      */
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -654,12 +657,12 @@ class StorageWriter @Inject constructor(
         )
         val folders = LinkedHashMap<String, MutableList<StoredFile>>()
         val selection = "${MediaStore.MediaColumns.IS_PENDING}=0 AND " +
-            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+            appFolderLikeClause(MediaStore.MediaColumns.RELATIVE_PATH)
         val cursor = context.contentResolver.query(
             mediaFileCollection(),
             projection,
             selection,
-            arrayOf("%/$APP_FOLDER/%"),
+            appFolderLikeArgs(),
             null,
         )
         if (cursor == null) {
@@ -683,7 +686,7 @@ class StorageWriter @Inject constructor(
                 // we write, including when the file sits directly in our root folder.
                 val folderName = relativePath.substringAfterLast('/')
                 if (folderName.isBlank()) continue
-                if (folderName.equals(APP_FOLDER, ignoreCase = true)) continue
+                if (isAppFolderName(folderName)) continue
                 folders.getOrPut(folderName) { mutableListOf() }.add(
                     StoredFile(
                         name = name,
@@ -705,28 +708,29 @@ class StorageWriter @Inject constructor(
         return folders.map { (name, files) -> StoredFolder(name, files) }
     }
 
-    private fun scanLegacyCollections(): List<StoredFolder> {
-        val root = File(legacyBase(), APP_FOLDER)
-        if (!root.isDirectory) return emptyList()
-        return root.listFiles()
-            ?.filter { it.isDirectory }
-            ?.mapNotNull { directory ->
-                val files = directory.listFiles()
-                    ?.filter { it.isFile && EpisodeFiles.isEpisode(it.name) }
-                    ?.map { file ->
-                        StoredFile(
-                            name = file.name,
-                            size = file.length(),
-                            modifiedAt = file.lastModified(),
-                            uri = null,
-                            path = file.absolutePath,
-                        )
-                    }
-                    .orEmpty()
-                if (files.isEmpty()) null else StoredFolder(directory.name, files)
-            }
-            .orEmpty()
-    }
+    private fun scanLegacyCollections(): List<StoredFolder> =
+        APP_FOLDERS.flatMap { appFolder ->
+            val root = File(legacyBase(), appFolder)
+            if (!root.isDirectory) return@flatMap emptyList()
+            root.listFiles()
+                ?.filter { it.isDirectory }
+                ?.mapNotNull { directory ->
+                    val files = directory.listFiles()
+                        ?.filter { it.isFile && EpisodeFiles.isEpisode(it.name) }
+                        ?.map { file ->
+                            StoredFile(
+                                name = file.name,
+                                size = file.length(),
+                                modifiedAt = file.lastModified(),
+                                uri = null,
+                                path = file.absolutePath,
+                            )
+                        }
+                        .orEmpty()
+                    if (files.isEmpty()) null else StoredFolder(directory.name, files)
+                }
+                .orEmpty()
+        }
 
     /**
      * Deletes every entry inside one SAF folder, then the folder itself. Anything the
@@ -752,7 +756,8 @@ class StorageWriter @Inject constructor(
 
     /**
      * Deletes every file stored in one MediaStore collection folder. Files live in
-     * `.../SamehadakuDL/<folder>/`, so the folder name must be compared with the
+     * `.../SaKura/<folder>/` (or the old `SamehadakuDL` folder), so the folder name
+     * must be compared with the
      * file's parent segment instead of its full relative path. The path filter also
      * works when an OEM leaves `OWNER_PACKAGE_NAME` empty.
      */
@@ -895,15 +900,14 @@ class StorageWriter @Inject constructor(
         context.contentResolver.query(
             mediaFileCollection(),
             projection,
-            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
-            arrayOf("%/$APP_FOLDER%"),
+            appFolderLikeClause(MediaStore.MediaColumns.RELATIVE_PATH),
+            APP_FOLDERS.map { appFolder -> "%/$appFolder%" }.toTypedArray(),
             null,
         )?.use { cursor ->
             val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val pathIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
             while (cursor.moveToNext()) {
                 val path = cursor.getString(pathIndex)?.trim('/') ?: continue
-                if (!path.contains(APP_FOLDER, ignoreCase = true)) continue
                 val parent = path.substringAfterLast('/')
                 if (parent.equals(folderName, ignoreCase = true)) ids.add(cursor.getLong(idIndex))
             }
@@ -913,12 +917,14 @@ class StorageWriter @Inject constructor(
 
     /** Removes the leftover directory on disk once MediaStore has no rows for it. */
     private fun pruneEmptyMediaFolder(folderName: String) {
-        val directory = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "$APP_FOLDER/$folderName",
-        )
-        if (directory.isDirectory && directory.listFiles().isNullOrEmpty()) {
-            runCatching { directory.delete() }
+        for (appFolder in APP_FOLDERS) {
+            val directory = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "$appFolder/$folderName",
+            )
+            if (directory.isDirectory && directory.listFiles().isNullOrEmpty()) {
+                runCatching { directory.delete() }
+            }
         }
     }
 
@@ -938,7 +944,18 @@ class StorageWriter @Inject constructor(
     }
 
     private fun deleteFolderInLegacy(folderName: String): DeleteOutcome {
-        val directory = File(legacyBase(), "$APP_FOLDER/$folderName")
+        val outcomes = APP_FOLDERS.map { appFolder ->
+            deleteFolderInLegacyRoot(appFolder, folderName)
+        }
+        return when {
+            outcomes.any { it == DeleteOutcome.DENIED } -> DeleteOutcome.DENIED
+            outcomes.any { it == DeleteOutcome.DELETED } -> DeleteOutcome.DELETED
+            else -> DeleteOutcome.ABSENT
+        }
+    }
+
+    private fun deleteFolderInLegacyRoot(appFolder: String, folderName: String): DeleteOutcome {
+        val directory = File(legacyBase(), "$appFolder/$folderName")
         if (!directory.isDirectory) return DeleteOutcome.ABSENT
         var removed = 0
         var blocked = false
@@ -1029,9 +1046,19 @@ class StorageWriter @Inject constructor(
     }
 
     private fun deleteFileInLegacy(folderName: String, fileName: String): DeleteOutcome {
-        val file = File(legacyBase(), "$APP_FOLDER/$folderName/$fileName")
-        if (!file.exists()) return DeleteOutcome.ABSENT
-        return if (file.delete()) DeleteOutcome.DELETED else DeleteOutcome.DENIED
+        val outcomes = APP_FOLDERS.map { appFolder ->
+            val file = File(legacyBase(), "$appFolder/$folderName/$fileName")
+            when {
+                !file.exists() -> DeleteOutcome.ABSENT
+                file.delete() -> DeleteOutcome.DELETED
+                else -> DeleteOutcome.DENIED
+            }
+        }
+        return when {
+            outcomes.any { it == DeleteOutcome.DENIED } -> DeleteOutcome.DENIED
+            outcomes.any { it == DeleteOutcome.DELETED } -> DeleteOutcome.DELETED
+            else -> DeleteOutcome.ABSENT
+        }
     }
 
     private fun prettyTreePath(treeUri: Uri): String {
@@ -1048,6 +1075,30 @@ class StorageWriter @Inject constructor(
         }
         return if (path.isBlank()) root else "$root/$path"
     }
+
+    private fun isAppFolderName(name: String): Boolean =
+        APP_FOLDERS.any { it.equals(name, ignoreCase = true) }
+
+    /** `?` placeholders for an `IN (...)` clause of [count] values. */
+    private fun placeholders(count: Int): String = List(count) { "?" }.joinToString(", ")
+
+    /**
+     * MediaStore relative paths for one collection folder in both the current and the
+     * pre-SaKura app folder. Episodes written before the rename stay visible and
+     * deletable, because every read and delete checks the old location too.
+     */
+    private fun mediaRelativePaths(folderSlug: String): List<String> =
+        APP_FOLDERS.flatMap { appFolder ->
+            val path = "${Environment.DIRECTORY_DOWNLOADS}/$appFolder/$folderSlug/"
+            listOf(path, path.trimEnd('/'))
+        }
+
+    /** Parenthesised so it can follow an `AND` without changing precedence. */
+    private fun appFolderLikeClause(column: String): String =
+        APP_FOLDERS.joinToString(" OR ", prefix = "(", postfix = ")") { "$column LIKE ?" }
+
+    private fun appFolderLikeArgs(): Array<String> =
+        APP_FOLDERS.map { appFolder -> "%/$appFolder/%" }.toTypedArray()
 
     private fun isSafeName(value: String): Boolean =
         value.isNotBlank() &&
@@ -1112,7 +1163,7 @@ class StorageWriter @Inject constructor(
     }
 
     /**
-     * The tree may be the download root (`Download/SamehadakuDL`) or its parent
+     * The tree may be the download root (`Download/SaKura`) or its parent
      * (`Download`), where the app folder is one level deeper. Both layouts exist in
      * Koleksi, so provenance checks and deletions must look in both as well.
      */
@@ -1121,9 +1172,11 @@ class StorageWriter @Inject constructor(
         folderName: String,
     ): List<DocumentFile> {
         val direct = tree.findFile(folderName)?.takeIf { it.isDirectory }
-        val nested = tree.findFile(APP_FOLDER)?.takeIf { it.isDirectory }
-            ?.findFile(folderName)?.takeIf { it.isDirectory }
-        return listOfNotNull(direct, nested).distinctBy { it.uri }
+        val nested = APP_FOLDERS.mapNotNull { appFolder ->
+            tree.findFile(appFolder)?.takeIf { it.isDirectory }
+                ?.findFile(folderName)?.takeIf { it.isDirectory }
+        }
+        return (listOfNotNull(direct) + nested).distinctBy { it.uri }
     }
 
     private fun findTreeFile(
@@ -1149,15 +1202,15 @@ class StorageWriter @Inject constructor(
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun findInMediaStore(animeSlug: String, fileName: String): Uri? {
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/SamehadakuDL/$animeSlug/"
+        val relativePaths = mediaRelativePaths(animeSlug)
         val projection = arrayOf(MediaStore.MediaColumns._ID)
         val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
-            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?)"
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (${placeholders(relativePaths.size)})"
         return context.contentResolver.query(
             mediaFileCollection(),
             projection,
             selection,
-            arrayOf(fileName, relativePath, relativePath.trimEnd('/')),
+            arrayOf(fileName, *relativePaths.toTypedArray()),
             null,
         )?.use { cursor ->
             if (cursor.moveToFirst()) {
@@ -1207,20 +1260,20 @@ class StorageWriter @Inject constructor(
         namedLikeDownload: Boolean,
         includeOwner: Boolean,
     ): LegacyDownloadCheck? {
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/SamehadakuDL/$folderName/"
+        val relativePaths = mediaRelativePaths(folderName)
         val projection = buildList {
             add(MediaStore.MediaColumns.SIZE)
             if (includeOwner) add(MediaStore.MediaColumns.OWNER_PACKAGE_NAME)
         }.toTypedArray()
         val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
-            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?) AND " +
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (${placeholders(relativePaths.size)}) AND " +
             "${MediaStore.MediaColumns.IS_PENDING}=0"
         var rowFound = false
         context.contentResolver.query(
             mediaFileCollection(),
             projection,
             selection,
-            arrayOf(fileName, relativePath, relativePath.trimEnd('/')),
+            arrayOf(fileName, *relativePaths.toTypedArray()),
             null,
         )?.use { cursor ->
             val sizeIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
@@ -1240,11 +1293,11 @@ class StorageWriter @Inject constructor(
                     )
 
                     namedLikeDownload -> LegacyDownloadCheck.Accepted(
-                        "folder Download/SamehadakuDL dengan pola nama unduhan aplikasi",
+                        "folder Download/SaKura dengan pola nama unduhan aplikasi",
                     )
 
                     else -> LegacyDownloadCheck.Rejected(
-                        "file di folder SamehadakuDL tidak memakai pola nama unduhan " +
+                        "file di folder Download/SaKura tidak memakai pola nama unduhan " +
                             "dan pemilik MediaStore tidak cocok",
                     )
                 }
@@ -1265,8 +1318,8 @@ class StorageWriter @Inject constructor(
         animeSlug: String,
         fileName: String,
     ): Boolean {
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/SamehadakuDL/$animeSlug/"
-        deleteMediaStoreEntry(fileName, relativePath)
+        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$APP_FOLDER/$animeSlug/"
+        deleteMediaStoreEntry(fileName, mediaRelativePaths(animeSlug))
         val resolver = context.contentResolver
 
         val values = ContentValues().apply {
@@ -1301,15 +1354,15 @@ class StorageWriter @Inject constructor(
         fileName: String,
         size: Long,
     ): Boolean {
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/SamehadakuDL/$animeSlug/"
+        val relativePaths = mediaRelativePaths(animeSlug)
         val projection = arrayOf(MediaStore.MediaColumns.SIZE)
         val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
-            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?)"
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (${placeholders(relativePaths.size)})"
         return context.contentResolver.query(
             mediaFileCollection(),
             projection,
             selection,
-            arrayOf(fileName, relativePath, relativePath.trimEnd('/')),
+            arrayOf(fileName, *relativePaths.toTypedArray()),
             null,
         )?.use { cursor ->
             cursor.moveToFirst() && cursor.getLong(0) == size
@@ -1317,17 +1370,17 @@ class StorageWriter @Inject constructor(
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-    private fun deleteMediaStoreEntry(fileName: String, relativePath: String) {
+    private fun deleteMediaStoreEntry(fileName: String, relativePaths: List<String>) {
         val collection = mediaFileCollection()
         val projection = arrayOf(MediaStore.MediaColumns._ID)
         val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
-            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?)"
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (${placeholders(relativePaths.size)})"
         val ids = mutableListOf<Long>()
         context.contentResolver.query(
             collection,
             projection,
             selection,
-            arrayOf(fileName, relativePath, relativePath.trimEnd('/')),
+            arrayOf(fileName, *relativePaths.toTypedArray()),
             null,
         )?.use { cursor ->
             while (cursor.moveToNext()) ids.add(cursor.getLong(0))
@@ -1368,7 +1421,7 @@ class StorageWriter @Inject constructor(
      *
      * The manifest opts into `requestLegacyExternalStorage`, so on Android 10 the app is
      * treated as a classic storage app: `java.io.File` can read and delete
-     * `Download/SamehadakuDL` directly and MediaStore stops hiding rows written by an
+     * `Download/SaKura` directly and MediaStore stops hiding rows written by an
      * earlier installation. Adding a new <external-path entry> to `file_paths.xml` keeps
      * sharing/opening those files working through FileProvider.
      */
@@ -1380,7 +1433,7 @@ class StorageWriter @Inject constructor(
         }
 
     /**
-     * Whether the app can touch `Download/SamehadakuDL` with plain File APIs.
+     * Whether the app can touch `Download/SaKura` with plain File APIs.
      *
      * Android 10 only. It needs both the legacy opt-in from the manifest and the runtime
      * storage permission; when it returns true the delete path no longer needs a SAF
@@ -1399,12 +1452,14 @@ class StorageWriter @Inject constructor(
         return access
     }
 
-    private fun legacyFile(animeSlug: String, fileName: String): File =
-        File(legacyBase(), "$APP_FOLDER/$animeSlug/$fileName")
+    /** One episode in every app folder; the old one still holds pre-rename files. */
+    private fun legacyFiles(animeSlug: String, fileName: String): List<File> =
+        APP_FOLDERS.map { appFolder ->
+            File(legacyBase(), "$appFolder/$animeSlug/$fileName")
+        }
 
     private fun legacyUri(animeSlug: String, fileName: String): Uri? {
-        val file = legacyFile(animeSlug, fileName)
-        if (!file.isFile) return null
+        val file = legacyFiles(animeSlug, fileName).firstOrNull { it.isFile } ?: return null
         // A legacy-storage file sits in public Download, which only resolves when
         // file_paths.xml covers that root; return null instead of throwing when it does not.
         return runCatching {
@@ -1420,6 +1475,15 @@ class StorageWriter @Inject constructor(
         const val TAG = "StorageWriter"
         const val BUFFER_SIZE = 64 * 1024
         /** Sub folder created under the public Download directory for the collection. */
-        const val APP_FOLDER = "SamehadakuDL"
+        const val APP_FOLDER = "SaKura"
+
+        /**
+         * Folder used before the rebrand. New downloads go to [APP_FOLDER], but this
+         * one is still scanned, opened and deleted so old episodes never vanish from
+         * Koleksi and no user file has to be moved.
+         */
+        const val LEGACY_APP_FOLDER = "SamehadakuDL"
+
+        val APP_FOLDERS = listOf(APP_FOLDER, LEGACY_APP_FOLDER)
     }
 }

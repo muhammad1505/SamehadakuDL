@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.SessionStore
 import app.samehadaku.dl.data.network.NeedsVerificationException
+import app.samehadaku.dl.data.parser.HostSelector
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.EnqueueResult
@@ -94,20 +95,31 @@ class QualityViewModel @Inject constructor(
             try {
                 val preview = loadQuality(episodes)
                 links = preview.links
-                // Prefer the quality used last time when it is still available.
+                // Prefer the quality used last time when it is still available. Without
+                // a saved quality the best automatic one is preselected instead of the
+                // first row on the page, which used to be 360p.
                 val saved = runCatching { settings.currentQualityPreference() }.getOrNull()
+                val best = if (saved == null) {
+                    HostSelector.bestAvailable(preview.links, Host.PIXELDRAIN)
+                } else {
+                    null
+                }
                 val formats = preview.links.formats()
                 val firstFormat = saved?.format?.takeIf { it in formats }
+                    ?: best?.format?.takeIf { it in formats }
                     ?: formats.firstOrNull()
                 val resolutions = firstFormat?.let { preview.links.resolutions(it) }.orEmpty()
                 val firstResolution = saved?.resolution?.takeIf { it in resolutions }
+                    ?: best?.resolution?.takeIf { it in resolutions }
                     ?: resolutions.firstOrNull()
                 val (hosts, unavailableHosts) = if (firstFormat != null && firstResolution != null) {
                     hostChoices(firstFormat, firstResolution)
                 } else {
                     emptyList<Host>() to emptyList<Host>()
                 }
-                val firstHost = saved?.host?.takeIf { it in hosts } ?: hosts.firstOrNull()
+                val firstHost = saved?.host?.takeIf { it in hosts }
+                    ?: best?.targets?.firstOrNull()?.host?.takeIf { it in hosts }
+                    ?: hosts.firstOrNull()
                 _state.update {
                     it.copy(
                         loading = false,

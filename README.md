@@ -52,7 +52,7 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   digabung dalam satu daftar dengan pemilihan track presisi dan sinkronisasi
   ±0.1s; pemutar eksternal tetap tersedia dari menu folder.
 - Screenshot frame video langsung dari kontrol pemutar. Hasilnya disimpan ke
-  `Pictures/SamehadakuDL` dan muncul di galeri tanpa menjeda tontonan.
+  `Pictures/SaKura` dan muncul di galeri tanpa menjeda tontonan.
 - Smart Storage opsional: menandai episode yang sudah ditonton dan menghapus videonya
   otomatis setelah masa tenggang 1/3/7/14 hari, atau langsung lewat tombol manual
   dengan konfirmasi. Batas penyimpanan 5/10/20 GB dapat diaktifkan, dan layar
@@ -1302,23 +1302,42 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   `SaKura_subs.json` untuk ekspor backup, dan tombol impor menyebut nama file itu.
   File lama bernama `samehadaku_subs.json` tetap bisa diimpor karena isinya sama.
 
+## Rilis 2.7.65
+
+- **Folder penyimpanan mengikuti nama SaKura**: unduhan baru disimpan di
+  `Download/SaKura/<judul anime>/` dan screenshot di `Pictures/SaKura`. File yang
+  sudah ada di folder lama `Download/SamehadakuDL` tetap muncul di Koleksi, bisa
+  diputar, dibagikan, dan dihapus; tidak ada file yang dipindahkan otomatis.
+- **Tarik ke bawah di Unduhan dan Langganan**: Unduhan membaca ulang antrean dan
+  riwayat dari penyimpanan serta memuat ulang posternya. Langganan membaca ulang
+  daftar dan posternya; pemeriksaan episode baru tetap lewat tombol
+  “Lanjutkan — cek episode baru” agar satu tarikan tidak membuka semua halaman
+  anime yang diikuti.
+- **Kualitas otomatis tidak lagi jatuh ke 360p**: urutan pilihan otomatis kini
+  X265 480p, lalu MKV 480p, lalu MP4 480p. Bila 480p tidak tersedia sama sekali,
+  resolusi di atasnya dipakai (yang terendah lebih dulu), dan 360p hanya jadi
+  pilihan terakhir. Kualitas yang sudah tersimpan dari versi sebelumnya tetap
+  dipakai sampai diganti sekali di Pengaturan › Kualitas unduhan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
 
-- File di `Download/SamehadakuDL/<judul anime>/` lewat MediaStore. Pada
-  Android 13+ aplikasi meminta `READ_MEDIA_VIDEO`; Android 10–12 memakai
-  `READ_EXTERNAL_STORAGE` (dibatasi sampai SDK 32). Izin ini membuat file dari
-  instalasi sebelumnya ikut terbaca tanpa SAF.
+- File di `Download/SaKura/<judul anime>/` lewat MediaStore. Folder lama
+  `Download/SamehadakuDL` tetap ikut dibaca dan bisa dihapus, jadi unduhan
+  sebelum penggantian nama tidak hilang dari Koleksi. Pada Android 13+ aplikasi
+  meminta `READ_MEDIA_VIDEO`; Android 10–12 memakai `READ_EXTERNAL_STORAGE`
+  (dibatasi sampai SDK 32). Izin ini membuat file dari instalasi sebelumnya ikut
+  terbaca tanpa SAF.
 - File milik instalasi yang sedang berjalan. Android selalu mengizinkan
   aplikasi membaca file yang ia tulis sendiri, bahkan tanpa izin media.
 - Folder yang dipilih pengguna lewat SAF di Pengaturan › Penyimpanan. Akses SAF
   bersifat rekursif, jadi semua subfolder anime ikut terbaca.
 
-Izin media hanya dipakai untuk memindai folder `SamehadakuDL`; aplikasi tidak
-menampilkan galeri atau file di luar folder tersebut. Jika izin ditolak, unduhan
-baru tetap muncul, sedangkan file dari instalasi lama dan arsip non-video perlu
-dibuka lewat SAF.
+Izin media hanya dipakai untuk memindai folder `SaKura` dan folder lama
+`SamehadakuDL`; aplikasi tidak menampilkan galeri atau file di luar folder
+tersebut. Jika izin ditolak, unduhan baru tetap muncul, sedangkan file dari
+instalasi lama dan arsip non-video perlu dibuka lewat SAF.
 
 ## Latar belakang dan autostart
 
@@ -1366,7 +1385,7 @@ aplikasi menjalankan pemeriksaan susulan saat dibuka.
 
 Smart Storage nonaktif secara default dan baru bekerja setelah diaktifkan di
 Pengaturan. Fitur ini hanya mengelola video yang diunduh aplikasi ke folder
-`SamehadakuDL/<judul anime>/` atau folder pilihan; arsip `.rar`/`.zip`, file
+`SaKura/<judul anime>/` atau folder pilihan; arsip `.rar`/`.zip`, file
 pengguna lain, dan video di luar folder unduhan tidak pernah disentuh.
 
 - Episode ditandai tonton secara manual dari Koleksi, otomatis oleh pemutar
@@ -1391,7 +1410,8 @@ pengguna lain, dan video di luar folder unduhan tidak pernah disentuh.
   agar bisa dihapus manual dari Koleksi.
 - Unduhan lama yang dibuat sebelum pencatatan Smart Storage tetap dikenali dari
   file yang tampil di Koleksi. Aplikasi memeriksa lokasi unduhan
-  (`Download/SamehadakuDL`, folder privat aplikasi, atau folder pilihan), pola
+  (`Download/SaKura`, folder lama `Download/SamehadakuDL`, folder privat
+  aplikasi, atau folder pilihan), pola
   nama file yang dibuat downloader (`<episode>_<FORMAT>_<resolusi>.<ext>`), dan
   ukuran file yang sama persis. File yang lolos dicatat ulang agar pengelolaan
   berikutnya tidak bergantung pada riwayat unduhan.

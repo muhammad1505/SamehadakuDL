@@ -83,6 +83,7 @@ import app.samehadaku.dl.presentation.components.GlassTextField
 import app.samehadaku.dl.presentation.components.GradientButton
 import app.samehadaku.dl.presentation.components.InfoBanner
 import app.samehadaku.dl.presentation.components.NeonCheckbox
+import app.samehadaku.dl.presentation.components.PullRefresh
 import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
@@ -680,92 +681,98 @@ fun SubscriptionsScreen(
                 Spacer(Modifier.height(24.dp))
             }
 
-            else -> LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            else -> PullRefresh(
+                refreshing = state.refreshing,
+                onRefresh = viewModel::refresh,
+                modifier = Modifier.fillMaxSize(),
             ) {
-                item {
-                    GradientButton(
-                        text = if (state.checking) {
-                            state.checkProgress.ifBlank { "Memeriksa langganan…" }
-                        } else {
-                            "Lanjutkan — cek episode baru"
-                        },
-                        onClick = viewModel::checkForUpdates,
-                        loading = state.checking,
-                        icon = Icons.Rounded.Sync,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(
-                            text = state.quality?.let {
-                                "Kualitas: ${it.format.label} • ${it.resolution} • ${it.host.label}"
-                            } ?: "Kualitas dipilih otomatis saat pertama kali melanjutkan.",
-                            color = TextSecondary,
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                        Text(
-                            text = if (state.autoCheckEnabled) {
-                                "Cek otomatis setiap ${intervalLabel(state.autoCheckIntervalMinutes)} • " +
-                                    "episode baru langsung diunduh"
-                            } else {
-                                "Cek otomatis nonaktif • atur di Pengaturan"
-                            },
-                            color = TextSecondary,
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                }
-
-                if (state.needsVerification) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     item {
-                        InfoBanner(
-                            title = "Verifikasi Cloudflare diperlukan",
-                            message = "Situs meminta pemeriksaan Cloudflare. Buka halaman " +
-                                "verifikasi, tunggu hingga selesai, lalu tekan Lanjutkan lagi.",
-                            icon = Icons.Rounded.CloudOff,
-                            accent = Warning,
-                            actionLabel = "Buka verifikasi",
-                            onAction = onOpenCloudflare,
+                        GradientButton(
+                            text = if (state.checking) {
+                                state.checkProgress.ifBlank { "Memeriksa langganan…" }
+                            } else {
+                                "Lanjutkan — cek episode baru"
+                            },
+                            onClick = viewModel::checkForUpdates,
+                            loading = state.checking,
+                            icon = Icons.Rounded.Sync,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                }
 
-                items(state.subscriptions, key = { it.slug }) { subscription ->
-                    SubscriptionRow(
-                        subscription = subscription,
-                        cover = state.covers[subscription.slug],
-                        onOpenEpisodes = { viewModel.openEpisodes(subscription) },
-                        onMarkLast = { pendingLast = subscription },
-                        onRemove = { pendingDelete = subscription },
-                    )
-                }
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = state.quality?.let {
+                                    "Kualitas: ${it.format.label} • ${it.resolution} • ${it.host.label}"
+                                } ?: "Kualitas dipilih otomatis saat pertama kali melanjutkan.",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                            Text(
+                                text = if (state.autoCheckEnabled) {
+                                    "Cek otomatis setiap ${intervalLabel(state.autoCheckIntervalMinutes)} • " +
+                                        "episode baru langsung diunduh"
+                                } else {
+                                    "Cek otomatis nonaktif • atur di Pengaturan"
+                                },
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
 
-                item {
-                    Spacer(Modifier.height(2.dp))
-                    GlassButton(
-                        text = "Hapus semua langganan",
-                        onClick = { confirmRemoveAll = true },
-                        icon = Icons.Rounded.DeleteSweep,
-                        modifier = Modifier.fillMaxWidth(),
-                        height = 44.dp,
-                        tint = Danger,
-                    )
-                }
+                    if (state.needsVerification) {
+                        item {
+                            InfoBanner(
+                                title = "Verifikasi Cloudflare diperlukan",
+                                message = "Situs meminta pemeriksaan Cloudflare. Buka halaman " +
+                                    "verifikasi, tunggu hingga selesai, lalu tekan Lanjutkan lagi.",
+                                icon = Icons.Rounded.CloudOff,
+                                accent = Warning,
+                                actionLabel = "Buka verifikasi",
+                                onAction = onOpenCloudflare,
+                            )
+                        }
+                    }
 
+                    items(state.subscriptions, key = { it.slug }) { subscription ->
+                        SubscriptionRow(
+                            subscription = subscription,
+                            cover = state.covers[subscription.slug],
+                            onOpenEpisodes = { viewModel.openEpisodes(subscription) },
+                            onMarkLast = { pendingLast = subscription },
+                            onRemove = { pendingDelete = subscription },
+                        )
+                    }
+
+                    item {
+                        Spacer(Modifier.height(2.dp))
+                        GlassButton(
+                            text = "Hapus semua langganan",
+                            onClick = { confirmRemoveAll = true },
+                            icon = Icons.Rounded.DeleteSweep,
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 44.dp,
+                            tint = Danger,
+                        )
+                    }
+
+                }
             }
         }
     }

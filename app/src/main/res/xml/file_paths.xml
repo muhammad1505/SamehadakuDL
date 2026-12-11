@@ -10,7 +10,7 @@
     <cache-path
         name="updates"
         path="updates/" />
-    <!-- Android 10 legacy storage downloads straight into public Download/SamehadakuDL. -->
+    <!-- Android 10 legacy storage downloads straight into public Download/SaKura. -->
     <external-path
         name="public_downloads"
         path="Download/" />

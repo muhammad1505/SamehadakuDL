@@ -42,6 +42,8 @@ data class SubscriptionsUiState(
     val subscriptions: List<Subscription> = emptyList(),
     val covers: Map<String, Bitmap?> = emptyMap(),
     val loading: Boolean = true,
+    /** Only drives the pull-to-refresh indicator, so the list stays visible. */
+    val refreshing: Boolean = false,
     val checking: Boolean = false,
     val checkProgress: String = "",
     val result: SubscriptionCheckResult? = null,
@@ -195,6 +197,35 @@ class SubscriptionsViewModel @Inject constructor(
 
     fun dismissAddError() {
         _state.update { it.copy(addError = null) }
+    }
+
+    /**
+     * Pull-to-refresh: re-reads the followed anime and their posters. Deliberately no
+     * network check of every subscription here, because one pull would hit every site
+     * page; "Periksa episode baru" remains the explicit action for that.
+     */
+    fun refresh() {
+        if (_state.value.refreshing || _state.value.checking) return
+        viewModelScope.launch {
+            _state.update { it.copy(refreshing = true) }
+            try {
+                val subscriptions = runCatching { repository.currentSubscriptions() }
+                    .getOrDefault(_state.value.subscriptions)
+                val covers = subscriptions.mapNotNull { subscription ->
+                    runCatching { coverRepository.load(subscription.slug) }
+                        .getOrNull()
+                        ?.let { cover -> subscription.slug to cover }
+                }.toMap()
+                _state.update { current ->
+                    current.copy(
+                        subscriptions = subscriptions,
+                        covers = current.covers + covers,
+                    )
+                }
+            } finally {
+                _state.update { it.copy(refreshing = false) }
+            }
+        }
     }
 
     fun checkForUpdates() {
