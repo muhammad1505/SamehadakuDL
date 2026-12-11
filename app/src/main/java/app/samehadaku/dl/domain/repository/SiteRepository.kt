@@ -4,11 +4,19 @@ import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.AnimeDetail
+import app.samehadaku.dl.domain.model.EpisodePreview
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import app.samehadaku.dl.domain.model.StreamSource
 
 interface SiteRepository {
     suspend fun detectEpisodes(url: String): DetectionResult
+
+    /**
+     * Newest [limit] episodes only, so the detail screen can show a short first page
+     * before the full history (mirrors, sitemap) is read. Older episodes are read
+     * with a larger [limit] when the user pages back.
+     */
+    suspend fun loadEpisodePreview(url: String, limit: Int): EpisodePreview
 
     /**
      * Searches the site (`/?s=`) and returns the anime cards on the result page.

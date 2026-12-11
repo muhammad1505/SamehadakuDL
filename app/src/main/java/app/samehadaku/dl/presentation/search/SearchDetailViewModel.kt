@@ -29,8 +29,11 @@ data class SearchDetailUiState(
     val cover: Bitmap? = null,
     val inspecting: Boolean = false,
     val episodeCount: Int? = null,
-    /** Episodes already read by the detection step, so the list shows up immediately. */
+    /** Newest episodes only; older ones are read page by page from the site. */
     val episodes: List<Episode> = emptyList(),
+    /** Older episodes exist and can still be read. */
+    val hasMoreEpisodes: Boolean = false,
+    val loadingMore: Boolean = false,
     val detail: AnimeDetail? = null,
     val busy: Boolean = false,
     val busyAction: String? = null,
@@ -82,14 +85,17 @@ class SearchDetailViewModel @Inject constructor(
             }
             runCatching { cloudflareSession.restore() }
             try {
-                val detection = detectEpisodes(selected.url)
-                sessionStore.saveDetection(detection)
+                // Only the newest page is read here. The full history (mirrors, sitemap,
+                // all list pages) is read when the download actually starts, so opening
+                // a long anime does not wait for every episode first.
+                val preview = repository.loadEpisodePreview(selected.url, EPISODE_PAGE_SIZE)
                 val detail = runCatching { repository.loadAnimeDetail(selected.url) }.getOrNull()
                 _state.update {
                     it.copy(
                         inspecting = false,
-                        episodeCount = detection.episodes.size,
-                        episodes = detection.episodes,
+                        episodeCount = preview.episodes.size,
+                        episodes = preview.episodes,
+                        hasMoreEpisodes = preview.hasMore,
                         detail = detail,
                         error = null,
                     )
@@ -104,6 +110,43 @@ class SearchDetailViewModel @Inject constructor(
                     it.copy(
                         inspecting = false,
                         error = error.message ?: "Ringkasan episode belum bisa dimuat.",
+                    )
+                }
+            }
+        }
+    }
+
+    /** Reads the next older chunk, keeping the episodes already on screen. */
+    fun loadMoreEpisodes() {
+        val selected = result ?: return
+        val current = _state.value
+        if (current.loadingMore || !current.hasMoreEpisodes) return
+        viewModelScope.launch {
+            _state.update { it.copy(loadingMore = true) }
+            try {
+                val preview = repository.loadEpisodePreview(
+                    selected.url,
+                    current.episodes.size + EPISODE_PAGE_SIZE,
+                )
+                _state.update { state ->
+                    val merged = (state.episodes + preview.episodes)
+                        .distinctBy { it.url }
+                        .sortedBy { it.number }
+                    state.copy(
+                        episodes = merged,
+                        episodeCount = merged.size,
+                        hasMoreEpisodes = preview.hasMore,
+                        loadingMore = false,
+                    )
+                }
+            } catch (verification: NeedsVerificationException) {
+                sessionStore.pendingVerificationUrl = verification.pageUrl.ifBlank { selected.url }
+                _state.update { it.copy(loadingMore = false, needsVerification = true) }
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(
+                        loadingMore = false,
+                        error = error.message ?: "Episode sebelumnya belum bisa dimuat.",
                     )
                 }
             }
@@ -186,5 +229,10 @@ class SearchDetailViewModel @Inject constructor(
 
     fun dismissMessage() {
         _state.update { it.copy(message = null) }
+    }
+
+    private companion object {
+        /** Episodes per detail page; older ones are read when the user pages back. */
+        const val EPISODE_PAGE_SIZE = 10
     }
 }

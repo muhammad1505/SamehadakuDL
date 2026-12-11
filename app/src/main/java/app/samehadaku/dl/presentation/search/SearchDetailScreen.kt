@@ -242,8 +242,9 @@ fun SearchDetailScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         StatusPill(
-                            text = state.episodeCount?.let { "$it episode terdeteksi" } ?:
-                                if (state.inspecting) "Membaca episode…" else "Siap diproses",
+                            text = state.episodeCount?.let {
+                                if (state.hasMoreEpisodes) "$it episode termuat" else "$it episode"
+                            } ?: if (state.inspecting) "Membaca episode…" else "Siap diproses",
                             color = if (state.episodeCount != null) BrandMint else BrandPrimary,
                         )
                     }
@@ -394,7 +395,7 @@ fun SearchDetailScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                text = "${state.episodes.size} episode",
+                                text = "${state.episodes.size}${if (state.hasMoreEpisodes) "+" else ""} episode",
                                 color = TextMuted,
                                 style = MaterialTheme.typography.labelSmall,
                             )
@@ -405,13 +406,21 @@ fun SearchDetailScreen(
                                 onPlay = { onOpenStream(episode.url) },
                             )
                         }
-                        if (pageCount > 1) {
+                        if (pageCount > 1 || state.hasMoreEpisodes) {
                             EpisodePager(
                                 page = currentPage,
                                 pageCount = pageCount,
                                 from = shown.lastOrNull()?.number,
                                 to = shown.firstOrNull()?.number,
+                                hasMore = state.hasMoreEpisodes,
+                                loadingMore = state.loadingMore,
                                 onPage = { episodePage = it },
+                                onLoadOlder = {
+                                    // The next page appears as soon as the older chunk
+                                    // arrives; the index is clamped meanwhile.
+                                    episodePage = currentPage + 1
+                                    viewModel.loadMoreEpisodes()
+                                },
                             )
                         }
                     }
@@ -445,8 +454,11 @@ fun SearchDetailScreen(
     }
 }
 
-/** Long anime would make the detail page heavy, so the episodes are shown per page. */
-private const val EPISODE_LIST_LIMIT = 24
+/**
+ * Only a handful of episodes are rendered at once and only that many are read when the
+ * detail screen opens, so a long anime does not wait for its whole history.
+ */
+private const val EPISODE_LIST_LIMIT = 10
 
 /** Page switch for the episode list; page 1 always holds the newest episodes. */
 @Composable
@@ -455,7 +467,10 @@ private fun EpisodePager(
     pageCount: Int,
     from: Int?,
     to: Int?,
+    hasMore: Boolean,
+    loadingMore: Boolean,
     onPage: (Int) -> Unit,
+    onLoadOlder: () -> Unit,
 ) {
     val range = if (from != null && to != null) {
         if (from == to) "Episode $from" else "Episode $from\u2013$to"
@@ -481,12 +496,21 @@ private fun EpisodePager(
                 modifier = Modifier.weight(1f),
             )
             GlassButton(
-                text = "Lebih lama",
+                text = if (loadingMore) "Memuat…" else "Lebih lama",
                 icon = Icons.Rounded.KeyboardArrowDown,
-                enabled = page < pageCount - 1,
-                onClick = { onPage(page + 1) },
+                enabled = !loadingMore && (page < pageCount - 1 || hasMore),
+                onClick = {
+                    if (page < pageCount - 1) onPage(page + 1) else onLoadOlder()
+                },
                 height = 42.dp,
                 modifier = Modifier.weight(1f),
+            )
+        }
+        if (loadingMore) {
+            Text(
+                text = "Membaca episode sebelumnya…",
+                color = TextMuted,
+                style = MaterialTheme.typography.labelSmall,
             )
         }
     }

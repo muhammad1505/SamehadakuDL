@@ -5,6 +5,7 @@ import app.samehadaku.dl.domain.model.AnimeDetail
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
+import app.samehadaku.dl.domain.model.EpisodePreview
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import app.samehadaku.dl.domain.model.StreamSource
 import app.samehadaku.dl.domain.repository.SiteRepository
@@ -32,6 +33,13 @@ class SourceSiteRepository @Inject constructor(
             kuramanime.detectEpisodes(url)
         } else {
             samehadaku.detectEpisodes(url)
+        }
+
+    override suspend fun loadEpisodePreview(url: String, limit: Int): EpisodePreview =
+        if (KuramanimeUrls.isKuramanimeUrl(url)) {
+            kuramanime.loadEpisodePreview(url, limit)
+        } else {
+            samehadaku.loadEpisodePreview(url, limit)
         }
 
     override suspend fun loadDownloadLinks(episodeUrl: String): DownloadLinks? =

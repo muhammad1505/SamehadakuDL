@@ -20,6 +20,7 @@ import app.samehadaku.dl.domain.model.CatalogMode
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.Episode
+import app.samehadaku.dl.domain.model.EpisodePreview
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import app.samehadaku.dl.domain.model.StreamSource
 import java.net.URLEncoder
@@ -353,6 +354,116 @@ class KuramanimeRepository @Inject constructor(
         return result
     }
 
+    /**
+     * Newest [limit] episodes only. Kuramanime lists episodes oldest first and puts the
+     * newest ones on the last page, so the last page is estimated from the numbers on
+     * page 1 (including the "Terbaru" quick link) and the walk continues towards page 1
+     * only as far as the preview needs. Long series therefore open in a couple of
+     * requests instead of reading every list page first.
+     */
+    suspend fun loadEpisodePreview(url: String, limit: Int): EpisodePreview {
+        if (!KuramanimeUrls.isAnimePage(url)) {
+            return singleEpisodePreview(url)
+        }
+        val page = try {
+            client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (verification: NeedsVerificationException) {
+            throw verification
+        } catch (error: Exception) {
+            Timber.d(error, "Kuramanime: preview episode tidak terbaca: %s", url)
+            return EpisodePreview(emptyList(), hasMore = false)
+        }
+        val first = KuramanimeEpisodeParser.parse(page.html, page.finalUrl)
+        if (first.isEmpty()) return EpisodePreview(emptyList(), hasMore = false)
+        val nextLink = KuramanimeEpisodeParser.pageLinks(page.html, page.finalUrl)
+            .firstOrNull { PAGE_PARAM.containsMatchIn(it) }
+            ?: return EpisodePreview(first.sortedBy { it.number }.takeLast(limit), false)
+
+        val newest = first.maxOf { it.number }
+        var lastPage = estimateLastPage(first)
+        var lastPageEpisodes = emptyList<Episode>()
+        var probes = 0
+        while (probes < MAX_PAGE_PROBES) {
+            probes++
+            val fetched = fetchEpisodeListPage(
+                nextLink.replace(PAGE_PARAM, "page=$lastPage"),
+                page.finalUrl,
+            )
+            val parsed = fetched?.let { KuramanimeEpisodeParser.parse(it.html, it.finalUrl) }
+                .orEmpty()
+            when {
+                parsed.isEmpty() && lastPage > 1 -> lastPage--
+                parsed.isNotEmpty() && parsed.maxOf { it.number } < newest -> lastPage++
+                else -> {
+                    lastPageEpisodes = parsed
+                    break
+                }
+            }
+        }
+
+        val collected = linkedMapOf<String, Episode>()
+        var reachedFirst = false
+        var pageNumber = lastPage
+        while (pageNumber >= 1) {
+            if (pageNumber == 1) {
+                for (episode in first) collected.putIfAbsent(episode.url, episode)
+                reachedFirst = true
+                break
+            }
+            val pageEpisodes = if (pageNumber == lastPage) {
+                lastPageEpisodes
+            } else {
+                fetchEpisodeListPage(
+                    nextLink.replace(PAGE_PARAM, "page=$pageNumber"),
+                    page.finalUrl,
+                )?.let { KuramanimeEpisodeParser.parse(it.html, it.finalUrl) }.orEmpty()
+            }
+            for (episode in pageEpisodes) collected.putIfAbsent(episode.url, episode)
+            if (collected.size >= limit) break
+            pageNumber--
+        }
+
+        val ordered = collected.values.sortedBy { it.number }
+        return EpisodePreview(
+            episodes = ordered.takeLast(limit),
+            hasMore = !reachedFirst || ordered.size > limit,
+        )
+    }
+
+    /** Episode pages are their own preview: one episode, nothing older to read. */
+    private suspend fun singleEpisodePreview(url: String): EpisodePreview {
+        val finalUrl = try {
+            client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE).finalUrl
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (verification: NeedsVerificationException) {
+            throw verification
+        } catch (error: Exception) {
+            Timber.d(error, "Kuramanime: preview episode tidak terbaca: %s", url)
+            url
+        }
+        val number = KuramanimeUrls.episodeNumber(finalUrl)
+            ?: KuramanimeUrls.episodeNumber(url)
+            ?: 1
+        return EpisodePreview(
+            listOf(Episode(number = number, url = finalUrl, slug = UrlUtils.lastPathSegment(finalUrl))),
+            hasMore = false,
+        )
+    }
+
+    /**
+     * Page 1 also carries the "Terbaru" quick link, which points past the page's own
+     * run of episodes, so one entry is left out of the page-size estimate.
+     */
+    private fun estimateLastPage(pageOne: List<Episode>): Int {
+        val oldest = pageOne.minOf { it.number }
+        val newest = pageOne.maxOf { it.number }
+        val perPage = (pageOne.size - 1).coerceAtLeast(1)
+        return ((newest - oldest) / perPage + 1).coerceAtLeast(1)
+    }
+
     /** One episode list page, retried so a transient failure does not skip 12 episodes. */
     private suspend fun fetchEpisodeListPage(url: String, referer: String): KuramanimePage? {
         for (attempt in 0 until LIST_PAGE_ATTEMPTS) {
@@ -414,6 +525,8 @@ class KuramanimeRepository @Inject constructor(
         const val LINK_RETRY_DELAY_MS = 450L
         /** Episode list pages (roughly 13 episodes each) kept for one anime. */
         const val MAX_LIST_PAGES = 40
+        /** Reads spent finding the last list page before the preview gives up adjusting. */
+        const val MAX_PAGE_PROBES = 4
         const val LIST_PAGE_ATTEMPTS = 3
         const val LIST_PAGE_RETRY_DELAY_MS = 350L
         const val MAX_LOGGED_MISSING = 20

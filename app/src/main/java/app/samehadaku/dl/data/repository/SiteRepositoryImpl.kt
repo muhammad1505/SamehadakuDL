@@ -21,6 +21,7 @@ import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.Episode
+import app.samehadaku.dl.domain.model.EpisodePreview
 import app.samehadaku.dl.domain.model.AnimeDetail
 import app.samehadaku.dl.domain.model.CatalogMode
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
@@ -183,6 +184,56 @@ class SiteRepositoryImpl @Inject constructor(
             animeSlug = animeSlug,
             episodes = complete,
             isListPage = true,
+        )
+    }
+
+    /**
+     * Newest episodes straight from the anime page, without the sitemap walk or the
+     * mirror merge that [detectEpisodes] needs for a complete history. A short anime
+     * page already lists everything, so nothing extra is read.
+     */
+    override suspend fun loadEpisodePreview(url: String, limit: Int): EpisodePreview {
+        val input = UrlUtils.normalizeInput(url)
+        if (!UrlUtils.isHttpUrl(input)) {
+            throw FetchFailureException("URL tidak valid. Tempel tautan http(s) dari Samehadaku.")
+        }
+        if (!UrlUtils.isListUrl(input)) {
+            val slug = UrlUtils.lastPathSegment(input)
+            return EpisodePreview(
+                listOf(Episode(number = 1, url = input, slug = slug)),
+                hasMore = false,
+            )
+        }
+
+        var lastError: Exception? = null
+        for (source in listOf(input) + SiteMirrors.candidates(input)) {
+            val fetched = try {
+                fetcher.fetch(source, referer = UrlUtils.siteRoot(source))
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (verification: NeedsVerificationException) {
+                // Only the URL the user gave us should send them to the verify screen.
+                if (source == input) throw verification
+                continue
+            } catch (error: Exception) {
+                lastError = lastError ?: error
+                continue
+            }
+            var parsed = EpisodeListParser.parse(fetched.html, fetched.finalUrl)
+            if (parsed.isEmpty() && fetched.finalUrl != source) {
+                parsed = EpisodeListParser.parse(fetched.html, source)
+            }
+            if (parsed.isEmpty()) continue
+            val ordered = parsed.sortedBy { it.number }
+            val newest = ordered.takeLast(limit)
+            return EpisodePreview(newest, hasMore = ordered.size > newest.size)
+        }
+
+        val networkError = lastError as? NetworkUnavailableException
+        if (networkError != null) throw networkError
+        throw FetchFailureException(
+            "Tidak ada episode yang terdeteksi di halaman ini. " +
+                "Pastikan URL halaman anime benar.",
         )
     }
 

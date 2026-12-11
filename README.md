@@ -1266,6 +1266,16 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   dibaca, jadi episode 14–21 ikut tampil dan daftar berlanjut sampai episode
   terbaru.
 
+## Rilis 2.7.61
+
+- **Detail anime lebih cepat terbuka**: layar detail kini hanya membaca 10 episode
+  terbaru terlebih dahulu. Episode sebelumnya baru dibaca saat menekan "Lebih
+  lama" (10 episode per halaman), jadi anime panjang tidak lagi menunggu seluruh
+  daftar episode selesai dimuat.
+- **Unduhan tetap lengkap**: saat menekan **Unduh**, daftar episode penuh tetap
+  dibaca seperti sebelumnya, termasuk episode lama dan penggabungan daftar dari
+  mirror maupun sitemap.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
