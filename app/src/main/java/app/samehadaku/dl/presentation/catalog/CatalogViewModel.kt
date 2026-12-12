@@ -148,7 +148,9 @@ class CatalogViewModel @Inject constructor(
             if (_state.value.covers.containsKey(item.slug)) return@forEach
             viewModelScope.launch {
                 val cover = item.imageUrl
-                    ?.let { url -> coverRepository.loadImage(url, referer = item.url) }
+                    ?.let { url ->
+                        coverRepository.loadImage(url, referer = item.url, slug = item.slug)
+                    }
                     ?: coverRepository.load(item.slug)
                 if (current != generation) return@launch
                 _state.update { state ->

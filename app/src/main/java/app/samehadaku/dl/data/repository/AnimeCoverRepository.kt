@@ -47,15 +47,22 @@ class AnimeCoverRepository @Inject constructor(
 
     suspend fun load(slug: String): Bitmap? {
         val key = Names.toSlug(slug)
+        val alias = slugCacheKey(key)
+        cache[alias]?.let { return it }
         cache[key]?.let { return it }
         if (key in misses) return null
 
         val cover = withContext(Dispatchers.IO) {
-            readFromDisk(key) ?: gate.withPermit {
-                loadFromMirrors(key)?.also { saveToDisk(key, it) }
+            readFromDisk(alias) ?: readFromDisk(key) ?: gate.withPermit {
+                loadFromMirrors(key)
             }
         }
-        if (cover == null) misses += key else cache[key] = cover
+        if (cover == null) {
+            misses += key
+        } else {
+            remember(alias, cover)
+            remember(key, cover)
+        }
         return cover
     }
 
@@ -85,9 +92,10 @@ class AnimeCoverRepository @Inject constructor(
      * episode page itself carries the series poster in its `og:image`.
      */
     suspend fun loadPageCover(url: String): Bitmap? {
-        val key = "kuramanime-" + (
-            KuramanimeUrls.animeRef(url)?.id ?: Names.toSlug(url).take(48)
-        )
+        val ref = KuramanimeUrls.animeRef(url)
+        val key = "kuramanime-" + (ref?.id ?: Names.toSlug(url).take(48))
+        val alias = ref?.slug?.let { slug -> slugCacheKey(Names.toSlug(slug)) }
+        alias?.let { cache[it] }?.let { return it }
         cache[key]?.let { return it }
         if (key in misses) return null
 
@@ -97,21 +105,39 @@ class AnimeCoverRepository @Inject constructor(
                     val page = fetcher.fetch(url, referer = UrlUtils.siteRoot(url))
                     AnimeCoverParser.parse(page.html, page.finalUrl)
                         ?.let { imageUrl -> loadImage(imageUrl, page.finalUrl) }
-                }.getOrNull()?.also { saveToDisk(key, it) }
+                }.getOrNull()
             }
         }
-        if (cover == null) misses += key else cache[key] = cover
+        if (cover == null) {
+            misses += key
+        } else {
+            remember(key, cover)
+            alias?.let { remember(it, cover) }
+        }
         return cover
     }
 
-    /** Loads a poster URL that was already extracted from a schedule/search card. */
-    suspend fun loadImage(imageUrl: String, referer: String? = null): Bitmap? {
+    /**
+     * Loads a poster URL that was already extracted from a schedule/search card.
+     *
+     * The image is also cached and persisted under the anime [slug] when one is
+     * known. Cards give the poster URL while Langganan/Unduhan ask by slug, and
+     * without this alias the same poster was fetched twice (and lost on restart).
+     */
+    suspend fun loadImage(
+        imageUrl: String,
+        referer: String? = null,
+        slug: String? = null,
+    ): Bitmap? {
         val key = imageUrl.trim()
         if (key.isBlank()) return null
+        val alias = slug?.takeIf { it.isNotBlank() }
+            ?.let { slugCacheKey(Names.toSlug(it)) }
+        alias?.let { cache[it] }?.let { return it }
         cache[key]?.let { return it }
         if (key in misses) return null
         val image = withContext(Dispatchers.IO) {
-            runCatching {
+            (alias?.let(::readFromDisk) ?: readFromDisk(key)) ?: runCatching {
                 val request = Request.Builder()
                     .url(key)
                     .apply { referer?.takeIf(String::isNotBlank)?.let { header("Referer", it) } }
@@ -120,11 +146,25 @@ class AnimeCoverRepository @Inject constructor(
                     if (!response.isSuccessful) return@use null
                     response.body?.bytes()?.let(::decodePreview)
                 }
-            }.getOrNull()
+            }.getOrNull()?.also { saveToDisk(key, it) }
         }
-        if (image == null) misses += key else cache[key] = image
+        if (image == null) {
+            misses += key
+        } else {
+            remember(key, image)
+            alias?.let { remember(it, image) }
+        }
         return image
     }
+
+    /** Memory + disk copy under one key, used for posters and their slug aliases. */
+    private suspend fun remember(key: String, bitmap: Bitmap) {
+        cache[key] = bitmap
+        withContext(Dispatchers.IO) { saveToDisk(key, bitmap) }
+    }
+
+    /** Cache key that ties a poster URL back to the anime slug screens ask with. */
+    private fun slugCacheKey(slug: String): String = "slug-$slug"
 
     private suspend fun loadFromMirrors(slug: String): Bitmap? {
         for (host in SiteMirrors.knownHosts().take(MAX_MIRRORS)) {
@@ -197,7 +237,9 @@ class AnimeCoverRepository @Inject constructor(
         const val PREVIEW_SIZE = 256
         const val MAX_PARALLEL_LOADS = 2
         const val DISK_DIR_NAME = "anime-covers"
-        const val MAX_DISK_FILES = 300
+        // Each poster can be stored twice (image URL + slug alias), so the cap is
+        // raised to keep the same number of anime cached as before.
+        const val MAX_DISK_FILES = 500
         const val POSTER_QUALITY = 85
     }
 }

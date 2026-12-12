@@ -1378,6 +1378,30 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   langganan, serta bagian Pengaturan yang panjang tidak dipaksa muat satu layar.
   Layar kecil atau ukuran tampilan sistem yang diperbesar tetap aman.
 
+## Rilis 2.7.70
+
+- **Pengaturan kualitas “Otomatis” sekarang bertahan**: unduhan manual, unduhan
+  dari Langganan, dan cek otomatis tidak lagi menyimpan kualitasnya sebagai
+  pilihan tetap. Sebelumnya satu unduhan cukup untuk mematikan sakelar Otomatis
+  setelah aplikasi ditutup.
+- **Nama file unduhan lebih rapi**: episode baru disimpan sebagai
+  `<Judul Anime> Episode <n>.<ext>`, misalnya `Shuiro no Kamen Episode 10.mkv`.
+  File lama dengan pola `<episode>_<FORMAT>_<resolusi>` tetap terbaca, diputar,
+  dan dikenali Smart Storage.
+- **Poster konsisten untuk Samehadaku dan Kuramanime**: poster dari kartu
+  pencarian, jadwal, dan halaman anime kini disimpan ke cache disk dan dipakai
+  ulang saat Langganan, Unduhan, atau Koleksi meminta poster yang sama. Membuka
+  layar itu tidak lagi mengunduh poster dari awal, termasuk setelah aplikasi
+  ditutup.
+- **Jadwal latar dipulihkan setelah reboot atau update aplikasi**: penerima
+  boot mendaftarkan ulang cek otomatis, Smart Storage, dan pemeriksaan rilis,
+  lalu menjalankan cek yang sudah lewat jadwalnya.
+- **Unduhan yang terputus karena aplikasi dimatikan sistem otomatis lanjut**:
+  unduhan yang masih berjalan saat proses dibunuh dimasukkan kembali ke antrean
+  (bukan dijeda) dan layanan unduhan dinyalakan saat aplikasi dibuka atau
+  perangkat menyala kembali. Unduhan yang dijeda sendiri oleh pengguna tetap
+  dijeda.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
@@ -1401,9 +1425,12 @@ instalasi lama dan arsip non-video perlu dibuka lewat SAF.
 ## Latar belakang dan autostart
 
 Cek otomatis dijalankan WorkManager, sehingga Android dapat menundanya saat
-perangkat masuk Doze atau OEM membatasi aktivitas latar belakang. Panel
-“Latar belakang & autostart” di Pengaturan dibuat ringkas: setiap baris bisa
-diketuk dan langsung membuka layar pengaturan yang sesuai.
+perangkat masuk Doze atau OEM membatasi aktivitas latar belakang. Setelah
+perangkat menyala ulang atau aplikasi diperbarui, penerima boot mendaftarkan
+ulang semua pekerjaan latar dan menjalankan cek yang sudah lewat jadwalnya.
+Unduhan yang terputus karena proses dimatikan sistem juga dikembalikan ke
+antrean. Panel “Latar belakang & autostart” di Pengaturan dibuat ringkas: setiap
+baris bisa diketuk dan langsung membuka layar pengaturan yang sesuai.
 
 - Ringkasan “Status izin sistem” menghitung tiga hal yang menentukan pekerjaan
   latar: baterai, notifikasi, dan autostart. Dua di antaranya bisa dibaca Android;
@@ -1470,9 +1497,9 @@ pengguna lain, dan video di luar folder unduhan tidak pernah disentuh.
 - Unduhan lama yang dibuat sebelum pencatatan Smart Storage tetap dikenali dari
   file yang tampil di Koleksi. Aplikasi memeriksa lokasi unduhan
   (`Download/SaKura`, folder lama `Download/SamehadakuDL`, folder privat
-  aplikasi, atau folder pilihan), pola
-  nama file yang dibuat downloader (`<episode>_<FORMAT>_<resolusi>.<ext>`), dan
-  ukuran file yang sama persis. File yang lolos dicatat ulang agar pengelolaan
+  aplikasi, atau folder pilihan), pola nama file yang dibuat downloader
+  (`<Judul> Episode <n>.<ext>`, atau pola lama
+  `<episode>_<FORMAT>_<resolusi>.<ext>`), dan ukuran file yang sama persis. File yang lolos dicatat ulang agar pengelolaan
   berikutnya tidak bergantung pada riwayat unduhan.
 - File yang tidak lolos verifikasi (misalnya video yang disalin sendiri ke
   folder pilihan) tidak akan ditandai otomatis dan tidak dikelola Smart Storage.

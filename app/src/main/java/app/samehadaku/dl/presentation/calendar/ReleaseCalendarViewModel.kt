@@ -259,7 +259,7 @@ class ReleaseCalendarViewModel @Inject constructor(
                     // Some cards point at a dead thumbnail or omit it. The anime
                     // page still has the poster, so fall back to the slug.
                     val fromCard = item.coverUrl?.takeIf(String::isNotBlank)?.let { url ->
-                        coverRepository.loadImage(url, item.url)
+                        coverRepository.loadImage(url, item.url, slug = slug)
                     }
                     val cover = fromCard ?: slug?.let { coverRepository.load(it) }
                     _state.update { current ->

@@ -267,7 +267,9 @@ class QualityViewModel @Inject constructor(
             _state.update { it.copy(starting = true, error = null) }
             try {
                 sessionStore.saveSelection(format, resolution, host)
-                runCatching { settings.saveQualityPreference(format, resolution, host) }
+                // Deliberately not saved as the quality preference: only the manual
+                // switch in Settings owns that value. Saving here made "Otomatis"
+                // turn itself off after every download and app restart.
                 Timber.i(
                     "Enqueue %d episode(s): %s %s via %s",
                     current.episodes.size,

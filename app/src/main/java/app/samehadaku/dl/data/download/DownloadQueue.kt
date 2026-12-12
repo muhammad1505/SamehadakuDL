@@ -58,11 +58,14 @@ class DownloadQueue @Inject constructor(
             val restored = runCatching { queueStore.load() }.getOrDefault(emptyList())
             if (restored.isNotEmpty()) {
                 var restoredActive = false
+                // A task that was still running when Android killed the process is
+                // interrupted, not paused on purpose. Re-queue it so it continues
+                // instead of sitting in Jeda until the user notices.
                 val normalized = restored.map { task ->
                     if (task.state.isActive) {
                         restoredActive = true
                         task.copy(
-                            state = DownloadState.PAUSED,
+                            state = DownloadState.QUEUED,
                             speedBytesPerSecond = 0L,
                             currentHost = null,
                         )
@@ -136,6 +139,12 @@ class DownloadQueue @Inject constructor(
             val days = runCatching { settings.currentHistoryAutoClearDays() }.getOrDefault(0)
             pruneHistory(days)
         }
+    }
+
+    /** The restored queue after the store has been read; used to resume downloads. */
+    suspend fun restoredTasks(): List<DownloadTask> {
+        ready.await()
+        return _tasks.value
     }
 
     /**

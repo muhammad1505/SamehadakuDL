@@ -14,6 +14,7 @@ import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.subscriptions.SubscriptionRepository
 import app.samehadaku.dl.domain.model.Host
 import app.samehadaku.dl.domain.model.QualityPreference
+import app.samehadaku.dl.domain.model.SourceSite
 import app.samehadaku.dl.domain.model.Subscription
 import app.samehadaku.dl.domain.usecase.AddSubscriptionUseCase
 import app.samehadaku.dl.domain.usecase.CheckSubscriptionsUseCase
@@ -117,7 +118,7 @@ class SubscriptionsViewModel @Inject constructor(
                 subscriptions.forEach { subscription ->
                     if (subscription.slug !in _state.value.covers) {
                         viewModelScope.launch {
-                            val cover = coverRepository.load(subscription.slug)
+                            val cover = coverFor(subscription)
                             _state.update { current ->
                                 current.copy(
                                     covers = current.covers + (subscription.slug to cover),
@@ -202,6 +203,19 @@ class SubscriptionsViewModel @Inject constructor(
     }
 
     /**
+     * Kuramanime anime pages carry a numeric id, so their poster is read from the
+     * page itself; the loader also stores it under the slug alias shared with
+     * search, Koleksi and Unduhan. Samehadaku keeps using its mirror lookup.
+     */
+    private suspend fun coverFor(subscription: Subscription): Bitmap? =
+        if (subscription.site == SourceSite.KURAMANIME) {
+            coverRepository.loadPageCover(subscription.animeUrl)
+                ?: coverRepository.load(subscription.slug)
+        } else {
+            coverRepository.load(subscription.slug)
+        }
+
+    /**
      * Pull-to-refresh: re-reads the followed anime and their posters. Deliberately no
      * network check of every subscription here, because one pull would hit every site
      * page; "Periksa episode baru" remains the explicit action for that.
@@ -221,8 +235,7 @@ class SubscriptionsViewModel @Inject constructor(
             _state.update { current -> current.copy(subscriptions = subscriptions) }
             subscriptions.forEach { subscription ->
                 viewModelScope.launch {
-                    val cover = runCatching { coverRepository.load(subscription.slug) }
-                        .getOrNull()
+                    val cover = runCatching { coverFor(subscription) }.getOrNull()
                     if (cover != null) {
                         _state.update { current ->
                             current.copy(
@@ -536,8 +549,9 @@ class SubscriptionsViewModel @Inject constructor(
         val host = best?.targets?.firstOrNull()?.host
             ?: preview.links.hosts(format, resolution).firstOrNull()
             ?: return null
+        // Automatic quality stays automatic: persisting it here switched the
+        // "Otomatis" setting off after one background download.
         val preference = QualityPreference(format, resolution, host)
-        runCatching { settings.saveQualityPreference(format, resolution, host) }
         return ResolvedQuality(preference, automatic = true)
     }
 }

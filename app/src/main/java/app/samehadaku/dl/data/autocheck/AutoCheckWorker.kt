@@ -154,9 +154,9 @@ class AutoCheckWorker(
             val selection = HostSelector.bestAvailable(preview.links, Host.PIXELDRAIN)
                 ?: return null
             val host = selection.targets.firstOrNull()?.host ?: return null
-            val preference = QualityPreference(selection.format, selection.resolution, host)
-            settings.saveQualityPreference(selection.format, selection.resolution, host)
-            preference
+            // Not persisted as the quality preference: the background check must not
+            // flip the automatic quality setting off behind the user's back.
+            QualityPreference(selection.format, selection.resolution, host)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (verification: NeedsVerificationException) {

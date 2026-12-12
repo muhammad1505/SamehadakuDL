@@ -1,6 +1,7 @@
 package app.samehadaku.dl.data.download
 
 import android.content.Context
+import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.host.HostResolverRegistry
 import app.samehadaku.dl.data.network.HttpClientFactory
@@ -156,7 +157,7 @@ class Downloader @Inject constructor(
                 val directUrl = resolved.directUrl
 
                 val extension = extensionFor(actualFormat, directUrl)
-                val fileName = buildFileName(task, actualFormat, actualResolution, extension)
+                val fileName = buildFileName(task, extension)
 
                 when (
                     val result = downloadSingle(
@@ -480,16 +481,17 @@ class Downloader @Inject constructor(
         return ResponseOutcome.Complete(SingleOutcome.Success(alreadyExisted = false))
     }
 
-    private fun buildFileName(
-        task: DownloadTask,
-        format: VideoFormat,
-        resolution: String,
-        extension: String,
-    ): String {
-        val slug = UrlUtils.fileNameSafe(
-            task.episodeSlug.ifBlank { "episode-${task.episodeNumber}" },
-        )
-        return "${slug}_${format.label}_${resolution}.$extension"
+    /**
+     * `<Judul Anime> Episode <n>.<ext>`, e.g. `Shuiro no Kamen Episode 10.mkv`.
+     * The anime folder already separates series, so the old
+     * `<episode-slug>_<FORMAT>_<resolution>` suffix only made the file manager hard
+     * to read. Files from earlier versions keep their old names and stay readable.
+     */
+    private fun buildFileName(task: DownloadTask, extension: String): String {
+        val title = UrlUtils.fileNameSafe(
+            Names.fromSlug(task.animeSlug.ifBlank { "anime" }),
+        ).trim('.').ifBlank { "Anime" }
+        return "$title Episode ${task.episodeNumber}.$extension"
     }
 
     private fun extensionFor(format: VideoFormat, directUrl: String): String {

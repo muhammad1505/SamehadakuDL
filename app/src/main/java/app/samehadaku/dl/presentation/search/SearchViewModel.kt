@@ -261,7 +261,9 @@ class SearchViewModel @Inject constructor(
                 // Cards that already carry their own poster (Kuramanime) do not need
                 // a Samehadaku anime page, which would only cost three failed fetches.
                 val cover = result.imageUrl
-                    ?.let { coverRepository.loadImage(it, referer = result.url) }
+                    ?.let {
+                        coverRepository.loadImage(it, referer = result.url, slug = result.slug)
+                    }
                     ?: coverRepository.load(result.slug)
                 if (generation != queryGeneration) return@launch
                 _state.update { current ->

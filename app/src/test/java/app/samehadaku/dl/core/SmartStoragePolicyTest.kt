@@ -192,6 +192,16 @@ class SmartStoragePolicyTest {
     }
 
     @Test
+    fun `episode titled download names are recognized too`() {
+        assertTrue(
+            SmartStoragePolicy.looksLikeAppDownloadName("Shuiro no Kamen Episode 10.mkv"),
+        )
+        assertTrue(SmartStoragePolicy.looksLikeAppDownloadName("One Piece Episode 1096.MP4"))
+        assertFalse(SmartStoragePolicy.looksLikeAppDownloadName("Episode 10.mkv"))
+        assertFalse(SmartStoragePolicy.looksLikeAppDownloadName("Episode 10.part"))
+    }
+
+    @Test
     fun `arbitrary user videos are not treated as app downloads`() {
         assertFalse(SmartStoragePolicy.looksLikeAppDownloadName("video liburan.mp4"))
         assertFalse(SmartStoragePolicy.looksLikeAppDownloadName("episode_AVI_720p.avi"))
