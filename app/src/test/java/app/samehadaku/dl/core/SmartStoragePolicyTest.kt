@@ -14,6 +14,7 @@ class SmartStoragePolicyTest {
         assertEquals(360, SmartStoragePolicy.normalizeGraceMinutes(360))
         assertEquals(4320, SmartStoragePolicy.normalizeGraceMinutes(4320))
         assertEquals(10080, SmartStoragePolicy.normalizeGraceMinutes(10080))
+        assertEquals(20160, SmartStoragePolicy.normalizeGraceMinutes(20160))
         assertEquals(1440, SmartStoragePolicy.normalizeGraceMinutes(2000))
     }
 
@@ -23,6 +24,7 @@ class SmartStoragePolicyTest {
         assertEquals("12 jam", SmartStoragePolicy.graceLabel(720))
         assertEquals("1 hari", SmartStoragePolicy.graceLabel(1440))
         assertEquals("3 hari", SmartStoragePolicy.graceLabel(4320))
+        assertEquals("14 hari", SmartStoragePolicy.graceLabel(20160))
     }
 
     @Test

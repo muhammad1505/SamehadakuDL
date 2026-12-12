@@ -11,7 +11,7 @@ object SmartStoragePolicy {
      * Grace periods offered in Settings, in minutes. Short options let a watched
      * episode be reclaimed the same day; the default stays three days.
      */
-    val graceMinuteOptions = listOf(60, 360, 720, 1440, 4320, 10080)
+    val graceMinuteOptions = listOf(60, 360, 720, 1440, 4320, 10080, 20160)
     const val defaultGraceMinutes = 4320
 
     /** Storage caps in GB; 0 disables the cap. */

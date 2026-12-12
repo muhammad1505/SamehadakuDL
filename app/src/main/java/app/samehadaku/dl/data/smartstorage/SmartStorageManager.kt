@@ -284,7 +284,7 @@ class SmartStorageManager @Inject constructor(
                     }
 
                     // The player was left open or paused far longer than the video; this
-                    // sitting says nothing about watching, so the episode is forgotten.
+                    // sitting says nothing about watching, but earlier sittings still do.
                     sessionMs > 0L && creditedMs == 0L -> {
                         Timber.d(
                             "Smart Storage mengabaikan sesi tonton pemutar eksternal " +
@@ -293,7 +293,21 @@ class SmartStorageManager @Inject constructor(
                             pending.fileName,
                             readableDuration(sessionMs),
                         )
-                        repository.removePending(pending.folderName, pending.fileName)
+                        if (pending.watchedMs > 0L) {
+                            // Discard only this unreliable sitting; earlier progress stays.
+                            repository.upsertPending(
+                                pending.copy(
+                                    watchedMs = pending.watchedMs.coerceIn(
+                                        0L,
+                                        pending.durationMs,
+                                    ),
+                                    sessionStartedAt = 0L,
+                                ),
+                            )
+                        } else {
+                            // Nothing was credited before, so there is no progress to keep.
+                            repository.removePending(pending.folderName, pending.fileName)
+                        }
                     }
 
                     else -> {

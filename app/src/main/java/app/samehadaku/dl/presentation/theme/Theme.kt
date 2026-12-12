@@ -47,6 +47,7 @@ fun SamehadakuTheme(
     MaterialTheme(
         colorScheme = MidnightGlassColors,
         typography = SamehadakuTypography,
-        content = content,
-    )
+    ) {
+        AppDisplayScale(content)
+    }
 }
