@@ -144,70 +144,84 @@ fun HomeScreen(
             )
         },
     ) { padding ->
-        PullRefresh(
-            refreshing = state.catalogLoading,
-            onRefresh = {
-                viewModel.refreshAnnouncement()
-                viewModel.refreshCatalog()
-            },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp),
+            PullRefresh(
+                refreshing = state.catalogLoading,
+                onRefresh = {
+                    viewModel.refreshAnnouncement()
+                    viewModel.refreshCatalog()
+                },
+                modifier = Modifier.fillMaxSize(),
             ) {
-                state.announcement?.let { announcement ->
-                    AnnouncementTicker(text = announcement)
-                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp),
+                ) {
+                    state.announcement?.let { announcement ->
+                        AnnouncementTicker(text = announcement)
+                    }
 
-                HomeHero(
-                    onStart = onOpenManualDownload,
-                    onOpenQueue = onOpenQueue,
-                )
+                    HomeHero(
+                        onStart = onOpenManualDownload,
+                        onOpenQueue = onOpenQueue,
+                    )
 
-                QuickActions(
-                    onLatest = { onOpenCatalog(CatalogMode.LATEST) },
-                    onPopular = { onOpenCatalog(CatalogMode.POPULAR) },
-                    onManualDownload = onOpenManualDownload,
-                    onFavorites = { onTabSelected(AppTab.SUBSCRIPTIONS) },
-                    onSettings = { onTabSelected(AppTab.SETTINGS) },
-                )
+                    QuickActions(
+                        onLatest = { onOpenCatalog(CatalogMode.LATEST) },
+                        onPopular = { onOpenCatalog(CatalogMode.POPULAR) },
+                        onManualDownload = onOpenManualDownload,
+                        onFavorites = { onTabSelected(AppTab.SUBSCRIPTIONS) },
+                        onSettings = { onTabSelected(AppTab.SETTINGS) },
+                    )
 
-                state.continueWatching?.let { progress ->
-                    ContinueWatchingSection(
-                        progress = progress,
-                        cover = state.continueCover,
-                        onOpen = {
-                            if (progress.isStream) {
-                                onPlayStream(progress.episodeUrl)
-                            } else {
-                                onPlay(progress.folderName, progress.fileName)
-                            }
-                        },
-                        onSeeAll = { onTabSelected(AppTab.COLLECTIONS) },
+                    state.continueWatching?.let { progress ->
+                        ContinueWatchingSection(
+                            progress = progress,
+                            cover = state.continueCover,
+                            onOpen = {
+                                if (progress.isStream) {
+                                    onPlayStream(progress.episodeUrl)
+                                } else {
+                                    onPlay(progress.folderName, progress.fileName)
+                                }
+                            },
+                            onSeeAll = { onTabSelected(AppTab.COLLECTIONS) },
+                        )
+                    }
+
+                    AnimeListSection(
+                        items = state.catalog,
+                        covers = state.catalogCovers,
+                        loading = state.catalogLoading,
+                        error = state.catalogError,
+                        onOpen = viewModel::openAnime,
+                        onSeeAll = { onOpenCatalog(CatalogMode.LATEST) },
+                        onRetry = viewModel::refreshCatalog,
+                    )
+
+                    // Leave room so the last item can scroll clear of the floating card.
+                    Spacer(
+                        Modifier.height(if (state.activeDownload != null) 96.dp else 16.dp),
                     )
                 }
+            }
 
-                AnimeListSection(
-                    items = state.catalog,
-                    covers = state.catalogCovers,
-                    loading = state.catalogLoading,
-                    error = state.catalogError,
-                    onOpen = viewModel::openAnime,
-                    onSeeAll = { onOpenCatalog(CatalogMode.LATEST) },
-                    onRetry = viewModel::refreshCatalog,
+            state.activeDownload?.let { task ->
+                DownloadProgressCard(
+                    task = task,
+                    onOpenQueue = onOpenQueue,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 12.dp),
                 )
-
-                state.activeDownload?.let { task ->
-                    DownloadProgressCard(task = task, onOpenQueue = onOpenQueue)
-                }
-
-                Spacer(Modifier.height(16.dp))
             }
         }
     }
@@ -987,15 +1001,17 @@ private fun AnimePosterCard(
 private fun DownloadProgressCard(
     task: DownloadTask,
     onOpenQueue: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val title = task.fileName ?: "${Names.fromSlug(task.animeSlug)} Ep ${task.episodeNumber}"
     GlassCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .pressable(role = Role.Button, pressedScale = 0.99f, onClick = onOpenQueue),
         shape = RoundedCornerShape(18.dp),
         contentPadding = PaddingValues(horizontal = 11.dp, vertical = 10.dp),
         highlighted = true,
+        glow = true,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
