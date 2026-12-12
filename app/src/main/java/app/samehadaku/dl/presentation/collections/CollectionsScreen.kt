@@ -210,12 +210,6 @@ fun CollectionsScreen(
         viewModel.folderAccessRequests.collect { folderPrompt = true }
     }
 
-    // Old downloads are listed from MediaStore, so the grant can be offered as soon as
-    // Koleksi opens instead of after a delete that silently did nothing.
-    LaunchedEffect(Unit) {
-        viewModel.folderAccessSuggestions.collect { folderPrompt = true }
-    }
-
     LaunchedEffect(state.error) {
         val message = state.error ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
@@ -230,19 +224,10 @@ fun CollectionsScreen(
             title = { Text("Izin folder diperlukan") },
             text = {
                 Text(
-                    if (pendingDelete == null) {
-                        "Episode di Koleksi berasal dari instalasi sebelumnya, jadi Android " +
-                            "perlu izin folder sebelum file itu bisa dihapus. Pemilih sudah " +
-                            "terbuka di folder unduhan (Download/SaKura atau folder lama " +
-                            "SamehadakuDL): ketuk \"Izinkan\" satu kali supaya hapus episode " +
-                            "langsung jalan."
-                    } else {
-                        "Android ${Build.VERSION.RELEASE} tidak mengizinkan aplikasi menghapus " +
-                            "file dari instalasi sebelumnya tanpa izin folder. Pemilih sudah " +
-                            "terbuka di folder unduhan (Download/SaKura atau folder lama " +
-                            "SamehadakuDL): ketuk \"Izinkan\" satu kali, lalu penghapusan " +
-                            "dilanjutkan otomatis."
-                    },
+                    "Android ${Build.VERSION.RELEASE} meminta izin folder untuk menghapus file " +
+                        "dari instalasi sebelumnya. Ketuk \"Pilih folder\", pilih " +
+                        "Download/SaKura atau folder lama SamehadakuDL, lalu ketuk " +
+                        "\"Izinkan\" satu kali. Penghapusan dilanjutkan otomatis.",
                 )
             },
             confirmButton = {

@@ -81,13 +81,6 @@ class CollectionsViewModel @Inject constructor(
     private val _folderAccessRequests = Channel<Unit>(Channel.BUFFERED)
     val folderAccessRequests = _folderAccessRequests.receiveAsFlow()
 
-    /** Raised on opening Koleksi when old downloads still need the one-time folder grant. */
-    private val _folderAccessSuggestions = Channel<Unit>(Channel.BUFFERED)
-    val folderAccessSuggestions = _folderAccessSuggestions.receiveAsFlow()
-
-    /** Offer the grant at most once per session so a "Batal" is not asked again. */
-    private var offeredFolderAccess = false
-
     /** Last deletion the user asked for; kept so it can be retried after approval. */
     private var pendingDelete: PendingDelete? = null
 
@@ -125,7 +118,6 @@ class CollectionsViewModel @Inject constructor(
                 )
             }
             applyQuery()
-            launch { offerFolderAccess(folders) }
             folders.forEach { folder ->
                 if (folder.name !in _state.value.covers) {
                     launch {
@@ -145,23 +137,10 @@ class CollectionsViewModel @Inject constructor(
     }
 
     /**
-     * Asks for the folder grant as soon as Koleksi shows episodes from an earlier
-     * installation, instead of waiting for the first delete to fail silently and only
-     * then explaining why. The picker opens straight inside `Download/SaKura`.
+     * The folder grant is requested only when a delete really needs it. Opening Koleksi
+     * must not ask the user to pick a directory: the default download folder already
+     * works for listing, and Android's own "izinkan hapus" dialog covers the rest.
      */
-    private suspend fun offerFolderAccess(folders: List<StoredFolder>) {
-        if (folders.isEmpty() || offeredFolderAccess) return
-        // Android 10 legacy storage deletes with plain File APIs, so there is nothing to
-        // grant here; asking for a folder would only add a step the user does not need.
-        if (storage.hasLegacyStorageAccess()) return
-        val hasAccess = runCatching { storage.hasFolderAccess() }.getOrDefault(false)
-        if (hasAccess) return
-        val hasUnowned = runCatching { storage.hasUnownedFiles() }.getOrDefault(false)
-        if (!hasUnowned) return
-        offeredFolderAccess = true
-        _folderAccessSuggestions.trySend(Unit)
-    }
-
     private fun applyQuery() {
         val needle = query.value.trim().lowercase()
         val source = _state.value.allFolders

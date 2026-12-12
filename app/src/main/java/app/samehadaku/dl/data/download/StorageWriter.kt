@@ -419,50 +419,6 @@ class StorageWriter @Inject constructor(
         }
 
     /**
-     * Whether Koleksi lists episodes owned by an earlier installation.
-     *
-     * Those rows survive a reinstall but no longer belong to the app, so every delete of
-     * them needs the folder grant. Knowing it up front lets Koleksi offer the one-time
-     * grant on open, instead of waiting for the first delete to fail silently. Rows with
-     * an empty owner count too: some providers redact the column, and treating redaction
-     * as "owned" is exactly what made deletes fail with no explanation.
-     */
-    suspend fun hasUnownedFiles(): Boolean =
-        withContext(Dispatchers.IO) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext false
-            val projection = arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME)
-            val selection = "${MediaStore.MediaColumns.IS_PENDING}=0 AND " +
-                appFolderLikeClause(MediaStore.MediaColumns.RELATIVE_PATH)
-            val unowned = runCatching {
-                context.contentResolver.query(
-                    mediaFileCollection(),
-                    projection,
-                    selection,
-                    appFolderLikeArgs(),
-                    null,
-                )?.use { cursor ->
-                    val ownerColumn = cursor.getColumnIndex(
-                        MediaStore.MediaColumns.OWNER_PACKAGE_NAME,
-                    )
-                    var found = false
-                    while (cursor.moveToNext()) {
-                        val owner = if (ownerColumn >= 0) cursor.getString(ownerColumn) else null
-                        if (!owner.equals(context.packageName)) {
-                            found = true
-                            break
-                        }
-                    }
-                    found
-                }
-            }.getOrElse { error ->
-                Log.w(TAG, "owner query failed", error)
-                null
-            }
-            Log.d(TAG, "unowned media files=$unowned")
-            unowned == true
-        }
-
-    /**
      * Deletes a collection folder and every file inside it, across all locations.
      *
      * MediaStore refuses silent deletes for rows this installation did not create, so
