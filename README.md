@@ -1329,6 +1329,9 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 
 ## Rilis 2.7.67
 
+- **Progres unduhan di Beranda tampil mengambang**: kartu proses download tidak
+  lagi menempel di bawah daftar anime. Kartu tetap terlihat saat daftar digulir,
+  dan daftar diberi ruang ekstra agar item terakhir tidak tertutup kartu.
 - **Fallback kualitas otomatis lebih lengkap**: bila 480p tidak tersedia atau
   tautannya mati, unduhan dengan penyesuaian kualitas otomatis mencoba resolusi
   lain dari sumber dan mirror. Resolusi lebih tinggi didahulukan, sedangkan 360p
