@@ -1356,6 +1356,18 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   tenggang 14 hari tetap 14 hari setelah pembaruan, tidak lagi diam-diam berubah
   menjadi 7 hari.
 
+## Rilis 2.7.68
+
+- **Koleksi tidak lagi meminta folder saat dibuka**: di Android 15, membuka
+  Koleksi kini hanya meminta izin media lewat dialog sistem. Pemilih folder baru
+  muncul kalau penghapusan benar-benar membutuhkan izin folder. Dialog sistem
+  untuk mengizinkan hapus tetap dipakai, jadi episode dari instalasi sebelumnya
+  masih bisa dihapus.
+- **Beranda lebih ringkas dalam satu layar**: hero, aksi cepat, kartu Lanjut
+  Nonton, dan daftar anime dipadatkan supaya semua bagian utama muat tanpa
+  menggulir di ponsel tinggi. Kartu progres unduhan tetap mengambang di atas
+  navigasi bawah, dan layar kecil tetap bisa menggulir.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
