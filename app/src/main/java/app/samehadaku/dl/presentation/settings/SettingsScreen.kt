@@ -178,8 +178,8 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             item {
                 SettingsSummary(state)
@@ -193,7 +193,7 @@ fun SettingsScreen(
                     tint = BrandPrimary,
                     badge = if (state.treeUri == null) "Default" else "Kustom",
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         StorageOption(
                             icon = Icons.Rounded.Download,
                             title = "Penyimpanan default",
@@ -213,7 +213,7 @@ fun SettingsScreen(
                             onClick = { folderPicker.launch(state.treeUri?.let(Uri::parse)) },
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     Caption(
                         "File episode disimpan ke folder yang dipilih setelah unduhan selesai. " +
                             "Folder pilihan juga menjadi cadangan untuk membaca file lama bila " +
@@ -256,7 +256,7 @@ fun SettingsScreen(
                             tint = BrandGold,
                         )
                     }
-                    Spacer(Modifier.height(9.dp))
+                    Spacer(Modifier.height(7.dp))
                     Caption(
                         "Cache otomatis menyisakan 300 poster terbaru. Membersihkannya tidak " +
                             "menyentuh video unduhan; poster akan diunduh lagi saat dibutuhkan.",
@@ -310,13 +310,13 @@ fun SettingsScreen(
                         )
                     }
                     if (state.smartStorageEnabled) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(9.dp))
                         Text(
                             text = "Masa tenggang pembersihan otomatis",
                             color = TextSecondary,
                             style = MaterialTheme.typography.labelMedium,
                         )
-                        Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(6.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -332,7 +332,7 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(9.dp))
                         val limitOptions = SmartStoragePolicy.storageLimitOptions
                         val selectedLimit = limitOptions
                             .indexOf(state.smartStorageLimitGb)
@@ -342,7 +342,7 @@ fun SettingsScreen(
                             color = TextSecondary,
                             style = MaterialTheme.typography.labelMedium,
                         )
-                        Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(6.dp))
                         SegmentedTabs(
                             tabs = limitOptions.map { gigabytes ->
                                 SegmentTab(
@@ -354,7 +354,7 @@ fun SettingsScreen(
                                 viewModel.setSmartStorageLimitGb(limitOptions[index])
                             },
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(9.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             MetricTile(
                                 label = "Ditandai",
@@ -378,7 +378,7 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -404,7 +404,7 @@ fun SettingsScreen(
                                 enabled = !state.smartCleaning,
                             )
                         }
-                        Spacer(Modifier.height(9.dp))
+                        Spacer(Modifier.height(7.dp))
                         Caption(
                             "Terakhir diperiksa: $lastCleanup • ${state.smartDeletedCount} episode " +
                                 "sudah dihapus. Tombol di atas menghapus episode tonton sekarang " +
@@ -560,7 +560,7 @@ fun SettingsScreen(
                         color = TextMuted,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(9.dp))
                     SegmentedTabs(
                         tabs = historyOptions.map { days ->
                             SegmentTab(label = if (days == 0) "Nonaktif" else "$days hari")
@@ -570,7 +570,7 @@ fun SettingsScreen(
                             viewModel.setHistoryAutoClearDays(historyOptions[index])
                         },
                     )
-                    Spacer(Modifier.height(9.dp))
+                    Spacer(Modifier.height(7.dp))
                     Caption(
                         "Pembersihan berjalan saat aplikasi dibuka. Unduhan yang sedang " +
                             "berjalan, dijeda, atau menunggu tidak pernah disentuh, dan file " +
@@ -1092,20 +1092,20 @@ private fun SettingsSummary(state: SettingsUiState) {
     val storageLabel = if (state.treeUri == null) "Default" else "Kustom"
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        contentPadding = PaddingValues(16.dp),
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(12.dp),
         glow = true,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BrandMark(size = 44.dp)
-            Spacer(Modifier.width(13.dp))
+            BrandMark(size = 36.dp)
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = buildAnnotatedString {
                         withStyle(SpanStyle(color = TextPrimary)) { append("Samehadaku ") }
                         withStyle(SpanStyle(color = BrandPrimary)) { append("Downloader") }
                     },
-                    fontSize = 18.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.3).sp,
                     maxLines = 1,
@@ -1118,9 +1118,9 @@ private fun SettingsSummary(state: SettingsUiState) {
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(9.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MetricTile(
                 label = "Lokasi",
                 value = storageLabel,
@@ -1144,7 +1144,7 @@ private fun SettingsSummary(state: SettingsUiState) {
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1181,7 +1181,7 @@ private fun StorageOption(
     onClick: () -> Unit,
     badge: String? = null,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(13.dp)
     val iconTint = if (selected) BrandPrimary else TextSecondary
     Row(
         modifier = Modifier
@@ -1206,13 +1206,13 @@ private fun StorageOption(
                 },
                 shape = shape,
             )
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(iconTint.copy(alpha = 0.13f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -1220,10 +1220,10 @@ private fun StorageOption(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(9.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -1304,30 +1304,30 @@ internal fun SettingSection(
 ) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        contentPadding = PaddingValues(14.dp),
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(11.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(15.dp))
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(
                         Brush.verticalGradient(
                             listOf(tint.copy(alpha = 0.26f), tint.copy(alpha = 0.07f)),
                         ),
                     )
-                    .border(1.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(15.dp)),
+                    .border(1.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -1335,7 +1335,7 @@ internal fun SettingSection(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1360,7 +1360,7 @@ internal fun SettingSection(
                 StatusPill(text = badge, color = tint)
             }
         }
-        Spacer(Modifier.height(13.dp))
+        Spacer(Modifier.height(10.dp))
         content()
     }
 }

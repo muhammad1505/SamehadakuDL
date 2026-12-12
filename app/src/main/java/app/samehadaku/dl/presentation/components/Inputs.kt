@@ -126,6 +126,7 @@ fun SearchField(
         onValueChange = onValueChange,
         modifier = modifier,
         placeholder = placeholder,
+        minHeight = 46.dp,
         leadingIcon = Icons.Rounded.Search,
         trailingContent = if (value.isNotEmpty()) {
             {

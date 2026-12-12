@@ -404,8 +404,8 @@ fun CollectionsScreen(
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     item {
                         CollectionsSummary(
@@ -499,17 +499,17 @@ private fun CollectionsSummary(
 ) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        contentPadding = PaddingValues(16.dp),
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(12.dp),
         glow = true,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconDot(
                 icon = Icons.Rounded.FolderOpen,
-                size = 38.dp,
+                size = 32.dp,
                 tint = BrandPrimary,
             )
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(9.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Koleksi Tersimpan",
@@ -531,9 +531,9 @@ private fun CollectionsSummary(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(9.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MetricTile(
                 label = "Folder",
                 value = folders.toString(),
@@ -558,7 +558,7 @@ private fun CollectionsSummary(
         }
 
         if (location.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -617,8 +617,8 @@ private fun FolderGroup(
 
     GlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp),
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
         highlighted = expanded,
     ) {
         Row(
@@ -640,7 +640,7 @@ private fun FolderGroup(
                 accent = accent,
                 expanded = expanded,
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(9.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = prettyName(folder.name),
@@ -654,7 +654,7 @@ private fun FolderGroup(
                         velocity = 24.dp,
                     ),
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -732,15 +732,15 @@ private fun FolderGroup(
         }
 
         if (expanded) {
-            Spacer(Modifier.height(11.dp))
+            Spacer(Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
                     .background(accent.copy(alpha = 0.18f)),
             )
-            Spacer(Modifier.height(9.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Spacer(Modifier.height(7.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 folder.files.forEach { file ->
                     FileRow(
                         file = file,
@@ -869,14 +869,14 @@ private fun FileRow(
             .clip(RoundedCornerShape(12.dp))
             .background(TextPrimary.copy(alpha = 0.035f))
             .border(1.dp, rowAccent.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 9.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(9.dp))
+                .size(26.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(rowAccent.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -884,7 +884,7 @@ private fun FileRow(
                 imageVector = if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.Movie,
                 contentDescription = null,
                 tint = rowAccent,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(13.dp),
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -966,10 +966,10 @@ private fun FolderThumbnail(
     accent: Color,
     expanded: Boolean,
 ) {
-    val shape = RoundedCornerShape(15.dp)
+    val shape = RoundedCornerShape(13.dp)
     Box(
         modifier = Modifier
-            .size(46.dp)
+            .size(42.dp)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
@@ -991,7 +991,7 @@ private fun FolderThumbnail(
                 imageVector = if (expanded) Icons.Rounded.FolderOpen else Icons.Rounded.Folder,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }

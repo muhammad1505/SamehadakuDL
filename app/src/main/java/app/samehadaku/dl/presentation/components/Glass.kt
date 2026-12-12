@@ -174,8 +174,8 @@ fun SectionHeader(
         if (icon != null) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(BrandPrimary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -183,10 +183,10 @@ fun SectionHeader(
                     imageVector = icon,
                     contentDescription = null,
                     tint = BrandPrimary,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(14.dp),
                 )
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
         }
         Text(
             text = title,
@@ -202,7 +202,7 @@ fun SectionHeader(
                 modifier = Modifier
                     .pressable(pressedScale = 0.94f, onClick = onAction)
                     .clip(RoundedCornerShape(50))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
     }
@@ -220,14 +220,14 @@ fun InfoBanner(
 ) {
     GlassCard(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        contentPadding = PaddingValues(12.dp),
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(10.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -235,10 +235,10 @@ fun InfoBanner(
                     imageVector = icon,
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(9.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -256,7 +256,7 @@ fun InfoBanner(
             }
         }
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.size(10.dp))
+            Spacer(Modifier.size(8.dp))
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 Text(
                     text = actionLabel,
@@ -265,7 +265,7 @@ fun InfoBanner(
                     modifier = Modifier
                         .pressable(pressedScale = 0.94f, onClick = onAction)
                         .clip(RoundedCornerShape(50))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
         }
@@ -325,24 +325,24 @@ fun MetricTile(
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = modifier
             .clip(shape)
             .background(accent.copy(alpha = 0.10f))
             .border(1.dp, accent.copy(alpha = 0.20f), shape)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(13.dp),
+                modifier = Modifier.size(12.dp),
             )
             Text(
                 text = label,
@@ -354,7 +354,7 @@ fun MetricTile(
         Text(
             text = value,
             color = TextPrimary,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

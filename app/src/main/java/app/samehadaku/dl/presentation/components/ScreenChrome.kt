@@ -116,7 +116,7 @@ fun ScreenTopBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 7.dp, bottom = 5.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 4.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -131,8 +131,8 @@ fun ScreenTopBar(
                 Spacer(Modifier.width(11.dp))
             } else {
                 // Main sections keep the same brand anchor as Beranda.
-                BrandMark(size = 34.dp)
-                Spacer(Modifier.width(10.dp))
+                BrandMark(size = 32.dp)
+                Spacer(Modifier.width(9.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -154,12 +154,12 @@ fun ScreenTopBar(
                 }
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions,
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()

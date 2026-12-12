@@ -690,8 +690,8 @@ fun SubscriptionsScreen(
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     item {
                         GradientButton(
@@ -704,6 +704,7 @@ fun SubscriptionsScreen(
                             loading = state.checking,
                             icon = Icons.Rounded.Sync,
                             modifier = Modifier.fillMaxWidth(),
+                            height = 46.dp,
                         )
                     }
 
@@ -711,10 +712,10 @@ fun SubscriptionsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
                                 text = state.quality?.let {
@@ -767,7 +768,7 @@ fun SubscriptionsScreen(
                             onClick = { confirmRemoveAll = true },
                             icon = Icons.Rounded.DeleteSweep,
                             modifier = Modifier.fillMaxWidth(),
-                            height = 44.dp,
+                            height = 40.dp,
                             tint = Danger,
                         )
                     }
@@ -791,8 +792,8 @@ private fun SubscriptionRow(
 
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 11.dp),
+        shape = RoundedCornerShape(15.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
         onClick = onOpenEpisodes,
     ) {
         Row(
@@ -800,7 +801,7 @@ private fun SubscriptionRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SubscriptionCover(cover = cover, title = subscription.name)
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(9.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = subscription.name,
@@ -814,7 +815,7 @@ private fun SubscriptionRow(
                         velocity = 24.dp,
                     ),
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -886,10 +887,10 @@ private fun SubscriptionCover(
     cover: Bitmap?,
     title: String,
 ) {
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(11.dp)
     Box(
         modifier = Modifier
-            .size(42.dp)
+            .size(38.dp)
             .clip(shape)
             .background(BrandPrimary.copy(alpha = 0.13f)),
         contentAlignment = Alignment.Center,
@@ -906,7 +907,7 @@ private fun SubscriptionCover(
                 imageVector = Icons.Rounded.Bookmark,
                 contentDescription = null,
                 tint = BrandPrimary,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
     }

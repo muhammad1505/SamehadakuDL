@@ -321,8 +321,8 @@ fun QueueScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 item {
                     QueueSummary(state = state)
@@ -439,17 +439,17 @@ fun QueueScreen(
 private fun QueueSummary(state: QueueUiState) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        contentPadding = PaddingValues(16.dp),
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(12.dp),
         glow = state.hasActive,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconDot(
                 icon = Icons.Rounded.Download,
-                size = 38.dp,
+                size = 32.dp,
                 tint = BrandPrimary,
             )
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(9.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Progres Unduhan",
@@ -472,9 +472,9 @@ private fun QueueSummary(state: QueueUiState) {
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(9.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MetricTile(
                 label = "Aktif",
                 value = state.runningCount.toString(),
@@ -498,19 +498,19 @@ private fun QueueSummary(state: QueueUiState) {
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(9.dp))
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(6.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Color.White.copy(alpha = 0.08f)),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(state.overallProgress.coerceIn(0f, 1f))
-                    .height(8.dp)
+                    .height(6.dp)
                     .clip(RoundedCornerShape(50))
                     .background(
                         Brush.horizontalGradient(
@@ -520,7 +520,7 @@ private fun QueueSummary(state: QueueUiState) {
             )
         }
 
-        Spacer(Modifier.height(11.dp))
+        Spacer(Modifier.height(8.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -560,11 +560,11 @@ private fun BulkActions(
     val showHistoryActions = state.hasFailed || state.hasFinished
     val showPlaybackActions = state.hasActive || state.hasPaused
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (showPlaybackActions) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 QueuePlaybackAction(
                     state = state,
@@ -578,7 +578,7 @@ private fun BulkActions(
                         onClick = onRequestCancelAll,
                         icon = Icons.Rounded.Close,
                         modifier = Modifier.weight(1f),
-                        height = 42.dp,
+                        height = 38.dp,
                         tint = Danger,
                     )
                 }
@@ -587,7 +587,7 @@ private fun BulkActions(
         if (showHistoryActions) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (state.hasFailed) {
                     GlassButton(
@@ -595,7 +595,7 @@ private fun BulkActions(
                         onClick = onRetryFailed,
                         icon = Icons.Rounded.Refresh,
                         modifier = Modifier.weight(1f),
-                        height = 42.dp,
+                        height = 38.dp,
                         tint = BrandGold,
                     )
                 }
@@ -605,7 +605,7 @@ private fun BulkActions(
                         onClick = onRequestClear,
                         icon = Icons.Rounded.History,
                         modifier = Modifier.weight(1f),
-                        height = 42.dp,
+                        height = 38.dp,
                         tint = BrandAccent,
                     )
                 }
@@ -627,7 +627,7 @@ private fun QueuePlaybackAction(
             onClick = onPauseAll,
             icon = Icons.Rounded.Pause,
             modifier = modifier,
-            height = 42.dp,
+            height = 38.dp,
             tint = Warning,
         )
     } else if (state.hasPaused) {
@@ -636,7 +636,7 @@ private fun QueuePlaybackAction(
             onClick = onResumeAll,
             icon = Icons.Rounded.PlayArrow,
             modifier = modifier,
-            height = 42.dp,
+            height = 38.dp,
             tint = BrandMint,
         )
     }
@@ -653,7 +653,7 @@ private fun DownloadDateHeader(label: String, count: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp),
+            .padding(top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -723,16 +723,16 @@ private fun QueueTaskCard(
 
     GlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(17.dp),
-        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(15.dp),
+        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 8.dp),
         highlighted = active,
         onClick = if (task.state == DownloadState.DONE) onOpen else null,
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
                     .background(
                         Brush.verticalGradient(
                             listOf(accent.copy(alpha = 0.26f), accent.copy(alpha = 0.07f)),
@@ -753,7 +753,7 @@ private fun QueueTaskCard(
                         imageVector = style.icon,
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 // Semantic status dot keeps the state readable on the tinted tile.
@@ -767,7 +767,7 @@ private fun QueueTaskCard(
                         .border(1.5.dp, SlateSurface, RoundedCornerShape(50)),
                 )
             }
-            Spacer(Modifier.width(9.dp))
+            Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Episode ${task.episodeNumber}",
@@ -777,7 +777,7 @@ private fun QueueTaskCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -904,12 +904,12 @@ private fun QueueTaskCard(
             }
         }
 
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(6.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             InfoChip(
                 icon = Icons.Rounded.Download,
@@ -935,25 +935,25 @@ private fun QueueTaskCard(
 
         AnimatedVisibility(visible = showProgress) {
             Column {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(7.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
+                        .height(5.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color.White.copy(alpha = 0.08f)),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(animatedProgress)
-                            .height(6.dp)
+                            .height(5.dp)
                             .clip(RoundedCornerShape(50))
                             .background(
                                 Brush.horizontalGradient(listOf(statusColor, BrandPrimary)),
                             ),
                     )
                 }
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = if (task.totalBytes > 0L) {
@@ -976,7 +976,7 @@ private fun QueueTaskCard(
         }
 
         if (task.note != null) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -988,7 +988,7 @@ private fun QueueTaskCard(
                             BrandPrimary.copy(alpha = 0.08f)
                         },
                     )
-                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
