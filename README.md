@@ -1302,14 +1302,6 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   `SaKura_subs.json` untuk ekspor backup, dan tombol impor menyebut nama file itu.
   File lama bernama `samehadaku_subs.json` tetap bisa diimpor karena isinya sama.
 
-## Rilis 2.7.66
-
-- **Perbaikan tarik-ke-bawah di Unduhan dan Langganan**: indikator muat ulang
-  tidak lagi berputar terus. Indikator berhenti begitu antrean/daftar selesai
-  dibaca, lalu poster dimuat di latar belakang satu per satu. Area tarik juga
-  sekarang memakai padding layar yang sama dengan menu lain, sehingga indikator
-  muncul di bawah bilah judul dan bergerak seperti di Beranda atau Koleksi.
-
 ## Rilis 2.7.65
 
 - **Folder penyimpanan mengikuti nama SaKura**: unduhan baru disimpan di
@@ -1326,6 +1318,40 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   resolusi di atasnya dipakai (yang terendah lebih dulu), dan 360p hanya jadi
   pilihan terakhir. Kualitas yang sudah tersimpan dari versi sebelumnya tetap
   dipakai sampai diganti sekali di Pengaturan › Kualitas unduhan.
+
+## Rilis 2.7.66
+
+- **Perbaikan tarik-ke-bawah di Unduhan dan Langganan**: indikator muat ulang
+  tidak lagi berputar terus. Indikator berhenti begitu antrean/daftar selesai
+  dibaca, lalu poster dimuat di latar belakang satu per satu. Area tarik juga
+  sekarang memakai padding layar yang sama dengan menu lain, sehingga indikator
+  muncul di bawah bilah judul dan bergerak seperti di Beranda atau Koleksi.
+
+## Rilis 2.7.67
+
+- **Fallback kualitas otomatis lebih lengkap**: bila 480p tidak tersedia atau
+  tautannya mati, unduhan dengan penyesuaian kualitas otomatis mencoba resolusi
+  lain dari sumber dan mirror. Resolusi lebih tinggi didahulukan, sedangkan 360p
+  tetap menjadi pilihan terakhir. Pemeriksaan tautan dan unduhan otomatis
+  Langganan memakai urutan yang sama, dan pilihan default kini X265 480p.
+- **Tampilan tidak lagi membengkak di perangkat lain**: layar dengan lebar logis
+  sempit, misalnya karena “Ukuran tampilan” sistem diperbesar, dipadatkan kembali
+  ke proporsi desain 360dp. Skala font dibatasi 1,15x di ponsel dan 1,25x di layar
+  besar supaya bilah navigasi, chip, dan kartu tidak terpotong.
+- **Pemuatan Jadwal Anime dipercepat**: halaman jadwal Kuramanime dibaca per batch
+  paralel, bukan satu per satu. Aplikasi tidak lagi membuka ratusan halaman detail
+  anime hanya untuk mengambil rating; rating memakai nilai yang ada di kartu
+  jadwal. Poster hanya dimuat untuk kartu yang sedang terlihat.
+- **Jadwal terakhir langsung tampil**: jadwal yang berhasil dimuat disimpan per
+  situs dan ditampilkan lagi saat layar dibuka, lalu diperbarui di latar belakang.
+  Jika pembaruan gagal, jadwal lama tetap tampil dengan pemberitahuan dan tombol
+  coba lagi. Cache yang lebih dari tujuh hari tidak dipakai.
+- **Progres tonton Smart Storage lebih aman**: satu sesi pemutaran lewat aplikasi
+  lain yang dianggap terlalu panjang tidak lagi menghapus seluruh akumulasi tonton
+  sebelumnya. Hanya sesi bermasalah itu yang diabaikan.
+- **Masa tenggang 14 hari tidak turun sendiri**: data lama yang memakai masa
+  tenggang 14 hari tetap 14 hari setelah pembaruan, tidak lagi diam-diam berubah
+  menjadi 7 hari.
 
 ## Penyimpanan dan izin
 
