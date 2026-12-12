@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -162,7 +161,7 @@ fun HomeScreen(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(13.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     state.announcement?.let { announcement ->
                         AnnouncementTicker(text = announcement)
@@ -170,7 +169,6 @@ fun HomeScreen(
 
                     HomeHero(
                         onStart = onOpenManualDownload,
-                        onOpenQueue = onOpenQueue,
                     )
 
                     QuickActions(
@@ -208,7 +206,7 @@ fun HomeScreen(
 
                     // Leave room so the last item can scroll clear of the floating card.
                     Spacer(
-                        Modifier.height(if (state.activeDownload != null) 96.dp else 16.dp),
+                        Modifier.height(if (state.activeDownload != null) 72.dp else 12.dp),
                     )
                 }
             }
@@ -304,17 +302,17 @@ private fun HomeHeader(
 private fun AnnouncementTicker(text: String) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(15.dp),
-        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(13.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = Icons.Rounded.Campaign,
                 contentDescription = "Pengumuman jadwal",
                 tint = BrandGold,
-                modifier = Modifier.size(17.dp),
+                modifier = Modifier.size(15.dp),
             )
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(6.dp))
             Text(
                 text = text,
                 color = TextSecondary,
@@ -379,13 +377,12 @@ private fun HeaderAction(
 @Composable
 private fun HomeHero(
     onStart: () -> Unit,
-    onOpenQueue: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -396,22 +393,22 @@ private fun HomeHero(
                     .clip(RoundedCornerShape(50))
                     .background(Ink.copy(alpha = 0.42f))
                     .border(1.dp, BrandGold.copy(alpha = 0.55f), RoundedCornerShape(50))
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_crown),
                     contentDescription = null,
                     tint = BrandGold,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(12.dp),
                 )
                 Text(
                     text = "PREMIUM DOWNLOADER",
                     color = BrandGold,
-                    fontSize = 9.sp,
+                    fontSize = 8.5.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.9.sp,
+                    letterSpacing = 0.8.sp,
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -422,66 +419,48 @@ private fun HomeHero(
             )
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(5.dp))
 
         Text(
             text = "Nonton & Download",
             color = TextPrimary,
-            fontSize = 23.sp,
-            lineHeight = 26.sp,
-            fontWeight = FontWeight.ExtraBold,
-            fontStyle = FontStyle.Italic,
-            letterSpacing = (-0.4).sp,
-        )
-        Text(
-            text = "Anime",
-            style = TextStyle(
-                brush = Brush.horizontalGradient(
-                    listOf(BrandPink, BrandPrimary, BrandAccent),
-                ),
-                fontSize = 38.sp,
-                lineHeight = 40.sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontStyle = FontStyle.Italic,
-                letterSpacing = (-1).sp,
-            ),
-        )
-        Text(
-            text = "Favoritmu",
-            color = TextPrimary,
-            fontSize = 38.sp,
-            lineHeight = 40.sp,
-            fontWeight = FontWeight.ExtraBold,
-            fontStyle = FontStyle.Italic,
-            letterSpacing = (-1).sp,
-        )
-        Text(
-            text = "Dalam Satu Aplikasi",
-            color = TextPrimary,
-            fontSize = 21.sp,
-            lineHeight = 25.sp,
+            fontSize = 17.sp,
+            lineHeight = 20.sp,
             fontWeight = FontWeight.ExtraBold,
             fontStyle = FontStyle.Italic,
             letterSpacing = (-0.3).sp,
         )
-
-        Spacer(Modifier.height(6.dp))
         Text(
-            text = "Temukan, unduh, dan tonton episode anime favorit dari Samehadaku " +
-                "maupun Kuramanime.",
-            color = TextSecondary,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 2,
+            text = "Anime Favoritmu",
+            style = TextStyle(
+                brush = Brush.horizontalGradient(
+                    listOf(BrandPink, BrandPrimary, BrandAccent),
+                ),
+                fontSize = 30.sp,
+                lineHeight = 33.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontStyle = FontStyle.Italic,
+                letterSpacing = (-0.8).sp,
+            ),
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 300.dp),
+        )
+        Text(
+            text = "Dalam Satu Aplikasi",
+            color = TextPrimary,
+            fontSize = 16.sp,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontStyle = FontStyle.Italic,
+            letterSpacing = (-0.2).sp,
         )
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(7.dp))
         Row(
             modifier = Modifier
-                .widthIn(max = 250.dp)
+                .widthIn(max = 220.dp)
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(44.dp)
                 .pressable(role = Role.Button, pressedScale = 0.97f, onClick = onStart)
                 .clip(RoundedCornerShape(50))
                 .background(
@@ -490,12 +469,12 @@ private fun HomeHero(
                     ),
                 )
                 .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(50))
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(27.dp)
+                    .size(24.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
@@ -504,10 +483,10 @@ private fun HomeHero(
                     imageVector = Icons.Rounded.Link,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier.size(15.dp),
                 )
             }
-            Spacer(Modifier.width(9.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = "Mulai Sekarang",
                 color = Color.White,
@@ -520,30 +499,7 @@ private fun HomeHero(
                 imageVector = Icons.Rounded.ArrowForward,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.size(17.dp),
-            )
-        }
-
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .pressable(pressedScale = 0.96f, onClick = onOpenQueue)
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Download,
-                contentDescription = null,
-                tint = BrandPink.copy(alpha = 0.9f),
-                modifier = Modifier.size(12.dp),
-            )
-            Text(
-                text = "Unduhan berjalan otomatis di latar belakang",
-                color = TextMuted,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
+                modifier = Modifier.size(16.dp),
             )
         }
     }
@@ -559,12 +515,12 @@ private fun QuickActions(
 ) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 11.dp),
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             QuickAction(
                 icon = Icons.Rounded.NewReleases,
@@ -616,34 +572,34 @@ private fun QuickAction(
     Column(
         modifier = modifier
             .pressable(role = Role.Button, pressedScale = 0.93f, onClick = onClick)
-            .padding(horizontal = 1.dp, vertical = 2.dp),
+            .padding(horizontal = 1.dp, vertical = 1.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
-                .size(43.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(
                     Brush.verticalGradient(
                         listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.13f)),
                     ),
                 )
-                .border(1.dp, accent.copy(alpha = 0.44f), RoundedCornerShape(13.dp)),
+                .border(1.dp, accent.copy(alpha = 0.44f), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = accent,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = label,
             color = TextPrimary.copy(alpha = 0.95f),
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
+            fontSize = 8.5.sp,
+            lineHeight = 10.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -659,7 +615,7 @@ private fun ContinueWatchingSection(
     onOpen: () -> Unit,
     onSeeAll: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         SectionHeader(
             title = "Lanjut Nonton",
             icon = Icons.Rounded.PlayArrow,
@@ -674,15 +630,15 @@ private fun ContinueWatchingSection(
                     pressedScale = 0.985f,
                     onClick = onOpen,
                 ),
-            shape = RoundedCornerShape(20.dp),
-            contentPadding = PaddingValues(9.dp),
+            shape = RoundedCornerShape(18.dp),
+            contentPadding = PaddingValues(7.dp),
             highlighted = true,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(width = 92.dp, height = 76.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(width = 72.dp, height = 58.dp)
+                        .clip(RoundedCornerShape(11.dp))
                         .background(
                             Brush.linearGradient(
                                 listOf(BrandPrimary.copy(alpha = 0.5f), BrandPink.copy(alpha = 0.35f)),
@@ -702,7 +658,7 @@ private fun ContinueWatchingSection(
                             imageVector = Icons.Rounded.Movie,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                     Box(
@@ -715,10 +671,10 @@ private fun ContinueWatchingSection(
                             ),
                     )
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
                         text = if (progress.isStream && progress.title.isNotBlank()) {
@@ -727,7 +683,8 @@ private fun ContinueWatchingSection(
                             watchedTitle(progress.fileName, progress.folderName)
                         },
                         color = TextPrimary,
-                        style = MaterialTheme.typography.titleSmall,
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -735,15 +692,16 @@ private fun ContinueWatchingSection(
                     Text(
                         text = if (progress.isStream) "Streaming" else progress.folderName,
                         color = TextSecondary,
-                        fontSize = 10.5.sp,
+                        fontSize = 9.5.sp,
+                        lineHeight = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(1.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(5.dp)
+                            .height(4.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.10f)),
                     ) {
@@ -761,7 +719,8 @@ private fun ContinueWatchingSection(
                         Text(
                             text = "Berhenti di ${clock(progress.positionMs)}",
                             color = BrandMint,
-                            fontSize = 9.5.sp,
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
                             modifier = Modifier.weight(1f),
                             maxLines = 1,
                         )
@@ -772,7 +731,8 @@ private fun ContinueWatchingSection(
                                 "Lanjutkan"
                             },
                             color = TextPrimary,
-                            fontSize = 10.sp,
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -780,7 +740,7 @@ private fun ContinueWatchingSection(
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(listOf(BrandPink, BrandPrimary)),
@@ -792,7 +752,7 @@ private fun ContinueWatchingSection(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = "Putar episode",
                         tint = Color.White,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -832,7 +792,7 @@ private fun AnimeListSection(
     onSeeAll: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionHeader(
             title = "Daftar Anime",
             icon = Icons.Rounded.Star,
@@ -843,16 +803,16 @@ private fun AnimeListSection(
         when {
             loading && items.isEmpty() -> Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 repeat(3) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .aspectRatio(0.68f)
-                            .clip(RoundedCornerShape(14.dp))
+                            .height(120.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(Color.White.copy(alpha = 0.05f))
-                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)),
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp)),
                     )
                 }
             }
@@ -887,7 +847,7 @@ private fun AnimeListSection(
             }
 
             else -> LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(end = 2.dp),
             ) {
                 items(items, key = { it.url }) { item ->
@@ -910,16 +870,16 @@ private fun AnimePosterCard(
 ) {
     Column(
         modifier = Modifier
-            .width(104.dp)
+            .width(88.dp)
             .pressable(pressedScale = 0.96f, onClick = onClick),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(148.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .height(120.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(Color.White.copy(alpha = 0.05f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp)),
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)),
         ) {
             if (cover != null) {
                 Image(
@@ -935,13 +895,13 @@ private fun AnimePosterCard(
                     tint = BrandPrimary.copy(alpha = 0.65f),
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(26.dp),
+                        .size(22.dp),
                 )
             }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
+                    .height(34.dp)
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
@@ -952,15 +912,15 @@ private fun AnimePosterCard(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .padding(5.dp)
+                    .clip(RoundedCornerShape(5.dp))
                     .background(BrandPink)
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
             ) {
                 Text(
                     text = item.type?.takeIf { it.isNotBlank() } ?: "HD",
                     color = Color.White,
-                    fontSize = 8.5.sp,
+                    fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -968,22 +928,22 @@ private fun AnimePosterCard(
                 Text(
                     text = label,
                     color = TextPrimary,
-                    fontSize = 8.5.sp,
+                    fontSize = 8.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(6.dp),
+                        .padding(5.dp),
                 )
             }
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = item.title,
             color = TextPrimary,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            fontSize = 10.5.sp,
+            lineHeight = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -991,7 +951,8 @@ private fun AnimePosterCard(
         Text(
             text = item.source ?: "Anime",
             color = TextMuted,
-            fontSize = 9.sp,
+            fontSize = 8.5.sp,
+            lineHeight = 10.sp,
             maxLines = 1,
         )
     }
