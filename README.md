@@ -1368,6 +1368,16 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   menggulir di ponsel tinggi. Kartu progres unduhan tetap mengambang di atas
   navigasi bawah, dan layar kecil tetap bisa menggulir.
 
+## Rilis 2.7.69
+
+- **Koleksi, Unduhan, Langganan, dan Pengaturan ikut dipadatkan**: jarak
+  antar-kartu, ukuran kartu ringkasan, header, kolom pencarian, dan baris daftar
+  kini mengikuti pola Beranda. Lebih banyak isi terlihat tanpa menggulir, dan
+  tombol aksi utama tetap berfungsi seperti sebelumnya.
+- **Daftar panjang tetap bisa digulir**: antrean unduhan, folder Koleksi, daftar
+  langganan, serta bagian Pengaturan yang panjang tidak dipaksa muat satu layar.
+  Layar kecil atau ukuran tampilan sistem yang diperbesar tetap aman.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
