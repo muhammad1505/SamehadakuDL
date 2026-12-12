@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.SessionStore
 import app.samehadaku.dl.core.UrlUtils
+import app.samehadaku.dl.data.calendar.ReleaseScheduleCache
 import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.repository.AnimeCoverRepository
@@ -16,8 +17,10 @@ import app.samehadaku.dl.domain.model.SourceSite
 import app.samehadaku.dl.domain.repository.SiteRepository
 import app.samehadaku.dl.domain.usecase.AddSubscriptionUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,7 +41,6 @@ data class ReleaseCalendarUiState(
     val site: SourceSite = SourceSite.SAMEHADAKU,
     val feeds: Map<SourceSite, ScheduleFeed> = SourceSite.entries.associateWith { ScheduleFeed() },
     val covers: Map<String, Bitmap?> = emptyMap(),
-    val ratings: Map<String, String> = emptyMap(),
     val subscribedSlugs: Set<String> = emptySet(),
     val favoriteBusyUrl: String? = null,
     val actionNeedsVerification: Boolean = false,
@@ -56,7 +58,7 @@ sealed interface ReleaseCalendarEvent {
     data object OpenDetail : ReleaseCalendarEvent
 }
 
-/** Stable key for per-anime cover/rating state, including cards without a URL. */
+/** Stable key for per-anime cover state, including cards without a URL. */
 internal fun releaseScheduleKey(item: ReleaseScheduleItem): String =
     item.url?.takeIf(String::isNotBlank) ?: "${item.day}|${item.title}"
 
@@ -69,6 +71,7 @@ class ReleaseCalendarViewModel @Inject constructor(
     private val addSubscription: AddSubscriptionUseCase,
     private val sessionStore: SessionStore,
     private val cloudflareSession: CloudflareSession,
+    private val scheduleCache: ReleaseScheduleCache,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ReleaseCalendarUiState())
@@ -77,8 +80,14 @@ class ReleaseCalendarViewModel @Inject constructor(
     private val _events = Channel<ReleaseCalendarEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
+    /** Covers already being fetched, so a recomposition cannot start duplicates. */
+    private val coverRequests = ConcurrentHashMap.newKeySet<String>()
+
+    /** Main-thread bookkeeping that stops double taps from refreshing twice. */
+    private val loadingSites = mutableSetOf<SourceSite>()
+
     init {
-        load(SourceSite.SAMEHADAKU)
+        loadWithCache(SourceSite.SAMEHADAKU)
         viewModelScope.launch {
             subscriptionRepository.subscriptions.collect { subscriptions ->
                 _state.update {
@@ -90,12 +99,36 @@ class ReleaseCalendarViewModel @Inject constructor(
 
     /** Switches tab; the other site is fetched the first time it is opened. */
     fun selectSite(site: SourceSite) {
-        val unseen = _state.value.feeds[site]?.loaded != true
+        val feed = _state.value.feeds[site]
         _state.update { it.copy(site = site, actionNeedsVerification = false) }
-        if (unseen) load(site)
+        if (feed?.loaded != true) loadWithCache(site)
+    }
+
+    /**
+     * Paints the last saved schedule first, then refreshes it. Opening Jadwal
+     * therefore does not wait for Kuramanime's paginated schedule every time.
+     */
+    private fun loadWithCache(site: SourceSite) {
+        if (_state.value.feeds[site]?.items.isNullOrEmpty()) {
+            updateFeed(site) {
+                it.copy(loading = true, error = null, needsVerification = false)
+            }
+        }
+        viewModelScope.launch {
+            if (_state.value.feeds[site]?.items.isNullOrEmpty()) {
+                val cached = scheduleCache.read(site)
+                if (cached.isNotEmpty() && _state.value.feeds[site]?.items.isNullOrEmpty()) {
+                    updateFeed(site) {
+                        it.copy(items = cached, loaded = true, error = null)
+                    }
+                }
+            }
+            load(site)
+        }
     }
 
     fun load(site: SourceSite = _state.value.site) {
+        if (!loadingSites.add(site)) return
         updateFeed(site) {
             it.copy(loading = true, error = null, needsVerification = false)
         }
@@ -109,11 +142,13 @@ class ReleaseCalendarViewModel @Inject constructor(
                 updateFeed(site) {
                     it.copy(items = items, loading = false, loaded = true, error = null)
                 }
-                loadVisuals(items)
+                if (items.isNotEmpty()) scheduleCache.write(site, items)
             } catch (verification: NeedsVerificationException) {
                 updateFeed(site) {
                     it.copy(loading = false, needsVerification = true)
                 }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
             } catch (error: Exception) {
                 updateFeed(site) {
                     it.copy(
@@ -121,6 +156,8 @@ class ReleaseCalendarViewModel @Inject constructor(
                         error = error.message ?: "Jadwal anime belum bisa dimuat.",
                     )
                 }
+            } finally {
+                loadingSites.remove(site)
             }
         }
     }
@@ -201,36 +238,35 @@ class ReleaseCalendarViewModel @Inject constructor(
         }
     }
 
-    private fun loadVisuals(items: List<ReleaseScheduleItem>) {
+    /**
+     * Loads posters only for cards that are actually visible. Loading every
+     * schedule card at once kept the network busy for a long time, especially
+     * on Kuramanime where one week has more than a hundred entries.
+     */
+    fun loadCovers(items: List<ReleaseScheduleItem>) {
         items.forEach { item ->
             val key = releaseScheduleKey(item)
-            if (key !in _state.value.covers) {
-                viewModelScope.launch {
-                    // Some schedule cards point at a dead thumbnail or omit it. The
-                    // anime page still has the poster, so fall back to the slug.
-                    val fromCard = item.coverUrl?.let { url ->
+            if (_state.value.covers[key] != null) return@forEach
+            val slug = if (SourceSite.fromUrl(item.url) == SourceSite.SAMEHADAKU) {
+                scheduleSlug(item)
+            } else {
+                null
+            }
+            if (item.coverUrl.isNullOrBlank() && slug == null) return@forEach
+            if (!coverRequests.add(key)) return@forEach
+            viewModelScope.launch {
+                try {
+                    // Some cards point at a dead thumbnail or omit it. The anime
+                    // page still has the poster, so fall back to the slug.
+                    val fromCard = item.coverUrl?.takeIf(String::isNotBlank)?.let { url ->
                         coverRepository.loadImage(url, item.url)
                     }
-                    val cover = fromCard ?: scheduleSlug(item)?.let { slug ->
-                        coverRepository.load(slug)
-                    }
+                    val cover = fromCard ?: slug?.let { coverRepository.load(it) }
                     _state.update { current ->
                         current.copy(covers = current.covers + (key to cover))
                     }
-                }
-            }
-            if (item.rating.isNullOrBlank() && key !in _state.value.ratings) {
-                val url = item.url ?: return@forEach
-                viewModelScope.launch {
-                    val rating = runCatching { repository.loadAnimeDetail(url) }
-                        .getOrNull()
-                        ?.rating
-                        ?.takeIf(String::isNotBlank)
-                    if (rating != null) {
-                        _state.update { current ->
-                            current.copy(ratings = current.ratings + (key to rating))
-                        }
-                    }
+                } finally {
+                    coverRequests.remove(key)
                 }
             }
         }

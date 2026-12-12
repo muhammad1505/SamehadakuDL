@@ -28,6 +28,8 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jsoup.Jsoup
@@ -122,39 +124,82 @@ class KuramanimeRepository @Inject constructor(
     }
 
     /**
-     * Weekly release schedule (`/schedule`). Every page is read because the site spreads
-     * the ongoing anime over several pages; a page that fails only stops the walk, and
-     * the cards already collected are still returned.
+     * Weekly release schedule (`/schedule`). The site spreads the ongoing anime
+     * over several pages, so pages are fetched in small parallel batches; reading
+     * them one by one made the Jadwal screen wait around half a minute. A page
+     * that fails or is empty stops the walk, and the cards already collected are
+     * still returned.
      */
-    suspend fun loadReleaseSchedule(): List<ReleaseScheduleItem> {
+    suspend fun loadReleaseSchedule(): List<ReleaseScheduleItem> = coroutineScope {
         val items = linkedMapOf<String, ReleaseScheduleItem>()
         var verification: NeedsVerificationException? = null
-        for (page in 1..MAX_SCHEDULE_PAGES) {
-            val url = "${KuramanimeUrls.DEFAULT_BASE}/schedule?page=$page"
-            val fetched = try {
-                client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (challenge: NeedsVerificationException) {
-                verification = verification ?: challenge
-                break
-            } catch (error: Exception) {
-                if (items.isEmpty()) throw error
-                Timber.d(error, "Kuramanime: jadwal halaman %d gagal dibuka", page)
-                break
+        var batchStart = 1
+        while (batchStart <= MAX_SCHEDULE_PAGES) {
+            val batchEnd = minOf(
+                batchStart + SCHEDULE_PAGE_BATCH_SIZE - 1,
+                MAX_SCHEDULE_PAGES,
+            )
+            val requests = (batchStart..batchEnd).map { page ->
+                page to async {
+                    try {
+                        Result.success(
+                            client.fetch(
+                                "${KuramanimeUrls.DEFAULT_BASE}/schedule?page=$page",
+                                referer = KuramanimeUrls.DEFAULT_BASE,
+                            ),
+                        )
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (error: Exception) {
+                        Result.failure(error)
+                    }
+                }
             }
-            val cards = KuramanimeScheduleParser.parse(fetched.html, fetched.finalUrl)
-            if (cards.isEmpty()) break
-            var added = 0
-            for (card in cards) {
-                val key = card.url ?: "${card.day}|${card.title}"
-                if (items.putIfAbsent(key, card) == null) added++
+
+            var stop = false
+            for ((index, request) in requests.withIndex()) {
+                val (page, deferred) = request
+                val fetched = deferred.await().fold(
+                    onSuccess = { it },
+                    onFailure = { error ->
+                        when (error) {
+                            is NeedsVerificationException -> {
+                                verification = verification ?: error
+                            }
+                            else -> {
+                                if (items.isEmpty()) throw error
+                                Timber.d(error, "Kuramanime: jadwal halaman %d gagal dibuka", page)
+                            }
+                        }
+                        stop = true
+                        null
+                    },
+                )
+                val cards = fetched?.let { result ->
+                    KuramanimeScheduleParser.parse(result.html, result.finalUrl)
+                }
+                if (cards.isNullOrEmpty()) {
+                    stop = true
+                    requests.drop(index + 1).forEach { (_, rest) -> rest.cancel() }
+                    break
+                }
+                var added = 0
+                for (card in cards) {
+                    val key = card.url ?: "${card.day}|${card.title}"
+                    if (items.putIfAbsent(key, card) == null) added++
+                }
+                if (added == 0) {
+                    stop = true
+                    requests.drop(index + 1).forEach { (_, rest) -> rest.cancel() }
+                    break
+                }
             }
-            if (added == 0) break
+            if (stop) break
+            batchStart = batchEnd + 1
         }
         verification?.let { throw it }
         Timber.i("Kuramanime schedule: %d item", items.size)
-        return items.values.toList()
+        items.values.toList()
     }
 
     /**
@@ -557,6 +602,7 @@ class KuramanimeRepository @Inject constructor(
         val PAGE_PARAM = Regex("page=\\d+")
         const val MAX_SEARCH_PAGES = 2
         const val MAX_SCHEDULE_PAGES = 12
+        const val SCHEDULE_PAGE_BATCH_SIZE = 5
         const val MIN_SEARCH_LENGTH = 2
     }
 }

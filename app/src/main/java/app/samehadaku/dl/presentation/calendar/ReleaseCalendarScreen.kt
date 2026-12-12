@@ -97,6 +97,13 @@ fun ReleaseCalendarScreen(
     val unscheduledItems = remember(state.items) {
         state.items.filter { item -> item.day.toDayOfWeek() == null }
     }
+    val visibleItems = remember(selectedItems, unscheduledItems) {
+        selectedItems + unscheduledItems
+    }
+
+    LaunchedEffect(visibleItems) {
+        viewModel.loadCovers(visibleItems)
+    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -138,7 +145,7 @@ fun ReleaseCalendarScreen(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
             )
             when {
-            state.loading -> Box(
+            state.loading && state.items.isEmpty() -> Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
@@ -157,7 +164,7 @@ fun ReleaseCalendarScreen(
                     onAction = onOpenCloudflare,
                 )
             }
-            state.error != null -> Column(
+            state.error != null && state.items.isEmpty() -> Column(
                 modifier = Modifier.fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -210,6 +217,18 @@ fun ReleaseCalendarScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
+                        }
+                    }
+                    if (state.error != null) {
+                        item {
+                            InfoBanner(
+                                title = "Jadwal lama masih ditampilkan",
+                                message = state.error.orEmpty(),
+                                icon = Icons.Rounded.CalendarMonth,
+                                accent = Danger,
+                                actionLabel = "Coba lagi",
+                                onAction = { viewModel.load() },
+                            )
                         }
                     }
                     if (state.actionNeedsVerification) {
@@ -300,7 +319,7 @@ private fun ScheduleRowSlot(
     ScheduleRow(
         item = item,
         cover = state.covers[key],
-        rating = item.rating ?: state.ratings[key],
+        rating = item.rating,
         favorite = slug != null && slug in state.subscribedSlugs,
         busy = state.favoriteBusyUrl != null && state.favoriteBusyUrl == item.url,
         onOpen = item.url?.let { { viewModel.openDetail(item) } },
