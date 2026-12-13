@@ -83,8 +83,17 @@ class AutoCheckWorker(
             val result = entry.checkSubscriptions().invoke()
             val now = System.currentTimeMillis()
             settings.setLastAutoCheckAt(now)
+            // Every followed anime can fail while the run itself completes (dead
+            // mirror, 404 page). That is not a success: keeping the failure
+            // streak stops the next checks from hammering the same broken host.
+            val nothingChecked = result.checks.isEmpty() && result.upToDate.isEmpty()
+            if (nothingChecked && result.failures.isNotEmpty()) {
+                recordFailure(settings)
+                Timber.w("Auto check reached no anime; backing off")
+                return Result.success()
+            }
             settings.setLastAutoCheckSuccessAt(now)
-            // The site answered, so the next scheduled check runs normally again.
+            // At least one anime answered, so the schedule runs normally again.
             settings.clearAutoCheckFailure()
             if (result.checks.isEmpty()) return Result.success()
 

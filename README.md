@@ -1402,6 +1402,26 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   perangkat menyala kembali. Unduhan yang dijeda sendiri oleh pengguna tetap
   dijeda.
 
+## Rilis 2.7.71
+
+- **Smart Storage menghapus tepat saat masa tenggang habis**: jadwal pembersihan
+  kini mengikuti tenggat episode terdekat, bukan menunggu putaran 24 jam.
+  Menyalakan ulang sakelar tidak lagi menjadi cara satu-satunya agar file lama
+  ikut terhapus, dan jadwal harian tetap dipakai sebagai jaring pengaman.
+- **Tarik ke bawah di Unduhan benar-benar memuat ulang**: riwayat dan poster
+  dibaca ulang, indikator ditahan sebentar, lalu hasilnya dilaporkan lewat pesan
+  singkat. Sebelumnya gestur ini hanya berputar sekejap tanpa perubahan.
+- **Tarik ke bawah di Langganan menjalankan cek episode baru**: indikator tetap
+  tampil sampai pemeriksaan selesai, dan hasil atau kegagalannya ikut muncul.
+- **Cek latar menunggu, bukan menyerah, saat pemeriksaan lain berjalan**: jika
+  cek otomatis latar sedang berjalan, tarik ke bawah menunggu hingga 60 detik
+  lalu melanjutkan pemeriksaan sendiri, bukan langsung menampilkan pesan
+  “Pemeriksaan lain sedang berjalan”.
+- **Cek latar tidak lagi menganggap semua kegagalan sebagai sukses**: bila
+  seluruh anime gagal diperiksa (misalnya mirror mati), jeda setelah kegagalan
+  tetap berlaku sehingga aplikasi tidak meminta ulang ke host yang sama terus
+  menerus.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

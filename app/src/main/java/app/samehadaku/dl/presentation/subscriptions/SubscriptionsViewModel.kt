@@ -107,6 +107,11 @@ class SubscriptionsViewModel @Inject constructor(
     /** The running check, so pull-to-refresh can wait for it before retracting. */
     private var checkJob: Job? = null
 
+    private companion object {
+        /** Longest pull-to-refresh stays on screen while a background run finishes. */
+        const val BACKGROUND_WAIT_MS = 60_000L
+    }
+
     init {
         viewModelScope.launch {
             repository.subscriptions.collect { subscriptions ->
@@ -243,8 +248,25 @@ class SubscriptionsViewModel @Inject constructor(
             return
         }
         _state.update { it.copy(refreshing = true) }
-        checkForUpdates()
         viewModelScope.launch {
+            // A background check holds the shared gate. Dropping the pull right
+            // away made the refresh look broken, so wait for that run to finish
+            // and only then continue with the requested check.
+            if (AutoCheckGate.isRunning) {
+                _state.update {
+                    it.copy(message = "Pemeriksaan latar sedang berjalan. Menunggu selesai…")
+                }
+                if (!AutoCheckGate.awaitIdle(BACKGROUND_WAIT_MS)) {
+                    _state.update {
+                        it.copy(
+                            refreshing = false,
+                            message = "Pemeriksaan latar masih berjalan. Coba lagi sebentar lagi.",
+                        )
+                    }
+                    return@launch
+                }
+            }
+            checkForUpdates()
             checkJob?.join()
             _state.update { it.copy(refreshing = false) }
         }
