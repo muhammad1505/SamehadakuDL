@@ -1422,6 +1422,18 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   tetap berlaku sehingga aplikasi tidak meminta ulang ke host yang sama terus
   menerus.
 
+## Rilis 2.7.72
+
+- **Episode yang sudah dihapus tidak kembali muncul di Koleksi**: pemindaian
+  Koleksi kini memastikan file benar-benar masih ada sebelum menampilkan
+  barisnya. Indeks media Android bisa menyimpan catatan file yang sudah dihapus
+  Smart Storage, dan catatan itu membuat nama episode muncul lagi. Baris yang
+  hanya bermasalah izin tetap ditampilkan, jadi episode asli tidak hilang dari
+  daftar.
+- **Koleksi memindai ulang saat penghapusan terjadi di latar**: bila daftar
+  sedang terbuka dan Smart Storage menghapus satu episode, daftar langsung
+  diperbarui tanpa perlu tarik ke bawah.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
