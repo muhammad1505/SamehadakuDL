@@ -26,6 +26,7 @@ import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.smartstorage.SmartStorageRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -643,19 +644,28 @@ class StorageWriter @Inject constructor(
                 val folderName = relativePath.substringAfterLast('/')
                 if (folderName.isBlank()) continue
                 if (isAppFolderName(folderName)) continue
+                val size = if (sizeIndex >= 0) it.getLong(sizeIndex) else 0L
+                val mediaUri = ContentUris.withAppendedId(
+                    mediaFileCollection(),
+                    it.getLong(idIndex),
+                )
+                // Rows outlive files when the delete ran through SAF or the legacy
+                // File API, because the media index updates later. Listing such a row
+                // put an already deleted episode back into Koleksi.
+                if (!mediaRowStillHasFile(mediaUri, size)) {
+                    Log.d(TAG, "media row dropped, file is gone: $name")
+                    continue
+                }
                 folders.getOrPut(folderName) { mutableListOf() }.add(
                     StoredFile(
                         name = name,
-                        size = if (sizeIndex >= 0) it.getLong(sizeIndex) else 0L,
+                        size = size,
                         modifiedAt = if (dateIndex >= 0) {
                             it.getLong(dateIndex) * 1000L
                         } else {
                             0L
                         },
-                        uri = ContentUris.withAppendedId(
-                            mediaFileCollection(),
-                            it.getLong(idIndex),
-                        ),
+                        uri = mediaUri,
                     ),
                 )
             }
@@ -663,6 +673,29 @@ class StorageWriter @Inject constructor(
         Log.d(TAG, "media scan folders=${folders.size} files=${folders.values.sumOf { it.size }}")
         return folders.map { (name, files) -> StoredFolder(name, files) }
     }
+
+    /**
+     * Proves a media row still points at a readable file with the listed size. Only a
+     * missing file counts as gone; a provider or permission quirk keeps the row so a
+     * real episode never disappears from Koleksi.
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun mediaRowStillHasFile(uri: Uri, size: Long): Boolean =
+        try {
+            val descriptor = context.contentResolver.openAssetFileDescriptor(uri, "r")
+            if (descriptor == null) {
+                false
+            } else {
+                descriptor.use { file ->
+                    val length = file.length
+                    length <= 0L || size <= 0L || length == size
+                }
+            }
+        } catch (_: FileNotFoundException) {
+            false
+        } catch (_: Exception) {
+            true
+        }
 
     private fun scanLegacyCollections(): List<StoredFolder> =
         APP_FOLDERS.flatMap { appFolder ->

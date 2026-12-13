@@ -87,14 +87,18 @@ class CollectionsViewModel @Inject constructor(
     init {
         refresh()
         viewModelScope.launch {
+            var previousKeys: Set<String>? = null
             smartStorage.watchedEpisodes.collect { entries ->
-                _state.update { current ->
-                    current.copy(
-                        watchedKeys = entries.map { entry ->
-                            SmartStoragePolicy.key(entry.folderName, entry.fileName)
-                        }.toSet(),
-                    )
-                }
+                val keys = entries.map { entry ->
+                    SmartStoragePolicy.key(entry.folderName, entry.fileName)
+                }.toSet()
+                _state.update { current -> current.copy(watchedKeys = keys) }
+                // Smart Storage removes the marker together with the file. When the
+                // marker set shrinks, a file left the disk, so the list on screen
+                // must be rescanned instead of keeping the deleted file name.
+                val before = previousKeys
+                if (before != null && !before.containsAll(keys)) refresh()
+                previousKeys = keys
             }
         }
     }
