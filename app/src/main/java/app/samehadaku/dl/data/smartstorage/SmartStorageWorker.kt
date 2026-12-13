@@ -15,6 +15,7 @@ import timber.log.Timber
 @InstallIn(SingletonComponent::class)
 interface SmartStorageEntryPoint {
     fun smartStorageRepository(): SmartStorageRepository
+    fun smartStorageScheduler(): SmartStorageScheduler
     fun cleanWatchedFiles(): CleanWatchedFilesUseCase
     fun smartStorageNotifier(): SmartStorageNotifier
 }
@@ -49,6 +50,10 @@ class SmartStorageWorker(
             )
             runCatching { entry.smartStorageNotifier().notifyCleanup(result) }
                 .onFailure { Timber.w(it, "Smart Storage notification failed") }
+            // The deadline timer is one-off; every pass re-arms it for the next
+            // episode that reaches its grace period.
+            runCatching { entry.smartStorageScheduler().armNext() }
+                .onFailure { Timber.w(it, "Smart Storage reschedule failed") }
             Result.success()
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -56,6 +61,8 @@ class SmartStorageWorker(
             // Local storage errors are usually transient; the daily schedule and
             // the foreground catch-up will try again without a tight retry loop.
             Timber.w(error, "Smart Storage cleanup failed")
+            runCatching { entry.smartStorageScheduler().armNext() }
+                .onFailure { Timber.w(it, "Smart Storage reschedule failed") }
             Result.success()
         }
     }

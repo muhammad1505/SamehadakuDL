@@ -26,6 +26,7 @@ import app.samehadaku.dl.domain.usecase.SubscriptionCheckResult
 import app.samehadaku.dl.domain.usecase.SubscriptionFailure
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -102,6 +103,9 @@ class SubscriptionsViewModel @Inject constructor(
 
     private val _events = Channel<SubscriptionsEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
+
+    /** The running check, so pull-to-refresh can wait for it before retracting. */
+    private var checkJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -216,35 +220,33 @@ class SubscriptionsViewModel @Inject constructor(
         }
 
     /**
-     * Pull-to-refresh: re-reads the followed anime and their posters. Deliberately no
-     * network check of every subscription here, because one pull would hit every site
-     * page; "Periksa episode baru" remains the explicit action for that.
+     * Pull-to-refresh asks for fresh data, so it runs the same episode check as
+     * "Periksa episode baru": the indicator stays until that network pass ends,
+     * and a check that is already running is not started twice.
      */
     fun refresh() {
-        if (_state.value.refreshing || _state.value.checking) return
-        viewModelScope.launch {
-            _state.update { it.copy(refreshing = true) }
-            val subscriptions = try {
-                runCatching { repository.currentSubscriptions() }
-                    .getOrDefault(_state.value.subscriptions)
-            } finally {
-                // The list is what the gesture reloads; posters must not keep the
-                // indicator spinning while slow cover downloads finish one by one.
-                _state.update { it.copy(refreshing = false) }
-            }
-            _state.update { current -> current.copy(subscriptions = subscriptions) }
-            subscriptions.forEach { subscription ->
-                viewModelScope.launch {
-                    val cover = runCatching { coverFor(subscription) }.getOrNull()
-                    if (cover != null) {
-                        _state.update { current ->
-                            current.copy(
-                                covers = current.covers + (subscription.slug to cover),
-                            )
-                        }
-                    }
+        val current = _state.value
+        if (current.refreshing || current.checking) return
+        if (current.subscriptions.isEmpty()) {
+            viewModelScope.launch {
+                _state.update { it.copy(refreshing = true) }
+                val reloaded = runCatching { repository.currentSubscriptions() }
+                    .getOrDefault(current.subscriptions)
+                _state.update {
+                    it.copy(
+                        refreshing = false,
+                        subscriptions = reloaded,
+                        message = "Belum ada langganan. Tambah anime dulu, ya.",
+                    )
                 }
             }
+            return
+        }
+        _state.update { it.copy(refreshing = true) }
+        checkForUpdates()
+        viewModelScope.launch {
+            checkJob?.join()
+            _state.update { it.copy(refreshing = false) }
         }
     }
 
@@ -255,7 +257,7 @@ class SubscriptionsViewModel @Inject constructor(
             _state.update { it.copy(message = "Belum ada langganan. Tambah anime dulu, ya.") }
             return
         }
-        viewModelScope.launch {
+        checkJob = viewModelScope.launch {
             // A background worker may be checking the same subscriptions right
             // now. Running both would double every request; let the foreground
             // action bow out and tell the user instead.

@@ -18,6 +18,7 @@ import app.samehadaku.dl.domain.usecase.ShareDownloadUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -208,21 +209,19 @@ class QueueViewModel @Inject constructor(
     }
 
     /**
-     * Pull-to-refresh: reads the queue and history back from storage and reloads the
-     * posters, so a list left stale by a killed process or a failed cover is corrected.
+     * Pull-to-refresh: reads the queue and history back from storage, reloads the
+     * posters, and answers with a short message. The indicator is held for a
+     * moment on purpose: the reload itself finishes in milliseconds, so without
+     * that the gesture would look broken.
      */
     fun refresh() {
         if (_refreshing.value) return
         viewModelScope.launch {
             _refreshing.value = true
-            try {
-                queue.refreshFromStore()
-            } finally {
-                // Stop the indicator as soon as the data is back; posters load in the
-                // background so a slow cover download cannot keep the spinner spinning.
-                _refreshing.value = false
-            }
-            val slugs = queue.tasks.value.map { it.animeSlug }.distinct()
+            val startedAt = System.currentTimeMillis()
+            val reloaded = runCatching { queue.refreshFromStore() }.getOrDefault(0)
+            val tasks = queue.tasks.value
+            val slugs = tasks.map { it.animeSlug }.distinct()
             slugs.forEach { slug ->
                 viewModelScope.launch {
                     val cover = runCatching { coverRepository.load(slug) }.getOrNull()
@@ -231,6 +230,18 @@ class QueueViewModel @Inject constructor(
                     }
                 }
             }
+            val elapsed = System.currentTimeMillis() - startedAt
+            if (elapsed < MIN_REFRESH_MS) delay(MIN_REFRESH_MS - elapsed)
+            _refreshing.value = false
+            _messages.send(
+                when {
+                    tasks.any { it.state.isActive } ->
+                        "Daftar disegarkan; unduhan yang sedang berjalan dibiarkan."
+                    reloaded > 0 -> "Riwayat disegarkan • $reloaded unduhan."
+                    tasks.isNotEmpty() -> "Daftar unduhan sudah terbaru."
+                    else -> "Belum ada unduhan untuk disegarkan."
+                },
+            )
         }
     }
 
@@ -300,5 +311,8 @@ class QueueViewModel @Inject constructor(
 
     private companion object {
         const val DUPLICATE_NOTICE_WINDOW_MS = 60_000L
+
+        /** Long enough for the pull indicator to be seen before it retracts. */
+        const val MIN_REFRESH_MS = 600L
     }
 }

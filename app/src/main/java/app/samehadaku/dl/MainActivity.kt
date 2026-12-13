@@ -94,10 +94,11 @@ class MainActivity : ComponentActivity() {
                     if (!showSplash) updateCoordinator.checkForUpdateOnLaunch()
                     // The external player takes the app to the background. On the
                     // way back, credit that sitting to the recorded playback and
-                    // catch up on cleanup if WorkManager was frozen.
+                    // re-arm the cleanup timer (a newly watched episode gets its
+                    // own deadline, and a frozen WorkManager is caught up).
                     storageScope.launch {
                         runCatching { smartStorageManager.evaluatePendingPlayback() }
-                        runCatching { smartStorageScheduler.runNowIfDue() }
+                        runCatching { smartStorageScheduler.sync() }
                     }
                 }
                 var showUpdateChangelog by rememberSaveable { mutableStateOf(false) }

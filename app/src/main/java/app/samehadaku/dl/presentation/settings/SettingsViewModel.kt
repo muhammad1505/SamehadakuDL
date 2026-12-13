@@ -339,10 +339,9 @@ class SettingsViewModel @Inject constructor(
     fun setSmartStorageEnabled(enabled: Boolean) {
         viewModelScope.launch {
             smartStorage.setEnabled(enabled)
+            // Enabling also arms the cleanup for episodes that are already past
+            // their grace period, so it runs right away.
             runCatching { smartStorageScheduler.sync() }
-            // Enabling the feature should not wait for the next app resume to
-            // perform the first catch-up cleanup.
-            if (enabled) runCatching { smartStorageScheduler.runNowIfDue() }
             _state.update {
                 it.copy(
                     message = if (enabled) {
@@ -360,6 +359,9 @@ class SettingsViewModel @Inject constructor(
     fun setSmartStorageGraceMinutes(minutes: Int) {
         viewModelScope.launch {
             smartStorage.setGraceMinutes(minutes)
+            // A shorter grace can make an episode due immediately, and a longer one
+            // moves its deadline.
+            runCatching { smartStorageScheduler.sync() }
             _state.update {
                 it.copy(
                     message = "Masa tenggang pembersihan otomatis: " +
@@ -372,6 +374,7 @@ class SettingsViewModel @Inject constructor(
     fun setSmartStorageLimitGb(gigabytes: Int) {
         viewModelScope.launch {
             smartStorage.setMaxStorageGb(gigabytes)
+            runCatching { smartStorageScheduler.sync() }
             _state.update {
                 it.copy(
                     message = if (gigabytes <= 0) {
@@ -392,6 +395,8 @@ class SettingsViewModel @Inject constructor(
             // The button is an explicit user action, so it must not be blocked by
             // the grace period that only applies to automatic background cleanup.
             val result = runCatching { cleanWatchedFiles(ignoreGrace = true) }
+            // Deleted markers change the next deadline; keep the timer honest.
+            runCatching { smartStorageScheduler.sync() }
             _state.update { current ->
                 current.copy(
                     smartCleaning = false,
