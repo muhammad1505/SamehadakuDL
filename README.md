@@ -1447,6 +1447,20 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   3, 7, 14, atau 30 hari, dan ada saklar baru yang langsung menghapus baris
   riwayat begitu unduhan selesai. File unduhan tetap tersimpan.
 
+## Rilis 2.7.74
+
+- **Gaya subtitle bisa diatur**: di panel Subtitle pemutar ada pilihan huruf
+  (Jakarta, Atkinson, Fredoka), lima warna teks, garis tepi hitam, dan latar
+  gelap. Pilihan disimpan dan dipakai lagi di episode berikutnya, termasuk saat
+  video diperkecil (Picture-in-Picture).
+- **Kata “SaKura” punya huruf sendiri**: beranda, layar pembuka, dan Tentang
+  memakai font Fredoka, terpisah dari huruf teks aplikasi.
+- **Menu dukungan Saweria**: kartu di Pengaturan dan Tentang membuka halaman
+  Saweria di browser. Sukarela, tidak ada pembelian di dalam aplikasi.
+- **Panduan cast di pemutar**: menu “Cast & mirror layar” menjelaskan cara
+  memakai mirror layar ke TV dan membuka pengaturan cast Android. SaKura belum
+  mengirim video langsung ke Chromecast.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
