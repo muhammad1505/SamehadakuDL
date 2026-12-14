@@ -65,7 +65,6 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Brightness6
-import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ClosedCaption
@@ -345,7 +344,6 @@ fun PlayerScreen(
     }
     val accent = playerTheme.accent
     var menuOpen by remember { mutableStateOf(false) }
-    var castHelpOpen by remember { mutableStateOf(false) }
 
     var playerError by remember { mutableStateOf<String?>(null) }
     var decoderFallbackTried by remember { mutableStateOf(false) }
@@ -1961,15 +1959,6 @@ fun PlayerScreen(
                                 )
                             },
                         )
-                        MenuRow(
-                            icon = Icons.Rounded.Cast,
-                            title = "Cast & mirror layar",
-                            value = "Panduan",
-                            onClick = {
-                                menuOpen = false
-                                castHelpOpen = true
-                            },
-                        )
                         if (!isLandscape) {
                             MenuRow(
                                 icon = Icons.Rounded.Lock,
@@ -2016,49 +2005,6 @@ fun PlayerScreen(
                         }
                     }
                 }
-            }
-
-            if (castHelpOpen) {
-                AlertDialog(
-                    onDismissRequest = { castHelpOpen = false },
-                    containerColor = Color(0xFF10151C),
-                    titleContentColor = TextPrimary,
-                    textContentColor = TextSecondary,
-                    title = { Text("Cast ke TV", fontWeight = FontWeight.Bold) },
-                    text = {
-                        Text(
-                            "SaKura belum bisa mengirim video langsung ke Chromecast, karena " +
-                                "server video meminta aplikasi ini sebagai pemutar. Untuk sekarang " +
-                                "pakai mirror layar:\n\n" +
-                                "1. Buka panel cepat (tarik dari atas layar).\n" +
-                                "2. Ketuk Cast, atau Putar di perangkat lain.\n" +
-                                "3. Pilih TV, lalu kembali ke SaKura.\n\n" +
-                                "Gambar dan suara ikut tampil di TV. Video tetap diputar dari ponsel, " +
-                                "jadi baterai lebih cepat habis.",
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                castHelpOpen = false
-                                if (!CastSupport.openSystemCastSettings(context)) {
-                                    showBanner(
-                                        Icons.Rounded.Cast,
-                                        "Pengaturan cast tidak bisa dibuka",
-                                        "Buka panel cepat di layar, lalu ketuk Cast",
-                                    )
-                                }
-                            },
-                        ) {
-                            Text("Buka pengaturan cast", color = accent)
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { castHelpOpen = false }) {
-                            Text("Tutup", color = TextSecondary)
-                        }
-                    },
-                )
             }
 
             seekPreview?.let { preview ->
