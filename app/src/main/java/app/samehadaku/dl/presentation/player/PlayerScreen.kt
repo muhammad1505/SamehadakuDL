@@ -4016,7 +4016,6 @@ private fun UtilityCard(
     }
 }
 
-@Composable
 /** Round colour dot with a 44dp touch target; the label is read by TalkBack. */
 @Composable
 private fun SubtitleColorSwatch(
