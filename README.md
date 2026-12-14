@@ -1434,6 +1434,19 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   sedang terbuka dan Smart Storage menghapus satu episode, daftar langsung
   diperbarui tanpa perlu tarik ke bawah.
 
+## Rilis 2.7.73
+
+- **Langganan berhenti sendiri saat anime tamat**: isi jumlah episode anime di
+  menu langganan (⋮ › Atur total episode). Setelah semua episode terunduh dan
+  episode yang sudah ditonton dibersihkan Smart Storage, langganan otomatis
+  berhenti tanpa perlu dihentikan satu per satu. Bisa dimatikan lewat
+  Pengaturan › Smart Storage.
+- **Folder anime ikut terhapus setelah episode terakhir dibersihkan**: Smart
+  Storage tidak lagi meninggalkan folder kosong di penyimpanan.
+- **Riwayat unduhan bisa dibersihkan lebih cepat**: pilihan auto hapus kini 1,
+  3, 7, 14, atau 30 hari, dan ada saklar baru yang langsung menghapus baris
+  riwayat begitu unduhan selesai. File unduhan tetap tersimpan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
