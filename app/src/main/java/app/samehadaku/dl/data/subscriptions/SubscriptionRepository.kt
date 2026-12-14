@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.samehadaku.dl.core.Names
+import app.samehadaku.dl.core.SubscriptionPolicy
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.domain.model.Subscription
 import javax.inject.Inject
@@ -65,6 +66,8 @@ class SubscriptionRepository @Inject constructor(
                     name = subscription.name.ifBlank { existing.name },
                     animeUrl = subscription.animeUrl.ifBlank { existing.animeUrl },
                     lastEpisode = maxOf(existing.lastEpisode, subscription.lastEpisode),
+                    totalEpisodes = subscription.totalEpisodes.takeIf { it > 0 }
+                        ?: existing.totalEpisodes,
                     updatedAt = System.currentTimeMillis(),
                 )
             } else {
@@ -101,6 +104,21 @@ class SubscriptionRepository @Inject constructor(
             if (index >= 0) {
                 current[index] = current[index].copy(
                     lastEpisode = episodeNumber.coerceAtLeast(0),
+                    updatedAt = System.currentTimeMillis(),
+                )
+                preferences[KEY_SUBSCRIPTIONS] = serialize(current)
+            }
+        }
+    }
+
+    /** Number of episodes the anime will have; 0 clears it again. */
+    suspend fun setTotalEpisodes(slug: String, totalEpisodes: Int) {
+        dataStore.edit { preferences ->
+            val current = parseSubscriptions(preferences[KEY_SUBSCRIPTIONS]).toMutableList()
+            val index = current.indexOfFirst { it.slug.equals(slug, ignoreCase = true) }
+            if (index >= 0) {
+                current[index] = current[index].copy(
+                    totalEpisodes = SubscriptionPolicy.normalizeTotalEpisodes(totalEpisodes),
                     updatedAt = System.currentTimeMillis(),
                 )
                 preferences[KEY_SUBSCRIPTIONS] = serialize(current)
@@ -224,6 +242,7 @@ class SubscriptionRepository @Inject constructor(
                     put("url", subscription.animeUrl)
                     put("slug", subscription.slug)
                     put("last", subscription.lastEpisode)
+                    put("total", subscription.totalEpisodes)
                     put("added", subscription.addedAt)
                     put("updated", subscription.updatedAt)
                 },
@@ -248,6 +267,9 @@ class SubscriptionRepository @Inject constructor(
                             animeUrl = url,
                             slug = slug,
                             lastEpisode = item.optInt("last", 0).coerceAtLeast(0),
+                            totalEpisodes = SubscriptionPolicy.normalizeTotalEpisodes(
+                                item.optInt("total", 0),
+                            ),
                             addedAt = item.optLong("added", 0L),
                             updatedAt = item.optLong("updated", 0L),
                         ),

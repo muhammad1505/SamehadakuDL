@@ -33,6 +33,8 @@ data class SettingsUiState(
     val autoCheckIntervalMinutes: Int = 60,
     val failedRetryEnabled: Boolean = true,
     val historyAutoClearDays: Int = 0,
+    val historyClearOnDone: Boolean = false,
+    val autoUnsubscribeFinished: Boolean = true,
     val turboDownloads: Boolean = true,
     val lastAutoCheckAt: Long = 0L,
     val lastAutoCheckSuccessAt: Long = 0L,
@@ -110,6 +112,16 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             settings.historyAutoClearDays.collect { days ->
                 _state.update { it.copy(historyAutoClearDays = days) }
+            }
+        }
+        viewModelScope.launch {
+            settings.historyClearOnDone.collect { enabled ->
+                _state.update { it.copy(historyClearOnDone = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            settings.autoUnsubscribeFinished.collect { enabled ->
+                _state.update { it.copy(autoUnsubscribeFinished = enabled) }
             }
         }
         viewModelScope.launch {
@@ -330,6 +342,38 @@ class SettingsViewModel @Inject constructor(
                     } else {
                         "Riwayat unduhan lebih lama dari $days hari dibersihkan otomatis " +
                             "saat aplikasi dibuka. File unduhan tetap tersimpan."
+                    },
+                )
+            }
+        }
+    }
+
+    fun setHistoryClearOnDone(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setHistoryClearOnDone(enabled)
+            _state.update {
+                it.copy(
+                    message = if (enabled) {
+                        "Baris riwayat dihapus otomatis setelah unduhan selesai. " +
+                            "File unduhan tetap tersimpan."
+                    } else {
+                        "Riwayat unduhan selesai tetap tampil di daftar."
+                    },
+                )
+            }
+        }
+    }
+
+    fun setAutoUnsubscribeFinished(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setAutoUnsubscribeFinished(enabled)
+            _state.update {
+                it.copy(
+                    message = if (enabled) {
+                        "Anime yang sudah tamat berhenti diikuti otomatis setelah " +
+                            "episodenya dibersihkan."
+                    } else {
+                        "Langganan anime tamat tetap tersimpan sampai dihentikan manual."
                     },
                 )
             }

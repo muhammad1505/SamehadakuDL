@@ -534,11 +534,64 @@ class StorageWriter @Inject constructor(
                             "confirmation=${confirmation != null}",
                     )
                 }
+                removeEmptyFolderHere(folderName)
                 return@withContext DeletionResult(deleted = deleted, absent = absent)
             }
 
             DeletionResult(deleted, absent, denied, confirmation)
         }
+
+    /**
+     * Deletes the episode folder once it holds no file anymore.
+     *
+     * Smart Storage removes files one by one, so without this the anime folder
+     * stayed behind empty. Only a folder without any child is removed; anything
+     * else inside it keeps the folder untouched.
+     */
+    suspend fun removeEmptyFolder(folderName: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val safe = UrlUtils.fileNameSafe(folderName)
+            if (safe.isBlank()) return@withContext false
+            removeEmptyFolderHere(safe)
+        }
+
+    private suspend fun removeEmptyFolderHere(folderName: String): Boolean {
+        var removed = false
+        val treeUri = runCatching { settings.currentDownloadTreeUri() }.getOrNull()
+        if (!treeUri.isNullOrBlank()) {
+            removed = runCatching {
+                removeEmptyFolderInTree(Uri.parse(treeUri), folderName)
+            }.onFailure {
+                Log.w(TAG, "tree empty folder delete failed", it)
+            }.getOrDefault(false) || removed
+        }
+        removed = runCatching { removeEmptyFolderInLegacy(folderName) }
+            .onFailure { Log.w(TAG, "legacy empty folder delete failed", it) }
+            .getOrDefault(false) || removed
+        if (removed) Log.d(TAG, "empty folder removed: $folderName")
+        return removed
+    }
+
+    private fun removeEmptyFolderInTree(treeUri: Uri, folderName: String): Boolean {
+        val tree = DocumentFile.fromTreeUri(context, treeUri) ?: return false
+        var removed = false
+        for (directory in treeCollectionDirectories(tree, folderName)) {
+            val empty = runCatching { directory.listFiles().isEmpty() }.getOrDefault(false)
+            if (empty && directory.delete()) removed = true
+        }
+        return removed
+    }
+
+    private fun removeEmptyFolderInLegacy(folderName: String): Boolean {
+        var removed = false
+        for (appFolder in APP_FOLDERS) {
+            val directory = File(legacyBase(), "$appFolder/$folderName")
+            if (!directory.isDirectory) continue
+            val empty = directory.listFiles()?.isEmpty() ?: false
+            if (empty && directory.delete()) removed = true
+        }
+        return removed
+    }
 
     /**
      * Scans the picked folder and, when the user selected a parent such as Download,

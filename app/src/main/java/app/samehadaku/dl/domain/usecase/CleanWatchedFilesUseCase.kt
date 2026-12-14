@@ -101,9 +101,11 @@ class CleanWatchedFilesUseCase @Inject constructor(
                 storage.findDownloadUri(entry.folderName, entry.fileName)
             }.getOrNull()
             if (uri == null) {
-                // The file is gone from every known location; drop the stale marker.
+                // The file is gone from every known location; drop the stale marker
+                // and any folder that was left behind empty.
                 repository.removeWatched(entry.folderName, entry.fileName)
                 repository.forgetDownloadedFile(entry.folderName, entry.fileName)
+                runCatching { storage.removeEmptyFolder(entry.folderName) }
                 continue
             }
 
@@ -148,6 +150,7 @@ class CleanWatchedFilesUseCase @Inject constructor(
                 alreadyGone -> {
                     repository.removeWatched(entry.folderName, entry.fileName)
                     repository.forgetDownloadedFile(entry.folderName, entry.fileName)
+                    runCatching { storage.removeEmptyFolder(entry.folderName) }
                 }
 
                 else -> {

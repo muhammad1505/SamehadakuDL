@@ -78,6 +78,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samehadaku.dl.BuildConfig
+import app.samehadaku.dl.core.HistoryRetention
 import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.domain.model.Host
 import app.samehadaku.dl.domain.model.VideoFormat
@@ -378,6 +379,37 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Berhenti langganan saat tamat",
+                                    color = TextPrimary,
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Text(
+                                    text = "Anime berhenti diikuti setelah semua episode " +
+                                        "yang dijanjikan terunduh dan terhapus.",
+                                    color = TextMuted,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Switch(
+                                checked = state.autoUnsubscribeFinished,
+                                onCheckedChange = viewModel::setAutoUnsubscribeFinished,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Ink,
+                                    checkedTrackColor = BrandMint,
+                                    uncheckedThumbColor = TextMuted,
+                                    uncheckedTrackColor = Color.White.copy(alpha = 0.10f),
+                                    uncheckedBorderColor = Color.White.copy(alpha = 0.16f),
+                                ),
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -534,7 +566,7 @@ fun SettingsScreen(
             }
 
             item {
-                val historyOptions = listOf(0, 7, 14, 30)
+                val historyOptions = HistoryRetention.dayOptions
                 val selectedHistory = historyOptions
                     .indexOf(state.historyAutoClearDays)
                     .coerceAtLeast(0)
@@ -570,6 +602,37 @@ fun SettingsScreen(
                             viewModel.setHistoryAutoClearDays(historyOptions[index])
                         },
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hapus riwayat setelah selesai",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text = "Baris unduhan langsung hilang dari daftar begitu " +
+                                    "selesai. File di penyimpanan dan Koleksi tetap ada.",
+                                color = TextMuted,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = state.historyClearOnDone,
+                            onCheckedChange = viewModel::setHistoryClearOnDone,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Ink,
+                                checkedTrackColor = BrandMint,
+                                uncheckedThumbColor = TextMuted,
+                                uncheckedTrackColor = Color.White.copy(alpha = 0.10f),
+                                uncheckedBorderColor = Color.White.copy(alpha = 0.16f),
+                            ),
+                        )
+                    }
                     Spacer(Modifier.height(7.dp))
                     Caption(
                         "Pembersihan berjalan saat aplikasi dibuka. Unduhan yang sedang " +

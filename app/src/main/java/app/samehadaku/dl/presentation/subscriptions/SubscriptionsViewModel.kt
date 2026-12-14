@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.SessionStore
+import app.samehadaku.dl.core.SubscriptionPolicy
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.autocheck.AutoCheckGate
 import app.samehadaku.dl.data.download.DownloadQueue
@@ -487,6 +488,30 @@ class SubscriptionsViewModel @Inject constructor(
                 }
                 .onFailure {
                     _state.update { it.copy(message = "Gagal menyimpan episode terakhir.") }
+                }
+        }
+    }
+
+    fun setTotalEpisodes(subscription: Subscription, totalEpisodes: Int) {
+        viewModelScope.launch {
+            runCatching { repository.setTotalEpisodes(subscription.slug, totalEpisodes) }
+                .onSuccess {
+                    val normalized = SubscriptionPolicy.normalizeTotalEpisodes(totalEpisodes)
+                    _state.update {
+                        it.copy(
+                            message = if (normalized > 0) {
+                                "${subscription.name}: total $normalized episode. " +
+                                    "Langganan berhenti otomatis setelah semuanya " +
+                                    "diunduh dan dibersihkan."
+                            } else {
+                                "${subscription.name}: total episode dihapus, " +
+                                    "langganan tidak berhenti otomatis."
+                            },
+                        )
+                    }
+                }
+                .onFailure {
+                    _state.update { it.copy(message = "Gagal menyimpan total episode.") }
                 }
         }
     }

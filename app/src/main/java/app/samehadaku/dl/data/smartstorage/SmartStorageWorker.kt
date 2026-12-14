@@ -3,6 +3,7 @@ package app.samehadaku.dl.data.smartstorage
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import app.samehadaku.dl.domain.usecase.CleanFinishedSubscriptionsUseCase
 import app.samehadaku.dl.domain.usecase.CleanWatchedFilesUseCase
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -17,6 +18,7 @@ interface SmartStorageEntryPoint {
     fun smartStorageRepository(): SmartStorageRepository
     fun smartStorageScheduler(): SmartStorageScheduler
     fun cleanWatchedFiles(): CleanWatchedFilesUseCase
+    fun cleanFinishedSubscriptions(): CleanFinishedSubscriptionsUseCase
     fun smartStorageNotifier(): SmartStorageNotifier
 }
 
@@ -50,6 +52,18 @@ class SmartStorageWorker(
             )
             runCatching { entry.smartStorageNotifier().notifyCleanup(result) }
                 .onFailure { Timber.w(it, "Smart Storage notification failed") }
+            // An anime whose episodes were all downloaded and cleaned is finished;
+            // stop following it without asking the user to remove it by hand.
+            runCatching { entry.cleanFinishedSubscriptions().invoke() }
+                .onSuccess { finished ->
+                    if (finished.stopped.isNotEmpty()) {
+                        Timber.i(
+                            "Langganan tamat berhenti otomatis: %s",
+                            finished.stopped.joinToString(", "),
+                        )
+                    }
+                }
+                .onFailure { Timber.w(it, "Pemeriksaan langganan tamat gagal") }
             // The deadline timer is one-off; every pass re-arms it for the next
             // episode that reaches its grace period.
             runCatching { entry.smartStorageScheduler().armNext() }

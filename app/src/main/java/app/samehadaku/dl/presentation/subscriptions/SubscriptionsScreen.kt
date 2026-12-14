@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.samehadaku.dl.core.SubscriptionPolicy
 import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.model.Subscription
 import app.samehadaku.dl.presentation.components.AppBottomBar
@@ -122,6 +123,7 @@ fun SubscriptionsScreen(
     var addLast by rememberSaveable { mutableStateOf("") }
     var pendingExport by remember { mutableStateOf<String?>(null) }
     var pendingLast by remember { mutableStateOf<Subscription?>(null) }
+    var pendingTotal by remember { mutableStateOf<Subscription?>(null) }
     var pendingDelete by remember { mutableStateOf<Subscription?>(null) }
     var confirmRemoveAll by rememberSaveable { mutableStateOf(false) }
 
@@ -333,6 +335,60 @@ fun SubscriptionsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingLast = null }) {
+                    Text("Batal", color = TextSecondary)
+                }
+            },
+        )
+    }
+
+    pendingTotal?.let { subscription ->
+        var total by remember(subscription.slug) {
+            mutableStateOf(
+                subscription.totalEpisodes.takeIf { it > 0 }?.toString().orEmpty(),
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { pendingTotal = null },
+            containerColor = SlateSurface,
+            titleContentColor = TextPrimary,
+            textContentColor = TextSecondary,
+            title = { Text("Total episode") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Berapa jumlah episode ${subscription.name} seluruhnya? " +
+                            "Langganan berhenti otomatis setelah semua episode " +
+                            "diunduh dan file yang sudah ditonton dibersihkan Smart " +
+                            "Storage. Isi 0 bila belum tahu; langganan tidak akan " +
+                            "berhenti sendiri.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                    GlassTextField(
+                        value = total,
+                        onValueChange = { total = it.filter(Char::isDigit) },
+                        placeholder = "0",
+                        leadingIcon = Icons.Rounded.Tag,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val value = total.toIntOrNull() ?: 0
+                        pendingTotal = null
+                        viewModel.setTotalEpisodes(subscription, value)
+                    },
+                ) {
+                    Text("Simpan", color = BrandPrimary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingTotal = null }) {
                     Text("Batal", color = TextSecondary)
                 }
             },
@@ -757,6 +813,7 @@ fun SubscriptionsScreen(
                             cover = state.covers[subscription.slug],
                             onOpenEpisodes = { viewModel.openEpisodes(subscription) },
                             onMarkLast = { pendingLast = subscription },
+                            onMarkTotal = { pendingTotal = subscription },
                             onRemove = { pendingDelete = subscription },
                         )
                     }
@@ -786,6 +843,7 @@ private fun SubscriptionRow(
     cover: Bitmap?,
     onOpenEpisodes: () -> Unit,
     onMarkLast: () -> Unit,
+    onMarkTotal: () -> Unit,
     onRemove: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -823,8 +881,13 @@ private fun SubscriptionRow(
                     SiteTag(subscription.site)
                     Text(
                         text = buildString {
-                            append("Terakhir Ep ")
-                            append(subscription.lastEpisode)
+                            append("Terakhir ")
+                            append(
+                                SubscriptionPolicy.progressLabel(
+                                    lastEpisode = subscription.lastEpisode,
+                                    totalEpisodes = subscription.totalEpisodes,
+                                ),
+                            )
                             if (subscription.updatedAt > 0L) {
                                 append(" • ")
                                 append(shortDate(subscription.updatedAt))
@@ -859,6 +922,20 @@ private fun SubscriptionRow(
                         onClick = {
                             menuOpen = false
                             onMarkLast()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Atur total episode") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Tag,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onMarkTotal()
                         },
                     )
                     DropdownMenuItem(

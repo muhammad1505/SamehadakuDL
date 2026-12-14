@@ -872,8 +872,21 @@ class DownloadQueue @Inject constructor(
                         episodeNumber = completed.episodeNumber,
                     )
                 }
+                clearHistoryRowWhenDone(completed.id)
             }
         }
+    }
+
+    /**
+     * Optional: remove the finished row from Unduhan right away. Only the history
+     * entry leaves; the downloaded file stays on disk and in Koleksi.
+     */
+    private suspend fun clearHistoryRowWhenDone(taskId: String) {
+        val enabled = runCatching { settings.currentHistoryClearOnDone() }.getOrDefault(false)
+        if (!enabled) return
+        _tasks.update { tasks -> tasks.filterNot { task -> task.id == taskId } }
+        persist()
+        Timber.i("Riwayat: entri selesai %s dibersihkan otomatis", taskId)
     }
 
     private fun persist() {

@@ -134,6 +134,19 @@ class SettingsRepository @Inject constructor(
         HistoryRetention.normalizedDays(preferences[KEY_HISTORY_AUTO_CLEAR_DAYS] ?: 0)
     }
 
+    /**
+     * Drops a row from the history list right after its download finishes. The
+     * downloaded file stays untouched; only the list entry is removed.
+     */
+    val historyClearOnDone: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[KEY_HISTORY_CLEAR_ON_DONE] ?: false
+    }
+
+    /** Stops following an anime once every episode is downloaded and cleaned up. */
+    val autoUnsubscribeFinished: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[KEY_AUTO_UNSUBSCRIBE_FINISHED] ?: true
+    }
+
     suspend fun addRecentUrl(url: String) {
         val current = recentUrls.first()
         val updated = (listOf(url) + current.filterNot { it.equals(url, ignoreCase = true) })
@@ -230,6 +243,18 @@ class SettingsRepository @Inject constructor(
     }
 
     suspend fun currentHistoryAutoClearDays(): Int = historyAutoClearDays.first()
+
+    suspend fun setHistoryClearOnDone(enabled: Boolean) {
+        dataStore.edit { it[KEY_HISTORY_CLEAR_ON_DONE] = enabled }
+    }
+
+    suspend fun currentHistoryClearOnDone(): Boolean = historyClearOnDone.first()
+
+    suspend fun setAutoUnsubscribeFinished(enabled: Boolean) {
+        dataStore.edit { it[KEY_AUTO_UNSUBSCRIBE_FINISHED] = enabled }
+    }
+
+    suspend fun currentAutoUnsubscribeFinished(): Boolean = autoUnsubscribeFinished.first()
 
     suspend fun setTurboDownloads(enabled: Boolean) {
         dataStore.edit { it[KEY_TURBO_DOWNLOADS] = enabled }
@@ -355,6 +380,8 @@ class SettingsRepository @Inject constructor(
         val KEY_UPDATE_SHOWN_VERSION = stringPreferencesKey("update_shown_version")
         val KEY_FAILED_RETRY_ENABLED = booleanPreferencesKey("failed_retry_enabled")
         val KEY_HISTORY_AUTO_CLEAR_DAYS = intPreferencesKey("history_auto_clear_days")
+        val KEY_HISTORY_CLEAR_ON_DONE = booleanPreferencesKey("history_clear_on_done")
+        val KEY_AUTO_UNSUBSCRIBE_FINISHED = booleanPreferencesKey("auto_unsubscribe_finished")
         val KEY_TURBO_DOWNLOADS = booleanPreferencesKey("turbo_downloads")
     }
 }

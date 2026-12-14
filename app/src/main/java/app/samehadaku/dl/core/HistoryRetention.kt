@@ -13,6 +13,9 @@ object HistoryRetention {
     /** 0 means "keep everything"; positive values are capped to one year. */
     const val MAX_DAYS: Int = 365
 
+    /** Options shown in Settings; short ranges clear the list the same day. */
+    val dayOptions: List<Int> = listOf(0, 1, 3, 7, 14, 30)
+
     fun normalizedDays(days: Int): Int = days.coerceIn(0, MAX_DAYS)
 
     /**
