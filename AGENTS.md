@@ -33,11 +33,9 @@ mengubah kode.
 5. Push ke `main`, lalu tunggu CI unit test hijau.
 6. Jangan membuat tag sebelum test di commit yang sama hijau dan sebelum
    ambang rilis di bagian 3 terpenuhi.
-7. Jika perlu validasi build signed sebelum tag, jalankan
-   `gh workflow run CI --ref main -f release=true` lalu tunggu job selesai.
-8. Baru buat tag `v<versi>` dan push tag.
-9. Tunggu job release hijau. Unduh dan verifikasi artefak.
-10. Minta pengguna menguji di perangkat. Jangan klaim "sudah dites" jika belum.
+7. Baru buat tag `v<versi>` dan push tag.
+8. Tunggu job release hijau. Unduh dan verifikasi artefak.
+9. Minta pengguna menguji di perangkat. Jangan klaim "sudah dites" jika belum.
 
 ## 3. Versi dan changelog
 
@@ -131,7 +129,6 @@ mengubah kode.
 - [ ] `versionCode` dan `versionName` dinaikkan.
 - [ ] Heading `## Rilis <versi>` ada di `README.md` dan urutannya benar.
 - [ ] Unit test CI hijau di `main`.
-- [ ] Build signed manual hijau (disarankan sebelum tag).
 - [ ] Tag `v<versi>` dibuat dan job release hijau.
 - [ ] APK dan `SHA256SUMS` tersedia; hash cocok; ukuran dilaporkan.
 - [ ] Pengguna diberi checklist tes perangkat.
@@ -146,10 +143,6 @@ git diff --check
 # Push dan tunggu test
 git push origin main
 gh run list --workflow=CI --branch=main --limit 3
-gh run watch <run-id> --exit-status
-
-# Validasi build signed sebelum tag
-gh workflow run CI --ref main -f release=true
 gh run watch <run-id> --exit-status
 
 # Rilis
