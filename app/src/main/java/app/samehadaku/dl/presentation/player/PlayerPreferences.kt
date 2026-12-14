@@ -32,6 +32,24 @@ internal class PlayerPreferences(context: Context) {
         get() = preferences.getFloat(KEY_SUBTITLE_BOTTOM, 0f).coerceIn(0f, MAX_SUBTITLE_BOTTOM)
         set(value) = preferences.edit().putFloat(KEY_SUBTITLE_BOTTOM, value).apply()
 
+    /** [SubtitleFont] id; unknown values fall back to the app font. */
+    var subtitleFont: String
+        get() = preferences.getString(KEY_SUBTITLE_FONT, SubtitleFont.JAKARTA.id).orEmpty()
+        set(value) = preferences.edit().putString(KEY_SUBTITLE_FONT, value).apply()
+
+    /** Filled text colour as ARGB. */
+    var subtitleColor: Int
+        get() = preferences.getInt(KEY_SUBTITLE_COLOR, DEFAULT_SUBTITLE_COLOR)
+        set(value) = preferences.edit().putInt(KEY_SUBTITLE_COLOR, value).apply()
+
+    var subtitleOutline: Boolean
+        get() = preferences.getBoolean(KEY_SUBTITLE_OUTLINE, true)
+        set(value) = preferences.edit().putBoolean(KEY_SUBTITLE_OUTLINE, value).apply()
+
+    var subtitleBackground: Boolean
+        get() = preferences.getBoolean(KEY_SUBTITLE_BACKGROUND, false)
+        set(value) = preferences.edit().putBoolean(KEY_SUBTITLE_BACKGROUND, value).apply()
+
     var subtitleSyncMs: Long
         get() = preferences.getLong(KEY_SUBTITLE_SYNC, 0L).coerceIn(-MAX_SUBTITLE_SYNC, MAX_SUBTITLE_SYNC)
         set(value) = preferences.edit().putLong(KEY_SUBTITLE_SYNC, value).apply()
@@ -76,6 +94,11 @@ internal class PlayerPreferences(context: Context) {
         const val KEY_SUBTITLE_SIZE = "subtitle_size"
         const val KEY_SUBTITLE_BOTTOM = "subtitle_bottom"
         const val KEY_SUBTITLE_SYNC = "subtitle_sync"
+        const val KEY_SUBTITLE_FONT = "subtitle_font"
+        const val KEY_SUBTITLE_COLOR = "subtitle_color"
+        const val KEY_SUBTITLE_OUTLINE = "subtitle_outline"
+        const val KEY_SUBTITLE_BACKGROUND = "subtitle_background"
+        const val DEFAULT_SUBTITLE_COLOR = -0x1
         const val KEY_DECODER = "decoder_mode"
         const val KEY_EQ_PRESET = "eq_preset"
         const val KEY_EQ_CUSTOM = "eq_custom_bands"

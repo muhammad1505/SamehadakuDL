@@ -10,20 +10,29 @@ import androidx.media3.ui.PlayerView
 /**
  * The player draws softsubs itself so size and position settings apply, which
  * hides Media3's own subtitle view. Inside Picture-in-Picture that overlay is
- * not composed, so the renderer is shown again and styled to match: white text
- * with a soft shadow instead of the default black box.
+ * not composed, so the renderer is shown again and styled to match: the colour
+ * and outline the user picked instead of the default black box.
  */
 @OptIn(UnstableApi::class)
-internal fun PlayerView.styleEmbeddedSubtitles(sizeFactor: Float) {
+internal fun PlayerView.styleEmbeddedSubtitles(
+    sizeFactor: Float,
+    textColor: Int = Color.WHITE,
+    outline: Boolean = true,
+    background: Boolean = false,
+) {
     val view = subtitleView ?: return
     view.setApplyEmbeddedStyles(false)
     view.setApplyEmbeddedFontSizes(false)
     view.setStyle(
         CaptionStyleCompat(
-            Color.WHITE,
+            textColor,
+            if (background) Color.argb(140, 0, 0, 0) else Color.TRANSPARENT,
             Color.TRANSPARENT,
-            Color.TRANSPARENT,
-            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+            if (outline) {
+                CaptionStyleCompat.EDGE_TYPE_OUTLINE
+            } else {
+                CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+            },
             Color.BLACK,
             null,
         ),

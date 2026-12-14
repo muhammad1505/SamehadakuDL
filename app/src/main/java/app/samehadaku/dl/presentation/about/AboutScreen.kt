@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -35,11 +36,14 @@ import app.samehadaku.dl.presentation.components.IconDot
 import app.samehadaku.dl.presentation.components.ScreenScaffold
 import app.samehadaku.dl.presentation.components.ScreenTopBar
 import app.samehadaku.dl.presentation.components.StatusPill
+import app.samehadaku.dl.presentation.components.SupportLinks
 import app.samehadaku.dl.presentation.settings.AppUpdateSection
 import app.samehadaku.dl.presentation.settings.SettingsViewModel
 import app.samehadaku.dl.presentation.theme.BrandAccent
+import app.samehadaku.dl.presentation.theme.BrandDisplay
 import app.samehadaku.dl.presentation.theme.BrandGold
 import app.samehadaku.dl.presentation.theme.BrandMint
+import app.samehadaku.dl.presentation.theme.BrandPink
 import app.samehadaku.dl.presentation.theme.BrandPrimary
 import app.samehadaku.dl.presentation.theme.TextMuted
 import app.samehadaku.dl.presentation.theme.TextPrimary
@@ -83,6 +87,35 @@ fun AboutScreen(
             }
             item {
                 AppUpdateSection(viewModel)
+            }
+            item {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { SupportLinks.openSaweria(context) },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconDot(icon = Icons.Rounded.Favorite, size = 40.dp, tint = BrandPink)
+                        Spacer(Modifier.width(11.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Dukung proyek di Saweria",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Sukarela. Tautan terbuka di browser, bukan pembelian di aplikasi.",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        StatusPill(text = "Saweria", color = BrandPink)
+                    }
+                }
             }
             item {
                 SectionLabel(
@@ -136,7 +169,8 @@ private fun AboutHero() {
                 text = "SaKura",
                 color = TextPrimary,
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
+                fontFamily = BrandDisplay,
+                fontWeight = FontWeight.Bold,
             )
             Text(
                 text = "Anime downloader & player dengan pilihan kualitas, antrean, " +

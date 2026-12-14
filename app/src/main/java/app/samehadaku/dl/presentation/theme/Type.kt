@@ -43,6 +43,29 @@ val PlusJakartaSans = FontFamily(
     ),
 )
 
+/**
+ * Fredoka variable font (SIL Open Font License), used only for the "SaKura"
+ * wordmark. A display face separates the brand from UI text without a second
+ * font for the whole app.
+ */
+val BrandDisplay = FontFamily(
+    Font(
+        resId = R.font.brand_display,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400)),
+    ),
+    Font(
+        resId = R.font.brand_display,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500)),
+    ),
+    Font(
+        resId = R.font.brand_display,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700)),
+    ),
+)
+
 private fun base(
     weight: FontWeight,
     size: Int,

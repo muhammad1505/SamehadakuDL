@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
@@ -98,9 +99,11 @@ import app.samehadaku.dl.presentation.components.ScreenTopBar
 import app.samehadaku.dl.presentation.components.SegmentTab
 import app.samehadaku.dl.presentation.components.SegmentedTabs
 import app.samehadaku.dl.presentation.components.StatusPill
+import app.samehadaku.dl.presentation.components.SupportLinks
 import app.samehadaku.dl.presentation.theme.BrandAccent
 import app.samehadaku.dl.presentation.theme.BrandGold
 import app.samehadaku.dl.presentation.theme.BrandMint
+import app.samehadaku.dl.presentation.theme.BrandPink
 import app.samehadaku.dl.presentation.theme.BrandPrimary
 import app.samehadaku.dl.presentation.theme.Danger
 import app.samehadaku.dl.presentation.theme.Ink
@@ -1108,6 +1111,59 @@ fun SettingsScreen(
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodySmall,
                     )
+                }
+            }
+
+            item {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { SupportLinks.openSaweria(context) },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            BrandPink.copy(alpha = 0.26f),
+                                            BrandPink.copy(alpha = 0.07f),
+                                        ),
+                                    ),
+                                )
+                                .border(1.dp, BrandPink.copy(alpha = 0.30f), RoundedCornerShape(13.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Favorite,
+                                contentDescription = null,
+                                tint = BrandPink,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Dukung proyek di Saweria",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Sukarela • membuka browser, bukan pembelian",
+                                color = TextMuted,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        StatusPill(text = "Saweria", color = BrandPink)
+                    }
                 }
             }
         }

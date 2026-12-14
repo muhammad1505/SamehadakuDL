@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ClosedCaption
@@ -96,11 +97,13 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -122,6 +125,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -327,6 +332,10 @@ fun PlayerScreen(
     // Extra lift above the default line, as a fraction of the screen height.
     var subtitleBottom by remember { mutableFloatStateOf(preferences.subtitleBottom) }
     var subtitleSyncMs by remember { mutableLongStateOf(preferences.subtitleSyncMs) }
+    var subtitleFont by remember { mutableStateOf(SubtitleFont.fromId(preferences.subtitleFont)) }
+    var subtitleColor by remember { mutableIntStateOf(preferences.subtitleColor) }
+    var subtitleOutline by remember { mutableStateOf(preferences.subtitleOutline) }
+    var subtitleBackground by remember { mutableStateOf(preferences.subtitleBackground) }
     // The player keeps its own accent palette so the cinema chrome can follow
     // the reference design without touching the brand cyan of the rest of the app.
     var playerTheme by remember {
@@ -336,6 +345,7 @@ fun PlayerScreen(
     }
     val accent = playerTheme.accent
     var menuOpen by remember { mutableStateOf(false) }
+    var castHelpOpen by remember { mutableStateOf(false) }
 
     var playerError by remember { mutableStateOf<String?>(null) }
     var decoderFallbackTried by remember { mutableStateOf(false) }
@@ -860,6 +870,10 @@ fun PlayerScreen(
     LaunchedEffect(subtitleSize) { preferences.subtitleSize = subtitleSize }
     LaunchedEffect(subtitleBottom) { preferences.subtitleBottom = subtitleBottom }
     LaunchedEffect(subtitleSyncMs) { preferences.subtitleSyncMs = subtitleSyncMs }
+    LaunchedEffect(subtitleFont) { preferences.subtitleFont = subtitleFont.id }
+    LaunchedEffect(subtitleColor) { preferences.subtitleColor = subtitleColor }
+    LaunchedEffect(subtitleOutline) { preferences.subtitleOutline = subtitleOutline }
+    LaunchedEffect(subtitleBackground) { preferences.subtitleBackground = subtitleBackground }
     LaunchedEffect(eqPreset, boostPercent, eqBands) {
         preferences.loudnessBoost = boostPercent
         preferences.eqCustomBands = eqBands.joinToString(",")
@@ -1432,7 +1446,12 @@ fun PlayerScreen(
                     // Picture-in-Picture, so Media3 takes over there.
                     playerView.subtitleView?.visibility =
                         if (PlayerPip.inPip) View.VISIBLE else View.GONE
-                    playerView.styleEmbeddedSubtitles(subtitleSize)
+                    playerView.styleEmbeddedSubtitles(
+                        subtitleSize,
+                        subtitleColor,
+                        subtitleOutline,
+                        subtitleBackground,
+                    )
                     // Only hold the display awake while something is actually
                     // moving. The unconditional keepScreenOn flag kept the panel
                     // lit after a pause or when the episode had ended.
@@ -1551,15 +1570,16 @@ fun PlayerScreen(
                 else -> embeddedCueText.takeIf { it.isNotBlank() }
             }
             subtitleLine?.let { line ->
-                Text(
-                    text = line,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    style = TextStyle(
-                        fontSize = (16 * subtitleSize).sp,
-                        fontWeight = FontWeight.Medium,
-                        shadow = Shadow(Color.Black, blurRadius = 8f),
-                    ),
+                // The stroke is drawn as a second copy under the filled text:
+                // Compose has no single-pass stroke-and-fill paint, and a shadow
+                // alone got lost on bright scenes.
+                val textStyle = TextStyle(
+                    fontSize = (16 * subtitleSize).sp,
+                    fontFamily = subtitleFont.family,
+                    fontWeight = FontWeight.Medium,
+                    shadow = Shadow(Color.Black, blurRadius = 8f),
+                )
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
@@ -1573,7 +1593,38 @@ fun PlayerScreen(
                                 44.dp
                             }) + subtitleLift,
                         ),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (subtitleOutline) {
+                        Text(
+                            text = line,
+                            color = Color.Black,
+                            textAlign = TextAlign.Center,
+                            style = textStyle.copy(
+                                drawStyle = Stroke(
+                                    width = SUBTITLE_OUTLINE_WIDTH * subtitleSize,
+                                    join = StrokeJoin.Round,
+                                ),
+                            ),
+                        )
+                    }
+                    Text(
+                        text = line,
+                        color = Color(subtitleColor),
+                        textAlign = TextAlign.Center,
+                        style = textStyle,
+                        modifier = if (subtitleBackground) {
+                            Modifier
+                                .background(
+                                    Color.Black.copy(alpha = 0.55f),
+                                    RoundedCornerShape(8.dp),
+                                )
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
             }
 
             if (subtitleLoading) {
@@ -1910,6 +1961,15 @@ fun PlayerScreen(
                                 )
                             },
                         )
+                        MenuRow(
+                            icon = Icons.Rounded.Cast,
+                            title = "Cast & mirror layar",
+                            value = "Panduan",
+                            onClick = {
+                                menuOpen = false
+                                castHelpOpen = true
+                            },
+                        )
                         if (!isLandscape) {
                             MenuRow(
                                 icon = Icons.Rounded.Lock,
@@ -1956,6 +2016,49 @@ fun PlayerScreen(
                         }
                     }
                 }
+            }
+
+            if (castHelpOpen) {
+                AlertDialog(
+                    onDismissRequest = { castHelpOpen = false },
+                    containerColor = Color(0xFF10151C),
+                    titleContentColor = TextPrimary,
+                    textContentColor = TextSecondary,
+                    title = { Text("Cast ke TV", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Text(
+                            "SaKura belum bisa mengirim video langsung ke Chromecast, karena " +
+                                "server video meminta aplikasi ini sebagai pemutar. Untuk sekarang " +
+                                "pakai mirror layar:\n\n" +
+                                "1. Buka panel cepat (tarik dari atas layar).\n" +
+                                "2. Ketuk Cast, atau Putar di perangkat lain.\n" +
+                                "3. Pilih TV, lalu kembali ke SaKura.\n\n" +
+                                "Gambar dan suara ikut tampil di TV. Video tetap diputar dari ponsel, " +
+                                "jadi baterai lebih cepat habis.",
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                castHelpOpen = false
+                                if (!CastSupport.openSystemCastSettings(context)) {
+                                    showBanner(
+                                        Icons.Rounded.Cast,
+                                        "Pengaturan cast tidak bisa dibuka",
+                                        "Buka panel cepat di layar, lalu ketuk Cast",
+                                    )
+                                }
+                            },
+                        ) {
+                            Text("Buka pengaturan cast", color = accent)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { castHelpOpen = false }) {
+                            Text("Tutup", color = TextSecondary)
+                        }
+                    },
+                )
             }
 
             seekPreview?.let { preview ->
@@ -2475,6 +2578,10 @@ fun PlayerScreen(
                                 subtitleSize = subtitleSize,
                                 subtitleBottom = subtitleBottom,
                                 syncMs = subtitleSyncMs,
+                                font = subtitleFont,
+                                textColor = subtitleColor,
+                                outline = subtitleOutline,
+                                background = subtitleBackground,
                                 onSelectEmbedded = ::selectEmbeddedSubtitle,
                                 onDisable = ::disableSubtitles,
                                 onUseExternal = ::useExternalSubtitle,
@@ -2507,6 +2614,17 @@ fun PlayerScreen(
                                         .coerceIn(-MAX_SUBTITLE_SYNC_MS, MAX_SUBTITLE_SYNC_MS)
                                 },
                                 onSyncReset = { subtitleSyncMs = 0L },
+                                onFont = {
+                                    subtitleFont = it
+                                    showBanner(
+                                        Icons.Rounded.ClosedCaption,
+                                        "Huruf subtitle",
+                                        it.label,
+                                    )
+                                },
+                                onColor = { subtitleColor = it },
+                                onOutline = { subtitleOutline = it },
+                                onBackground = { subtitleBackground = it },
                             )
                             PanelTab.AUDIO -> AudioTab(
                                 options = audioOptions,
@@ -2992,6 +3110,10 @@ private fun ColumnScope.SubtitleTab(
     subtitleSize: Float,
     subtitleBottom: Float,
     syncMs: Long,
+    font: SubtitleFont,
+    textColor: Int,
+    outline: Boolean,
+    background: Boolean,
     onSelectEmbedded: (SubtitleTrackOption) -> Unit,
     onDisable: () -> Unit,
     onUseExternal: () -> Unit,
@@ -3001,6 +3123,10 @@ private fun ColumnScope.SubtitleTab(
     onBottom: (Float) -> Unit,
     onSync: (Long) -> Unit,
     onSyncReset: () -> Unit,
+    onFont: (SubtitleFont) -> Unit,
+    onColor: (Int) -> Unit,
+    onOutline: (Boolean) -> Unit,
+    onBackground: (Boolean) -> Unit,
 ) {
     val hasExternal = externalLabel != null && cuesCount > 0
     Column(
@@ -3109,6 +3235,54 @@ private fun ColumnScope.SubtitleTab(
             Text(
                 text = "Geser ke kanan untuk menaikkan teks dari tepi bawah. Pilihan ini dipakai " +
                     "lagi di episode berikutnya.",
+                color = TextMuted,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text("Jenis huruf", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SubtitleFont.entries.forEach { choice ->
+                    GridChip(
+                        text = choice.label,
+                        selected = font == choice,
+                        onClick = { onFont(choice) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Text(
+                text = font.hint,
+                color = TextMuted,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Text("Warna teks", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SubtitleColorChoices.forEach { (label, argb) ->
+                    SubtitleColorSwatch(
+                        label = label,
+                        color = Color(argb),
+                        selected = textColor == argb,
+                        onClick = { onColor(argb) },
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GridChip(
+                    text = "Garis tepi",
+                    selected = outline,
+                    onClick = { onOutline(!outline) },
+                    modifier = Modifier.weight(1f),
+                )
+                GridChip(
+                    text = "Latar gelap",
+                    selected = background,
+                    onClick = { onBackground(!background) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                text = "Garis tepi hitam dan latar gelap membuat teks tetap terbaca di adegan " +
+                    "terang. Semua pilihan gaya dipakai lagi di episode berikutnya.",
                 color = TextMuted,
                 style = MaterialTheme.typography.labelSmall,
             )
@@ -3838,6 +4012,36 @@ private fun UtilityCard(
             color = if (active) playerAccent else TextMuted,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+/** Round colour dot with a 44dp touch target; the label is read by TalkBack. */
+@Composable
+private fun SubtitleColorSwatch(
+    label: String,
+    color: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val accentColor = LocalPlayerAccent.current
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clickable(onClickLabel = "Warna $label", onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(50))
+                .background(color)
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = if (selected) accentColor else Color.White.copy(alpha = 0.25f),
+                    shape = RoundedCornerShape(50),
+                ),
         )
     }
 }

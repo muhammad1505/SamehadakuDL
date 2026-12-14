@@ -1614,8 +1614,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Lisensi font
 
-Plus Jakarta Sans disertakan di `app/src/main/res/font/plus_jakarta_sans.ttf` di bawah
-SIL Open Font License. Salinan lisensi ada di `licenses/PlusJakartaSans-OFL.txt`.
+Tiga font disertakan di `app/src/main/res/font/`, semuanya di bawah SIL Open Font
+License:
+
+- `plus_jakarta_sans.ttf` — teks aplikasi. Lisensi: `licenses/PlusJakartaSans-OFL.txt`.
+- `atkinson_hyperlegible.ttf` dan `atkinson_hyperlegible_bold.ttf` — pilihan huruf
+  subtitle yang paling mudah dibaca. Lisensi: `licenses/AtkinsonHyperlegible-OFL.txt`.
+- `brand_display.ttf` (Fredoka) — kata “SaKura” di beranda dan layar pembuka, serta
+  pilihan huruf subtitle. Lisensi: `licenses/Fredoka-OFL.txt`.
 
 ## Catatan
 

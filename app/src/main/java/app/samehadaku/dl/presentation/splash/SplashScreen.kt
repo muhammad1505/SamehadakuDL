@@ -46,6 +46,7 @@ import app.samehadaku.dl.R
 import app.samehadaku.dl.presentation.components.BrandMark
 import app.samehadaku.dl.presentation.theme.Abyss
 import app.samehadaku.dl.presentation.theme.BrandAccent
+import app.samehadaku.dl.presentation.theme.BrandDisplay
 import app.samehadaku.dl.presentation.theme.BrandPrimary
 import app.samehadaku.dl.presentation.theme.TextMuted
 import app.samehadaku.dl.presentation.theme.TextPrimary
@@ -152,8 +153,9 @@ fun SplashScreen(onFinished: () -> Unit) {
             Text(
                 text = "SaKura",
                 color = TextPrimary,
+                fontFamily = BrandDisplay,
                 fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.graphicsLayer { alpha = contentAlpha },

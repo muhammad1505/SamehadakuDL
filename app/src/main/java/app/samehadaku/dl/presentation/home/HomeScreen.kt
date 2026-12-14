@@ -91,6 +91,7 @@ import app.samehadaku.dl.presentation.components.SectionHeader
 import app.samehadaku.dl.presentation.components.StatusPill
 import app.samehadaku.dl.presentation.components.pressable
 import app.samehadaku.dl.presentation.theme.BrandAccent
+import app.samehadaku.dl.presentation.theme.BrandDisplay
 import app.samehadaku.dl.presentation.theme.BrandGold
 import app.samehadaku.dl.presentation.theme.BrandMint
 import app.samehadaku.dl.presentation.theme.BrandPink
@@ -247,15 +248,15 @@ private fun HomeHeader(
                     withStyle(
                         SpanStyle(
                             color = TextPrimary,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontStyle = FontStyle.Italic,
+                            fontFamily = BrandDisplay,
+                            fontWeight = FontWeight.Bold,
                         ),
                     ) { append("Sa") }
                     withStyle(
                         SpanStyle(
                             color = BrandPink,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontStyle = FontStyle.Italic,
+                            fontFamily = BrandDisplay,
+                            fontWeight = FontWeight.Bold,
                         ),
                     ) { append("Kura") }
                 },
