@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.samehadaku.dl.core.HistoryRetention
+import app.samehadaku.dl.core.SupportReminderPolicy
 import app.samehadaku.dl.domain.model.Host
 import app.samehadaku.dl.domain.model.QualityPreference
 import app.samehadaku.dl.domain.model.VideoFormat
@@ -307,6 +308,34 @@ class SettingsRepository @Inject constructor(
 
     suspend fun currentUpdateShownVersion(): String? = updateShownVersion.first()
 
+    /** Rate-limited voluntary support prompt; see [SupportReminderPolicy]. */
+    suspend fun shouldShowSupportReminder(nowMillis: Long): Boolean {
+        val preferences = dataStore.data.first()
+        return SupportReminderPolicy.shouldShow(
+            nowMillis = nowMillis,
+            lastShownAt = preferences[KEY_SUPPORT_REMINDER_LAST_AT] ?: 0L,
+            lastShownDay = preferences[KEY_SUPPORT_REMINDER_DAY] ?: Long.MIN_VALUE,
+            shownCount = preferences[KEY_SUPPORT_REMINDER_COUNT] ?: 0,
+            today = SupportReminderPolicy.localDay(nowMillis),
+        )
+    }
+
+    suspend fun markSupportReminderShown(nowMillis: Long) {
+        val today = SupportReminderPolicy.localDay(nowMillis)
+        dataStore.edit { preferences ->
+            val shownToday = if (
+                (preferences[KEY_SUPPORT_REMINDER_DAY] ?: Long.MIN_VALUE) == today
+            ) {
+                preferences[KEY_SUPPORT_REMINDER_COUNT] ?: 0
+            } else {
+                0
+            }
+            preferences[KEY_SUPPORT_REMINDER_DAY] = today
+            preferences[KEY_SUPPORT_REMINDER_COUNT] = shownToday + 1
+            preferences[KEY_SUPPORT_REMINDER_LAST_AT] = nowMillis.coerceAtLeast(0L)
+        }
+    }
+
     /** The dialog and the background notification keep separate markers. */
     suspend fun setUpdateShownVersion(version: String) {
         dataStore.edit { preferences -> preferences[KEY_UPDATE_SHOWN_VERSION] = version }
@@ -378,6 +407,9 @@ class SettingsRepository @Inject constructor(
         val KEY_UPDATE_SNOOZE_UNTIL = longPreferencesKey("update_snooze_until")
         val KEY_UPDATE_NOTIFIED_VERSION = stringPreferencesKey("update_notified_version")
         val KEY_UPDATE_SHOWN_VERSION = stringPreferencesKey("update_shown_version")
+        val KEY_SUPPORT_REMINDER_LAST_AT = longPreferencesKey("support_reminder_last_at")
+        val KEY_SUPPORT_REMINDER_DAY = longPreferencesKey("support_reminder_day")
+        val KEY_SUPPORT_REMINDER_COUNT = intPreferencesKey("support_reminder_count")
         val KEY_FAILED_RETRY_ENABLED = booleanPreferencesKey("failed_retry_enabled")
         val KEY_HISTORY_AUTO_CLEAR_DAYS = intPreferencesKey("history_auto_clear_days")
         val KEY_HISTORY_CLEAR_ON_DONE = booleanPreferencesKey("history_clear_on_done")

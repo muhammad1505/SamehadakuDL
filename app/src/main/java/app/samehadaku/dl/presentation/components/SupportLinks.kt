@@ -5,8 +5,8 @@ import android.content.Intent
 import android.net.Uri
 
 /**
- * Voluntary support links. The app never sells anything in-app: tapping a row
- * hands the page to the browser, so no payment code runs inside SaKura.
+ * Voluntary support links. The app never sells anything in-app: opening the
+ * reminder hands the page to the browser, so no payment code runs inside SaKura.
  */
 object SupportLinks {
     const val SAWERIA_URL = "https://saweria.co/muhammad1505"

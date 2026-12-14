@@ -30,6 +30,8 @@ import app.samehadaku.dl.data.smartstorage.SmartStorageManager
 import app.samehadaku.dl.data.smartstorage.SmartStorageScheduler
 import app.samehadaku.dl.presentation.about.UpdateChangelogDialog
 import app.samehadaku.dl.presentation.about.readReleaseNotes
+import app.samehadaku.dl.presentation.components.SaweriaReminderDialog
+import app.samehadaku.dl.presentation.components.SupportLinks
 import app.samehadaku.dl.presentation.navigation.SamehadakuNavHost
 import app.samehadaku.dl.presentation.player.PlayerPip
 import app.samehadaku.dl.presentation.splash.SplashScreen
@@ -38,8 +40,9 @@ import app.samehadaku.dl.presentation.update.UpdateCoordinator
 import app.samehadaku.dl.presentation.update.UpdateDialog
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
@@ -103,6 +106,15 @@ class MainActivity : ComponentActivity() {
                 }
                 var showUpdateChangelog by rememberSaveable { mutableStateOf(false) }
                 var updateNotes by remember { mutableStateOf(emptyList<app.samehadaku.dl.presentation.about.ReleaseNote>()) }
+                var startupChecksDone by rememberSaveable { mutableStateOf(false) }
+                var supportReminderChecked by rememberSaveable { mutableStateOf(false) }
+                var showSupportReminder by rememberSaveable { mutableStateOf(false) }
+                // A share/notification/video hand-off means the user came for
+                // something specific; do not cover it with a support prompt.
+                val skipSupportReminder = rememberSaveable {
+                    sharedUrl != null || externalVideoUri != null || pendingRoute != null
+                }
+                val updateState by updateCoordinator.state.collectAsStateWithLifecycle()
                 LaunchedEffect(showSplash) {
                     if (showSplash) return@LaunchedEffect
                     // Checked once the brand splash is gone, so a new release is
@@ -119,6 +131,7 @@ class MainActivity : ComponentActivity() {
                         updateNotes = withContext(Dispatchers.IO) { readReleaseNotes(this@MainActivity) }
                         showUpdateChangelog = true
                     }
+                    startupChecksDone = true
                 }
                 LaunchedEffect(pendingUpdateCheck) {
                     // Warm start: the update notification arrived while the app
@@ -126,6 +139,42 @@ class MainActivity : ComponentActivity() {
                     if (!pendingUpdateCheck || showSplash) return@LaunchedEffect
                     pendingUpdateCheck = false
                     updateCoordinator.checkNow()
+                }
+                LaunchedEffect(
+                    showSplash,
+                    startupChecksDone,
+                    showUpdateChangelog,
+                    updateState.visible,
+                    updateState.phase,
+                ) {
+                    if (showSplash || !startupChecksDone || supportReminderChecked) {
+                        return@LaunchedEffect
+                    }
+                    if (showUpdateChangelog || updateState.visible || skipSupportReminder) {
+                        // Another modal is in charge, or this launch came from a
+                        // share/notification. Skip once instead of stacking dialogs.
+                        supportReminderChecked = true
+                        return@LaunchedEffect
+                    }
+                    // Let the launch update lookup settle; if it is still running,
+                    // wait for the next state change instead of popping underneath it.
+                    if (updateState.phase == UpdateCoordinator.Phase.CHECKING) {
+                        return@LaunchedEffect
+                    }
+                    delay(1200)
+                    if (showUpdateChangelog || updateState.visible) {
+                        supportReminderChecked = true
+                        return@LaunchedEffect
+                    }
+                    if (updateState.phase == UpdateCoordinator.Phase.CHECKING) {
+                        return@LaunchedEffect
+                    }
+                    supportReminderChecked = true
+                    val now = System.currentTimeMillis()
+                    if (settingsRepository.shouldShowSupportReminder(now)) {
+                        settingsRepository.markSupportReminderShown(now)
+                        showSupportReminder = true
+                    }
                 }
                 Crossfade(
                     targetState = showSplash,
@@ -164,7 +213,6 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
-                val updateState by updateCoordinator.state.collectAsStateWithLifecycle()
                 UpdateDialog(
                     state = updateState,
                     onDownload = updateCoordinator::download,
@@ -172,6 +220,15 @@ class MainActivity : ComponentActivity() {
                     onRetry = updateCoordinator::retry,
                     onDismiss = updateCoordinator::dismiss,
                 )
+                if (showSupportReminder) {
+                    SaweriaReminderDialog(
+                        onOpenSaweria = {
+                            SupportLinks.openSaweria(this@MainActivity)
+                            showSupportReminder = false
+                        },
+                        onDismiss = { showSupportReminder = false },
+                    )
+                }
             }
         }
     }
