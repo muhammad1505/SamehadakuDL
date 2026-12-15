@@ -1458,6 +1458,17 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - **Menu cast dihapus**: panduan “Cast & mirror layar” di pemutar dihilangkan agar
   menu lebih ringkas. Pemutaran video tidak berubah.
 
+## Rilis 2.7.76
+
+- **Lebih hemat RAM**: cache poster kini dibatasi dan poster dimuat dalam ukuran
+  ringkas, sehingga memori tidak terus membesar setelah menjelajah banyak judul.
+- **Lebih hemat baterai**: pengecekan pembaruan yang gagal saat offline tidak lagi
+  diulang setiap kali aplikasi dibuka, jadwal Smart Storage tidak didaftarkan
+  ulang tanpa perubahan, dan tampilan pemutar berhenti memperbarui posisi saat
+  video dijeda di latar belakang.
+- **Log aplikasi lebih ringan**: jumlah dan ukuran log dibatasi serta penulisan
+  file berjalan di latar, sementara catatan crash tetap tersimpan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
