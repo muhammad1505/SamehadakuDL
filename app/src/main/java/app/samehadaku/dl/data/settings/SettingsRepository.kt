@@ -109,6 +109,11 @@ class SettingsRepository @Inject constructor(
         preferences[KEY_UPDATE_LAST_CHECK_AT] ?: 0L
     }
 
+    /** Last failed automatic update lookup, used for a short retry cooldown. */
+    val updateLastFailureAt: Flow<Long> = dataStore.data.map { preferences ->
+        preferences[KEY_UPDATE_LAST_FAILURE_AT] ?: 0L
+    }
+
     /** Version the user asked to be reminded about later, and when to do it. */
     val updateSnoozeUntil: Flow<Long> = dataStore.data.map { preferences ->
         preferences[KEY_UPDATE_SNOOZE_UNTIL] ?: 0L
@@ -297,6 +302,12 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { preferences -> preferences[KEY_UPDATE_LAST_CHECK_AT] = epochMillis }
     }
 
+    suspend fun currentUpdateLastFailureAt(): Long = updateLastFailureAt.first()
+
+    suspend fun setUpdateLastFailureAt(epochMillis: Long) {
+        dataStore.edit { preferences -> preferences[KEY_UPDATE_LAST_FAILURE_AT] = epochMillis }
+    }
+
     suspend fun currentUpdateSnoozeUntil(): Long = updateSnoozeUntil.first()
 
     /** Version already announced by the background check, so it is not repeated. */
@@ -403,6 +414,7 @@ class SettingsRepository @Inject constructor(
         val KEY_AUTO_CHECK_FAILURE_STREAK = intPreferencesKey("auto_check_failure_streak")
         val KEY_AUTO_CHECK_DEFER_UNTIL = longPreferencesKey("auto_check_defer_until")
         val KEY_UPDATE_LAST_CHECK_AT = longPreferencesKey("update_last_check_at")
+        val KEY_UPDATE_LAST_FAILURE_AT = longPreferencesKey("update_last_failure_at")
         val KEY_UPDATE_SNOOZED_VERSION = stringPreferencesKey("update_snoozed_version")
         val KEY_UPDATE_SNOOZE_UNTIL = longPreferencesKey("update_snooze_until")
         val KEY_UPDATE_NOTIFIED_VERSION = stringPreferencesKey("update_notified_version")

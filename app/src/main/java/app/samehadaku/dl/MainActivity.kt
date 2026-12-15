@@ -100,8 +100,15 @@ class MainActivity : ComponentActivity() {
                     // re-arm the cleanup timer (a newly watched episode gets its
                     // own deadline, and a frozen WorkManager is caught up).
                     storageScope.launch {
-                        runCatching { smartStorageManager.evaluatePendingPlayback() }
-                        runCatching { smartStorageScheduler.sync() }
+                        val marked = runCatching {
+                            smartStorageManager.evaluatePendingPlayback()
+                        }.getOrDefault(0)
+                        // Re-arming WorkManager on every resume replaced the unique
+                        // timer even when nothing changed. Only a new watched marker
+                        // moves the cleanup deadline.
+                        if (marked > 0) {
+                            runCatching { smartStorageScheduler.sync() }
+                        }
                     }
                 }
                 var showUpdateChangelog by rememberSaveable { mutableStateOf(false) }

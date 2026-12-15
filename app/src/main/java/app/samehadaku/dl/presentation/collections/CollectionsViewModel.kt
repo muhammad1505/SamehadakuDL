@@ -204,10 +204,11 @@ class CollectionsViewModel @Inject constructor(
         viewModelScope.launch {
             var marked = 0
             for (file in videos) {
-                if (smartStorage.markWatched(folder.name, file.name, file.size)) {
+                if (smartStorage.markWatched(folder.name, file.name, file.size, reschedule = false)) {
                     marked++
                 }
             }
+            if (marked > 0) smartStorage.refreshSchedule()
             _messages.send(
                 when {
                     marked == 0 ->

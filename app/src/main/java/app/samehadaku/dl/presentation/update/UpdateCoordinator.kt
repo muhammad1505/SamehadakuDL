@@ -4,6 +4,7 @@ import app.samehadaku.dl.BuildConfig
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.update.AppRelease
 import app.samehadaku.dl.data.update.AppVersion
+import app.samehadaku.dl.data.update.UpdateCheckPolicy
 import app.samehadaku.dl.data.update.UpdateDownloader
 import app.samehadaku.dl.data.update.UpdateRepository
 import java.util.concurrent.TimeUnit
@@ -62,7 +63,9 @@ class UpdateCoordinator @Inject constructor(
         scope.launch {
             val now = System.currentTimeMillis()
             if (now < settings.currentUpdateSnoozeUntil()) return@launch
-            if (now - settings.currentUpdateLastCheckAt() < LOOKUP_INTERVAL_MS) return@launch
+            val lastSuccess = settings.currentUpdateLastCheckAt()
+            val lastFailure = settings.currentUpdateLastFailureAt()
+            if (!UpdateCheckPolicy.shouldLookup(now, lastSuccess, lastFailure)) return@launch
             check(manual = false)
         }
     }
@@ -145,9 +148,15 @@ class UpdateCoordinator @Inject constructor(
             it.copy(visible = manual, phase = Phase.CHECKING, message = null)
         }
         val release = runCatching { repository.latestRelease() }.getOrNull()
-        // A failed lookup must not count as today's check; otherwise one offline
-        // launch keeps the announcement away for another 24 hours.
-        if (release != null) settings.setUpdateLastCheckAt(System.currentTimeMillis())
+        val checkedAt = System.currentTimeMillis()
+        // Failed lookups get their own short cooldown instead of counting as a
+        // successful check, so an offline launch does not retry on every resume
+        // while a quick retry still happens after the connection returns.
+        if (release != null) {
+            settings.setUpdateLastCheckAt(checkedAt)
+        } else {
+            settings.setUpdateLastFailureAt(checkedAt)
+        }
         when {
             release == null -> _state.update {
                 it.copy(
@@ -190,9 +199,6 @@ class UpdateCoordinator @Inject constructor(
     }
 
     private companion object {
-        /** Lookups are throttled a little; the background worker covers a closed app. */
-        val LOOKUP_INTERVAL_MS = TimeUnit.HOURS.toMillis(3)
-
         val SNOOZE_MS = TimeUnit.HOURS.toMillis(24)
     }
 }

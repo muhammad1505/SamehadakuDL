@@ -152,11 +152,15 @@ class SmartStorageDetailViewModel @Inject constructor(
             }
         _state.update { it.copy(busyKey = null) }
         when (result) {
-            is DeleteWatchedFileResult.Deleted ->
+            is DeleteWatchedFileResult.Deleted -> {
+                smartStorage.refreshSchedule()
                 _messages.send("${result.fileName} dihapus.")
+            }
 
-            is DeleteWatchedFileResult.AlreadyGone ->
+            is DeleteWatchedFileResult.AlreadyGone -> {
+                smartStorage.refreshSchedule()
                 _messages.send("${result.fileName} sudah tidak ada di penyimpanan.")
+            }
 
             is DeleteWatchedFileResult.NeedsConfirmation -> {
                 _confirmationRequests.send(result.sender)

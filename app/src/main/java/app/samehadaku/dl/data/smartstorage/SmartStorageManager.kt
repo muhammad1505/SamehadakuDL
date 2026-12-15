@@ -19,6 +19,7 @@ import app.samehadaku.dl.domain.model.WatchedEpisode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +43,7 @@ class SmartStorageManager @Inject constructor(
     private val repository: SmartStorageRepository,
     private val storage: StorageWriter,
     private val queueStore: QueueStore,
+    private val scheduler: SmartStorageScheduler,
 ) {
 
     val settings: Flow<SmartStorageSettings> = repository.settings
@@ -69,12 +71,28 @@ class SmartStorageManager @Inject constructor(
         repository.setMaxStorageGb(gigabytes)
     }
 
+    /**
+     * Re-arms the cleanup timer after watched markers changed. Called right after
+     * the mutation instead of only on the next app resume, so a chapter marked
+     * from the player or collection gets its deadline immediately.
+     */
+    suspend fun refreshSchedule() {
+        try {
+            scheduler.sync()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Timber.w(error, "Smart Storage reschedule failed")
+        }
+    }
+
     /** Manual marker from Koleksi; works even while Smart Storage is off. */
     suspend fun markWatched(
         folderName: String,
         fileName: String,
         size: Long,
         manual: Boolean = true,
+        reschedule: Boolean = true,
     ): Boolean {
         if (!EpisodeFiles.isVideo(fileName)) {
             Timber.w(
@@ -103,6 +121,7 @@ class SmartStorageManager @Inject constructor(
                 fileName,
             )
         }
+        if (reschedule) refreshSchedule()
         return true
     }
 
@@ -125,6 +144,7 @@ class SmartStorageManager @Inject constructor(
 
     suspend fun unmarkWatched(folderName: String, fileName: String) {
         repository.removeWatched(folderName, fileName)
+        refreshSchedule()
     }
 
     suspend fun clearForFile(folderName: String, fileName: String) {
@@ -132,6 +152,7 @@ class SmartStorageManager @Inject constructor(
         repository.removePending(folderName, fileName)
         repository.forgetDownloadedFile(folderName, fileName)
         repository.removeIssue(folderName, fileName)
+        refreshSchedule()
     }
 
     suspend fun clearForFolder(folderName: String) {
@@ -145,6 +166,7 @@ class SmartStorageManager @Inject constructor(
         pending.forEach { entry ->
             repository.removePending(entry.folderName, entry.fileName)
         }
+        refreshSchedule()
     }
 
     /**

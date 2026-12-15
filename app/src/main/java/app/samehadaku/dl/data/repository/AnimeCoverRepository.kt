@@ -3,6 +3,8 @@ package app.samehadaku.dl.data.repository
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
+import app.samehadaku.dl.core.CoverImagePolicy
 import app.samehadaku.dl.core.KuramanimeUrls
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SiteMirrors
@@ -31,7 +33,14 @@ class AnimeCoverRepository @Inject constructor(
     private val clients: HttpClientFactory,
 ) {
 
-    private val cache = ConcurrentHashMap<String, Bitmap>()
+    /**
+     * Posters are kept in a bounded LRU instead of a grow-only map. The previous
+     * map retained every poster opened during the process lifetime, under both
+     * its image URL and slug alias, which could hold well over a hundred MB.
+     */
+    private val cache = object : LruCache<String, Bitmap>(CoverImagePolicy.MEMORY_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
+    }
     private val misses = ConcurrentHashMap.newKeySet<String>()
 
     /**
@@ -48,8 +57,8 @@ class AnimeCoverRepository @Inject constructor(
     suspend fun load(slug: String): Bitmap? {
         val key = Names.toSlug(slug)
         val alias = slugCacheKey(key)
-        cache[alias]?.let { return it }
-        cache[key]?.let { return it }
+        cache.get(alias)?.let { return it }
+        cache.get(key)?.let { return it }
         if (key in misses) return null
 
         val cover = withContext(Dispatchers.IO) {
@@ -58,10 +67,10 @@ class AnimeCoverRepository @Inject constructor(
             }
         }
         if (cover == null) {
-            misses += key
+            rememberMiss(key)
         } else {
-            remember(alias, cover)
-            remember(key, cover)
+            cache.put(alias, cover)
+            cache.put(key, cover)
         }
         return cover
     }
@@ -81,7 +90,7 @@ class AnimeCoverRepository @Inject constructor(
      * them again. Used by the manual clear button in Settings.
      */
     suspend fun clearCache() = withContext(Dispatchers.IO) {
-        cache.clear()
+        cache.evictAll()
         misses.clear()
         diskDir.listFiles()?.forEach { file -> runCatching { file.delete() } }
     }
@@ -93,26 +102,31 @@ class AnimeCoverRepository @Inject constructor(
      */
     suspend fun loadPageCover(url: String): Bitmap? {
         val ref = KuramanimeUrls.animeRef(url)
+        val slug = ref?.slug?.takeIf { it.isNotBlank() }?.let { Names.toSlug(it) }
         val key = "kuramanime-" + (ref?.id ?: Names.toSlug(url).take(48))
-        val alias = ref?.slug?.let { slug -> slugCacheKey(Names.toSlug(slug)) }
-        alias?.let { cache[it] }?.let { return it }
-        cache[key]?.let { return it }
+        val alias = slug?.let(::slugCacheKey)
+        alias?.let { cache.get(it) }?.let { return it }
+        cache.get(key)?.let { return it }
         if (key in misses) return null
 
         val cover = withContext(Dispatchers.IO) {
-            readFromDisk(key) ?: gate.withPermit {
+            alias?.let(::readFromDisk) ?: readFromDisk(key) ?: gate.withPermit {
                 runCatching {
                     val page = fetcher.fetch(url, referer = UrlUtils.siteRoot(url))
                     AnimeCoverParser.parse(page.html, page.finalUrl)
-                        ?.let { imageUrl -> loadImage(imageUrl, page.finalUrl) }
-                }.getOrNull()
+                        ?.let { imageUrl -> loadImage(imageUrl, page.finalUrl, slug = slug) }
+                }.getOrNull()?.also { bitmap ->
+                    // Also persist under the numeric Kuramanime id so this path
+                    // hits disk on the next launch.
+                    if (!coverFile(key).exists()) saveToDisk(key, bitmap)
+                }
             }
         }
         if (cover == null) {
-            misses += key
+            rememberMiss(key)
         } else {
-            remember(key, cover)
-            alias?.let { remember(it, cover) }
+            cache.put(key, cover)
+            alias?.let { cache.put(it, cover) }
         }
         return cover
     }
@@ -133,38 +147,53 @@ class AnimeCoverRepository @Inject constructor(
         if (key.isBlank()) return null
         val alias = slug?.takeIf { it.isNotBlank() }
             ?.let { slugCacheKey(Names.toSlug(it)) }
-        alias?.let { cache[it] }?.let { return it }
-        cache[key]?.let { return it }
+        alias?.let { cache.get(it) }?.let { return it }
+        cache.get(key)?.let { return it }
         if (key in misses) return null
+
         val image = withContext(Dispatchers.IO) {
-            (alias?.let(::readFromDisk) ?: readFromDisk(key)) ?: runCatching {
-                val request = Request.Builder()
-                    .url(key)
-                    .apply { referer?.takeIf(String::isNotBlank)?.let { header("Referer", it) } }
-                    .build()
-                clients.siteClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use null
-                    response.body?.bytes()?.let(::decodePreview)
+            val fromDisk = alias?.let(::readFromDisk) ?: readFromDisk(key)
+            if (fromDisk != null) {
+                // A disk hit only needs a memory copy. Never re-encode the JPEG
+                // just because the process restarted or the LRU evicted it.
+                if (alias != null && !coverFile(alias).exists()) saveToDisk(alias, fromDisk)
+                fromDisk
+            } else {
+                val fetched = runCatching {
+                    val request = Request.Builder()
+                        .url(key)
+                        .apply {
+                            referer?.takeIf(String::isNotBlank)?.let { header("Referer", it) }
+                        }
+                        .build()
+                    clients.siteClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) return@use null
+                        response.body?.bytes()?.let(::decodePreview)
+                    }
+                }.getOrNull()
+                if (fetched != null) {
+                    saveToDisk(key, fetched)
+                    if (alias != null) saveToDisk(alias, fetched)
                 }
-            }.getOrNull()?.also { saveToDisk(key, it) }
+                fetched
+            }
         }
         if (image == null) {
-            misses += key
+            rememberMiss(key)
         } else {
-            remember(key, image)
-            alias?.let { remember(it, image) }
+            cache.put(key, image)
+            alias?.let { cache.put(it, image) }
         }
         return image
     }
 
-    /** Memory + disk copy under one key, used for posters and their slug aliases. */
-    private suspend fun remember(key: String, bitmap: Bitmap) {
-        cache[key] = bitmap
-        withContext(Dispatchers.IO) { saveToDisk(key, bitmap) }
-    }
-
     /** Cache key that ties a poster URL back to the anime slug screens ask with. */
     private fun slugCacheKey(slug: String): String = "slug-$slug"
+
+    private fun rememberMiss(key: String) {
+        if (misses.size >= CoverImagePolicy.MAX_MISSES) misses.clear()
+        misses += key
+    }
 
     private suspend fun loadFromMirrors(slug: String): Bitmap? {
         for (host in SiteMirrors.knownHosts().take(MAX_MIRRORS)) {
@@ -173,7 +202,7 @@ class AnimeCoverRepository @Inject constructor(
                 fetcher.fetch(pageUrl, referer = "https://$host/")
             }.getOrNull() ?: continue
             val imageUrl = AnimeCoverParser.parse(page.html, page.finalUrl) ?: continue
-            val image = loadImage(imageUrl, page.finalUrl)
+            val image = loadImage(imageUrl, page.finalUrl, slug = slug)
             if (image != null) return image
         }
         return null
@@ -182,8 +211,19 @@ class AnimeCoverRepository @Inject constructor(
     private fun readFromDisk(key: String): Bitmap? {
         val file = coverFile(key)
         if (!file.exists()) return null
-        val decoded = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
-        // A half-written or incompatible cache file must not hide the poster forever.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeFile(file.absolutePath, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            // A half-written or incompatible cache file must not hide the poster forever.
+            runCatching { file.delete() }
+            return null
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = CoverImagePolicy.sampleSize(bounds.outWidth, bounds.outHeight)
+        }
+        val decoded = runCatching {
+            BitmapFactory.decodeFile(file.absolutePath, options)
+        }.getOrNull()
         if (decoded == null) runCatching { file.delete() }
         return decoded
     }
@@ -219,22 +259,14 @@ class AnimeCoverRepository @Inject constructor(
         BitmapFactory.decodeStream(ByteArrayInputStream(bytes), null, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-        val sample = calculateSample(bounds.outWidth, bounds.outHeight)
-        val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        return BitmapFactory.decodeStream(ByteArrayInputStream(bytes), null, options)
-    }
-
-    private fun calculateSample(width: Int, height: Int): Int {
-        var sample = 1
-        while (width / sample > PREVIEW_SIZE * 2 || height / sample > PREVIEW_SIZE * 2) {
-            sample *= 2
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = CoverImagePolicy.sampleSize(bounds.outWidth, bounds.outHeight)
         }
-        return sample
+        return BitmapFactory.decodeStream(ByteArrayInputStream(bytes), null, options)
     }
 
     private companion object {
         const val MAX_MIRRORS = 3
-        const val PREVIEW_SIZE = 256
         const val MAX_PARALLEL_LOADS = 2
         const val DISK_DIR_NAME = "anime-covers"
         // Each poster can be stored twice (image URL + slug alias), so the cap is

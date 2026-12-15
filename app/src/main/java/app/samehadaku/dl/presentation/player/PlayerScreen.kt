@@ -348,6 +348,7 @@ fun PlayerScreen(
     var playerError by remember { mutableStateOf<String?>(null) }
     var decoderFallbackTried by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
+    var screenVisible by remember { mutableStateOf(true) }
     var buffering by remember { mutableStateOf(false) }
     var ended by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -1016,15 +1017,17 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(exoPlayer) {
+    LaunchedEffect(exoPlayer, isPlaying, screenVisible) {
         while (true) {
             val playing = exoPlayer.isPlaying
-            val visible = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-                PlayerPip.inPip
+            val visible = screenVisible || PlayerPip.inPip
             // The screen can stay composed while the app is in the background
             // with background play, or while the screen is off. Updating the HUD
             // three times a second there only wakes the main thread; positions are
-            // still saved below so resuming stays accurate.
+            // still saved below so resuming stays accurate. Paused in the
+            // background there is nothing to poll at all, so stop until playback
+            // or visibility changes.
+            if (!visible && !playing) return@LaunchedEffect
             if (visible) {
                 durationMs = exoPlayer.duration.coerceAtLeast(0L)
                 bufferedMs = exoPlayer.bufferedPosition.coerceAtLeast(0L)
@@ -1046,7 +1049,8 @@ fun PlayerScreen(
             delay(
                 when {
                     !visible -> 1_000L
-                    subtitleCues.isNotEmpty() -> 100L
+                    subtitleCues.isNotEmpty() && playing -> 100L
+                    !playing && !buffering -> 1_000L
                     else -> 300L
                 },
             )
@@ -1264,7 +1268,12 @@ fun PlayerScreen(
         }
     }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        screenVisible = false
+    }
+
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        screenVisible = true
         dndGranted = dnd.hasAccess()
         when {
             dndPending && dndGranted -> {
