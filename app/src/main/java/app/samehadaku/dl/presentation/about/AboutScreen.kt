@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import app.samehadaku.dl.BuildConfig
+import app.samehadaku.dl.presentation.components.BrandMark
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.IconDot
 import app.samehadaku.dl.presentation.components.ScreenScaffold
@@ -128,11 +128,7 @@ private fun AboutHero() {
         glow = true,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            IconDot(
-                icon = Icons.Rounded.AutoAwesome,
-                size = 48.dp,
-                tint = BrandPrimary,
-            )
+            BrandMark(size = 48.dp)
             Text(
                 text = "SaKura",
                 color = TextPrimary,

@@ -13,6 +13,18 @@ object KuramanimeUrls {
     /** Domain that currently answers; old links are rewritten onto it when they fail. */
     const val DEFAULT_BASE = "https://v20.kuramanime.ing"
 
+    /**
+     * Known entry points used to rediscover the active domain after the site moves.
+     * Apex hosts redirect to the current numbered host, so the client can learn the
+     * new base without an app update.
+     */
+    val SEED_BASES = listOf(
+        "https://kuramanime.ing",
+        "https://kuramanime.bet",
+        "https://kuramanime.com",
+        "https://kuramanime.net",
+    )
+
     private val EPISODE_PATH = Regex("/episode/(\\d+)", RegexOption.IGNORE_CASE)
     private val ANIME_PATH = Regex("/anime/(\\d+)(?:/([^/?#]+))?", RegexOption.IGNORE_CASE)
     private val EPISODE_NUMBER = Regex("-episode-(\\d+)", RegexOption.IGNORE_CASE)

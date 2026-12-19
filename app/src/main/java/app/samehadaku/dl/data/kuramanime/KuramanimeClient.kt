@@ -47,6 +47,17 @@ class KuramanimeClient @Inject constructor(
     @Volatile
     private var baseUrl: String = KuramanimeUrls.DEFAULT_BASE
 
+    /** Host that answered last, used by callers that build new Kuramanime URLs. */
+    val activeBase: String
+        get() = baseUrl
+
+    /** Shorter call timeout for trying fallback domains so a dead host fails fast. */
+    private val discoveryClient by lazy {
+        clients.siteClient.newBuilder()
+            .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
     private val pageCache = ConcurrentHashMap<String, CachedPage>()
 
     suspend fun fetch(
@@ -95,7 +106,7 @@ class KuramanimeClient @Inject constructor(
                 ?: UrlUtils.siteRoot(page.finalUrl).trimEnd('/')
 
             val scriptKey = document.selectFirst("[data-kk]")?.attr("data-kk")?.trim().orEmpty()
-            val env = readEnv(appUrl, scriptKey, page.finalUrl)
+            val env = readEnv(appUrl, scriptKey, page.finalUrl, document)
             val token = fetchToken(appUrl, env, page.finalUrl) ?: run {
                 Timber.w("Kuramanime: token halaman tidak didapat untuk %s", episodeUrl)
                 return@withContext null
@@ -128,20 +139,38 @@ class KuramanimeClient @Inject constructor(
         }
 
     private fun get(url: String, referer: String?): KuramanimePage {
-        return try {
-            executeRequest(getRequest(url, referer))
-        } catch (error: IOException) {
-            // Old numeric domains stop resolving; retry once on the base that worked.
-            val adapted = KuramanimeUrls.withBase(url, baseUrl)
-            if (adapted == url) {
-                throw FetchFailureException(
-                    "Tidak dapat terhubung ke Kuramanime. Periksa koneksi internet.",
-                    error,
+        // Old numeric domains stop resolving. Try the URL as-is, the base that
+        // answered last, then the known entry points (apex hosts redirect to the
+        // active numbered host), so a domain change needs no app update.
+        val bases = buildList {
+            add(baseUrl)
+            addAll(KuramanimeUrls.SEED_BASES)
+        }.map { it.trimEnd('/') }.distinct()
+        val candidates = (listOf(url) + bases.map { KuramanimeUrls.withBase(url, it) })
+            .distinct()
+        var lastError: Exception? = null
+        for ((index, candidate) in candidates.withIndex()) {
+            try {
+                if (index > 0) {
+                    Timber.i("Kuramanime: mencoba domain %s", candidate)
+                }
+                return executeRequest(
+                    getRequest(candidate, referer),
+                    probe = index > 0,
                 )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (verification: NeedsVerificationException) {
+                throw verification
+            } catch (error: Exception) {
+                lastError = error
             }
-            Timber.i("Kuramanime: domain berganti, mencoba %s", adapted)
-            executeRequest(getRequest(adapted, referer))
         }
+        if (lastError is FetchFailureException) throw lastError
+        throw FetchFailureException(
+            "Tidak dapat terhubung ke Kuramanime. Periksa koneksi internet.",
+            lastError,
+        )
     }
 
     private fun getRequest(url: String, referer: String?): Request =
@@ -155,8 +184,9 @@ class KuramanimeClient @Inject constructor(
             }
             .build()
 
-    private fun executeRequest(request: Request): KuramanimePage {
-        val response = clients.siteClient.newCall(request).execute()
+    private fun executeRequest(request: Request, probe: Boolean = false): KuramanimePage {
+        val client = if (probe) discoveryClient else clients.siteClient
+        val response = client.newCall(request).execute()
         return response.use { readResponse(it) }
     }
 
@@ -199,17 +229,73 @@ class KuramanimeClient @Inject constructor(
         }
     }
 
-    private fun readEnv(appUrl: String, scriptKey: String, episodeUrl: String): Env {
+    private fun readEnv(
+        appUrl: String,
+        scriptKey: String,
+        episodeUrl: String,
+        document: org.jsoup.nodes.Document,
+    ): Env {
         val env = DEFAULT_ENV
-        if (scriptKey.isBlank()) return env
+        val scriptUrls = buildList {
+            val scripts = document.select("script[src]").mapNotNull { element ->
+                element.absUrl("src").ifBlank { element.attr("src") }.trim().ifBlank { null }
+            }
+            if (scriptKey.isNotBlank()) {
+                // Prefer the script the page itself names through data-kk, wherever
+                // it lives now (the old code assumed /assets/js/<key>.js).
+                scripts.firstOrNull { src ->
+                    val file = src.substringBefore('?').substringAfterLast('/')
+                    file == scriptKey || file == "$scriptKey.js" || src.contains("/$scriptKey.js")
+                }?.let(::add)
+                add("$appUrl/assets/js/$scriptKey.js")
+            } else {
+                scripts.filter { src ->
+                    src.startsWith(appUrl, ignoreCase = true) &&
+                        (src.contains("config", ignoreCase = true) || src.contains("env", ignoreCase = true))
+                }.take(4).forEach(::add)
+            }
+        }.distinct()
 
+        val source = scriptUrls.firstNotNullOfOrNull { url ->
+            val text = fetchScript(url, episodeUrl)
+            text?.takeIf {
+                it.contains("AUTH_ROUTE") || it.contains("process.env") || it.contains("MIX_")
+            }
+        }.orEmpty()
+        if (source.isBlank()) return env
+
+        fun value(exactKey: String, suffix: String, fallback: String): String =
+            envValue(source, exactKey)
+                ?: envValueBySuffix(source, suffix, exactKey)
+                ?: fallback
+
+        return Env(
+            authPrefix = value(
+                "MIX_PREFIX_AUTH_ROUTE_PARAM",
+                "PREFIX_AUTH_ROUTE_PARAM",
+                env.authPrefix,
+            ),
+            authRoute = value("MIX_AUTH_ROUTE_PARAM", "AUTH_ROUTE_PARAM", env.authRoute),
+            authKey = value("MIX_AUTH_KEY", "AUTH_KEY", env.authKey),
+            authToken = value("MIX_AUTH_TOKEN", "AUTH_TOKEN", env.authToken),
+            pageTokenKey = value("MIX_PAGE_TOKEN_KEY", "PAGE_TOKEN_KEY", env.pageTokenKey),
+            streamServerKey = value(
+                "MIX_STREAM_SERVER_KEY",
+                "STREAM_SERVER_KEY",
+                env.streamServerKey,
+            ),
+        )
+    }
+
+    private fun fetchScript(url: String, episodeUrl: String): String? {
+        if (!UrlUtils.isHttpUrl(url)) return null
         val request = Request.Builder()
-            .url("$appUrl/assets/js/$scriptKey.js")
+            .url(url)
             .header("Referer", episodeUrl)
             .header("Accept", "*/*")
             .header("User-Agent", MOBILE_UA)
             .build()
-        val source = try {
+        return try {
             clients.siteClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) response.body?.string().orEmpty() else ""
             }
@@ -219,29 +305,26 @@ class KuramanimeClient @Inject constructor(
             Timber.d(error, "Kuramanime: env script tidak terbaca")
             ""
         }
-        if (source.isBlank()) return env
-
-        fun value(key: String, fallback: String): String =
-            envValue(source, key) ?: fallback
-
-        return Env(
-            authPrefix = value("MIX_PREFIX_AUTH_ROUTE_PARAM", env.authPrefix),
-            authRoute = value("MIX_AUTH_ROUTE_PARAM", env.authRoute),
-            authKey = value("MIX_AUTH_KEY", env.authKey),
-            authToken = value("MIX_AUTH_TOKEN", env.authToken),
-            pageTokenKey = value("MIX_PAGE_TOKEN_KEY", env.pageTokenKey),
-            streamServerKey = value("MIX_STREAM_SERVER_KEY", env.streamServerKey),
-        )
     }
 
     private fun fetchToken(appUrl: String, env: Env, episodeUrl: String): String? {
-        val route = env.authRoute.trim().trimStart('/')
-        if (route.isEmpty()) return null
+        val rawRoute = env.authRoute.trim()
+        if (rawRoute.isEmpty()) return null
+        val route = rawRoute.trimStart('/')
         val prefix = env.authPrefix.trim().trim('/')
-        val path = listOf(prefix, route).filter { it.isNotEmpty() }.joinToString("/")
-
+        val path = if (prefix.isNotEmpty() && route.startsWith("$prefix/")) {
+            route
+        } else {
+            listOf(prefix, route).filter { it.isNotEmpty() }.joinToString("/")
+        }
+        val tokenUrl = when {
+            rawRoute.startsWith("http://", ignoreCase = true) ||
+                rawRoute.startsWith("https://", ignoreCase = true) -> rawRoute
+            rawRoute.startsWith("/") -> "$appUrl$rawRoute"
+            else -> "$appUrl/$path"
+        }
         val request = Request.Builder()
-            .url("$appUrl/$path")
+            .url(tokenUrl)
             .header("Referer", episodeUrl)
             .header("X-Fuck-ID", "${env.authKey}:${env.authToken}")
             .header("X-Request-ID", randomId())
@@ -257,6 +340,7 @@ class KuramanimeClient @Inject constructor(
                 if (body.isBlank()) return null
                 // The endpoint now answers {"token":"..."} instead of a bare string.
                 TOKEN_VALUE.find(body)?.groupValues?.get(1)
+                    ?: TOKEN_FIELD.find(body)?.groupValues?.get(1)
                     ?: body.trim('"').ifBlank { null }
             }
         } catch (cancellation: CancellationException) {
@@ -321,7 +405,7 @@ class KuramanimeClient @Inject constructor(
 
         val DEFAULT_ENV = Env(
             authPrefix = "assets/",
-            authRoute = "Ks6sqSgloPTlHMl.txt",
+            authRoute = "Ks6sqSgloPTlHMl",
             authKey = "rFj8fp1nxMuNfKq",
             authToken = "ijjAwj6Jze0kscx",
             pageTokenKey = "Ub3BzhijicHXZdv",
@@ -329,11 +413,21 @@ class KuramanimeClient @Inject constructor(
         )
 
         val TOKEN_VALUE = Regex(""""token"\s*:\s*"([^"]+)"""")
+        val TOKEN_FIELD = Regex("""(?i)"[^"]*token[^"]*"\s*:\s*"([^"]+)"""")
+        val ENV_ENTRY = Regex("""\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*['"]([^'"]+)['"]""")
 
         fun envValue(source: String, key: String): String? =
             Regex("""\b${Regex.escape(key)}\s*:\s*['"]([^'"]+)['"]""")
                 .find(source)
                 ?.groupValues
                 ?.get(1)
+
+        fun envValueBySuffix(source: String, suffix: String, exactKey: String): String? =
+            ENV_ENTRY.findAll(source).firstOrNull { match ->
+                val key = match.groupValues[1]
+                key != exactKey &&
+                    key.endsWith(suffix) &&
+                    !(suffix == "AUTH_ROUTE_PARAM" && key.contains("PREFIX"))
+            }?.groupValues?.get(2)
     }
 }

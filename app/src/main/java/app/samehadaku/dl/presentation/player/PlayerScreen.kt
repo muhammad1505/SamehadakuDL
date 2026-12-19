@@ -205,11 +205,11 @@ private enum class PanelTab(val label: String, val icon: ImageVector) {
     SETTINGS("Setelan", Icons.Rounded.Settings),
 }
 
-/** Downloaded episodes show the playlist; a stream shows its host picker instead. */
+/** Both files and streams have an episode playlist; streams add the host picker. */
 private val LocalPanelTabs =
     listOf(PanelTab.EPISODES, PanelTab.SUBTITLE, PanelTab.AUDIO, PanelTab.SETTINGS)
 private val StreamPanelTabs =
-    listOf(PanelTab.SERVER, PanelTab.SUBTITLE, PanelTab.AUDIO, PanelTab.SETTINGS)
+    listOf(PanelTab.EPISODES, PanelTab.SERVER, PanelTab.SUBTITLE, PanelTab.AUDIO, PanelTab.SETTINGS)
 
 /** Sleep timer choices in minutes; 0 is off. The chips and the pill share them. */
 private val SleepPresets = listOf(0, 15, 30, 45, 60, 90, 120)
@@ -368,8 +368,7 @@ fun PlayerScreen(
     var unlockToken by remember { mutableIntStateOf(0) }
     var panelTab by remember { mutableStateOf<PanelTab?>(null) }
     var lastPanelTab by remember { mutableStateOf(PanelTab.EPISODES) }
-    // A stream has no episode playlist, so the panel swaps that tab for the
-    // server picker; a stale EPISODES tab must never be shown for it.
+    // Streams keep the episode playlist and add the server picker next to it.
     val panelTabs = if (state.isStream) StreamPanelTabs else LocalPanelTabs
     val activePanelTab = (panelTab ?: lastPanelTab).takeIf { it in panelTabs } ?: panelTabs.first()
     var banner by remember { mutableStateOf<PlayerBanner?>(null) }
@@ -2833,7 +2832,16 @@ private fun ColumnScope.EpisodesTab(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     )
     LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
-        if (streamMode) {
+        if (state.isStream && !streamMode) {
+            item {
+                Text(
+                    text = "Daftar episode belum tersedia. Coba muat ulang episode ini.",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+        } else if (streamMode) {
             itemsIndexed(state.streamEpisodes, key = { _, episode -> episode.url }) { index, episode ->
                 val current = index == currentIndex
                 Row(

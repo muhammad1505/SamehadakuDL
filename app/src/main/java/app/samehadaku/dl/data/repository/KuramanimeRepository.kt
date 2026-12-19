@@ -84,13 +84,13 @@ class KuramanimeRepository @Inject constructor(
         val results = linkedMapOf<String, AnimeSearchResult>()
         for (page in 1..MAX_SEARCH_PAGES) {
             val url = buildString {
-                append(KuramanimeUrls.DEFAULT_BASE)
+                append(client.activeBase)
                 append("/anime?search=")
                 append(encoded)
                 if (page > 1) append("&page=").append(page)
             }
             val fetched = try {
-                client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+                client.fetch(url, referer = client.activeBase)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
@@ -116,8 +116,8 @@ class KuramanimeRepository @Inject constructor(
      */
     suspend fun loadCatalog(mode: CatalogMode, page: Int = 1): List<AnimeSearchResult> {
         val suffix = if (page > 1) "&page=$page" else ""
-        val url = KuramanimeUrls.DEFAULT_BASE + mode.kuramanimePath + suffix
-        val fetched = client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+        val url = client.activeBase + mode.kuramanimePath + suffix
+        val fetched = client.fetch(url, referer = client.activeBase)
         val cards = KuramanimeCatalogParser.parse(fetched.html, fetched.finalUrl)
         Timber.i("Kuramanime catalog %s page %d: %d item", mode.name, page, cards.size)
         return cards
@@ -144,8 +144,8 @@ class KuramanimeRepository @Inject constructor(
                     try {
                         Result.success(
                             client.fetch(
-                                "${KuramanimeUrls.DEFAULT_BASE}/schedule?page=$page",
-                                referer = KuramanimeUrls.DEFAULT_BASE,
+                                "${client.activeBase}/schedule?page=$page",
+                                referer = client.activeBase,
                             ),
                         )
                     } catch (cancellation: CancellationException) {
@@ -209,7 +209,7 @@ class KuramanimeRepository @Inject constructor(
     suspend fun loadAnimeDetail(url: String): AnimeDetail? {
         if (!KuramanimeUrls.isAnimePage(url)) return null
         val page = try {
-            client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+            client.fetch(url, referer = client.activeBase)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -227,7 +227,7 @@ class KuramanimeRepository @Inject constructor(
     suspend fun loadStreamSource(episodeUrl: String): StreamSource? {
         if (!KuramanimeUrls.isKuramanimeUrl(episodeUrl)) return null
         val page = try {
-            client.fetch(episodeUrl, referer = KuramanimeUrls.DEFAULT_BASE)
+            client.fetch(episodeUrl, referer = client.activeBase)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -295,7 +295,7 @@ class KuramanimeRepository @Inject constructor(
             try {
                 val page = client.fetch(
                     episodeUrl,
-                    referer = KuramanimeUrls.DEFAULT_BASE,
+                    referer = client.activeBase,
                     refresh = attempt > 0,
                 )
                 finalUrl = page.finalUrl
@@ -332,7 +332,7 @@ class KuramanimeRepository @Inject constructor(
     }
 
     private suspend fun detectAnime(url: String): DetectionResult {
-        val page = client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+        val page = client.fetch(url, referer = client.activeBase)
         val episodes = collectEpisodes(page.html, page.finalUrl)
         if (episodes.isEmpty()) {
             throw FetchFailureException(
@@ -429,7 +429,7 @@ class KuramanimeRepository @Inject constructor(
             return singleEpisodePreview(url)
         }
         val page = try {
-            client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+            client.fetch(url, referer = client.activeBase)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (verification: NeedsVerificationException) {
@@ -506,7 +506,7 @@ class KuramanimeRepository @Inject constructor(
     /** Episode pages are their own preview: one episode, nothing older to read. */
     private suspend fun singleEpisodePreview(url: String): EpisodePreview {
         val finalUrl = try {
-            client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE).finalUrl
+            client.fetch(url, referer = client.activeBase).finalUrl
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (verification: NeedsVerificationException) {
@@ -577,7 +577,7 @@ class KuramanimeRepository @Inject constructor(
         var finalUrl = url
         var animeSlug = slug
         try {
-            val page = client.fetch(url, referer = KuramanimeUrls.DEFAULT_BASE)
+            val page = client.fetch(url, referer = client.activeBase)
             finalUrl = page.finalUrl
             val document = Jsoup.parse(page.html, page.finalUrl)
             val animeHref = document.select("a[href]")

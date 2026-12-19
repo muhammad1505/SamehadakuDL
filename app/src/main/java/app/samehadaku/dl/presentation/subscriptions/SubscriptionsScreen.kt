@@ -221,7 +221,7 @@ fun SubscriptionsScreen(
                     Text(
                         "Tempel URL halaman anime (bukan URL episode). Aplikasi akan " +
                             "mengingat episode terakhir dan mengecek episode baru saat " +
-                            "tombol Lanjutkan ditekan.",
+                            "tombol Cek episode ditekan.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                     )
@@ -306,7 +306,7 @@ fun SubscriptionsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         "Atur sampai episode berapa ${subscription.name} sudah diunduh. " +
-                            "Lanjutkan akan mengambil episode setelah angka ini.",
+                            "Cek episode akan mengambil episode setelah angka ini.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                     )
@@ -404,7 +404,7 @@ fun SubscriptionsScreen(
             title = { Text("Hentikan langganan?") },
             text = {
                 Text(
-                    "${subscription.name} tidak akan dicek lagi oleh tombol Lanjutkan. " +
+                    "${subscription.name} tidak akan dicek lagi oleh tombol Cek episode. " +
                         "File yang sudah diunduh tetap tersimpan di Koleksi.",
                 )
             },
@@ -436,7 +436,7 @@ fun SubscriptionsScreen(
             text = {
                 Text(
                     "${state.subscriptions.size} anime akan berhenti diikuti dan tidak " +
-                        "dicek lagi oleh tombol Lanjutkan. File yang sudah diunduh tetap " +
+                        "dicek lagi oleh tombol Cek episode. File yang sudah diunduh tetap " +
                         "tersimpan di Koleksi.",
                 )
             },
@@ -713,7 +713,7 @@ fun SubscriptionsScreen(
                     icon = Icons.Rounded.Bookmark,
                     title = "Belum ada langganan",
                     message = "Ikuti anime yang sedang kamu tonton. Aplikasi mengingat " +
-                        "episode terakhir, lalu tombol Lanjutkan mengunduh episode baru " +
+                        "episode terakhir, lalu tombol Cek episode mengunduh episode baru " +
                         "saja — persis seperti mode subscribe di script.",
                 )
                 GradientButton(
@@ -750,18 +750,31 @@ fun SubscriptionsScreen(
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     item {
-                        GradientButton(
-                            text = if (state.checking) {
-                                state.checkProgress.ifBlank { "Memeriksa langganan…" }
-                            } else {
-                                "Lanjutkan — cek episode baru"
-                            },
-                            onClick = viewModel::checkForUpdates,
-                            loading = state.checking,
-                            icon = Icons.Rounded.Sync,
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            height = 46.dp,
-                        )
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GradientButton(
+                                text = if (state.checking) {
+                                    state.checkProgress.ifBlank { "Memeriksa…" }
+                                } else {
+                                    "Cek episode"
+                                },
+                                onClick = viewModel::checkForUpdates,
+                                loading = state.checking,
+                                icon = Icons.Rounded.Sync,
+                                modifier = Modifier.weight(1f),
+                                height = 46.dp,
+                            )
+                            GlassButton(
+                                text = "Hapus semua",
+                                onClick = { confirmRemoveAll = true },
+                                icon = Icons.Rounded.DeleteSweep,
+                                height = 46.dp,
+                                tint = Danger,
+                            )
+                        }
                     }
 
                     item {
@@ -798,7 +811,7 @@ fun SubscriptionsScreen(
                             InfoBanner(
                                 title = "Verifikasi Cloudflare diperlukan",
                                 message = "Situs meminta pemeriksaan Cloudflare. Buka halaman " +
-                                    "verifikasi, tunggu hingga selesai, lalu tekan Lanjutkan lagi.",
+                                    "verifikasi, tunggu hingga selesai, lalu tekan Cek episode lagi.",
                                 icon = Icons.Rounded.CloudOff,
                                 accent = Warning,
                                 actionLabel = "Buka verifikasi",
@@ -818,17 +831,6 @@ fun SubscriptionsScreen(
                         )
                     }
 
-                    item {
-                        Spacer(Modifier.height(2.dp))
-                        GlassButton(
-                            text = "Hapus semua langganan",
-                            onClick = { confirmRemoveAll = true },
-                            icon = Icons.Rounded.DeleteSweep,
-                            modifier = Modifier.fillMaxWidth(),
-                            height = 40.dp,
-                            tint = Danger,
-                        )
-                    }
 
                 }
             }
