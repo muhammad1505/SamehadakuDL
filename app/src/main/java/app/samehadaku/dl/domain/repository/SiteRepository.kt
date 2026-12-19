@@ -4,6 +4,7 @@ import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.domain.model.DownloadLinks
 import app.samehadaku.dl.domain.model.AnimeDetail
+import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.model.EpisodePreview
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import app.samehadaku.dl.domain.model.StreamSource
@@ -27,6 +28,12 @@ interface SiteRepository {
     suspend fun loadReleaseSchedule(): List<ReleaseScheduleItem>
     suspend fun loadSiteAnnouncements(): List<String>
     suspend fun loadDownloadLinks(episodeUrl: String): DownloadLinks?
+
+    /**
+     * Episode list of the series an episode belongs to, used by the streaming
+     * player so next/previous stay inside the player. Empty when it cannot be read.
+     */
+    suspend fun loadStreamPlaylist(episodeUrl: String): List<Episode>
 
     /**
      * Player for watching [episodeUrl] online without downloading it. The episode page

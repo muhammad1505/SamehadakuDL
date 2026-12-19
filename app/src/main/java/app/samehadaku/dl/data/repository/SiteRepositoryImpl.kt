@@ -589,6 +589,43 @@ class SiteRepositoryImpl @Inject constructor(
      * tried first; when it is unreachable the same episode is read from the known
      * mirrors, so a moved or temporarily dead domain does not disable streaming.
      */
+    /**
+     * Finds the anime page of an episode and returns its full episode list. Used
+     * by the streaming player to offer next/previous without leaving playback.
+     */
+    override suspend fun loadStreamPlaylist(episodeUrl: String): List<Episode> {
+        val candidates = linkedSetOf<String>()
+        SiteMirrors.episodeRef(episodeUrl)?.let { ref ->
+            candidates += "${UrlUtils.siteRoot(episodeUrl)}anime/${ref.animeSlug}/"
+        }
+        try {
+            val page = fetcher.fetch(episodeUrl, referer = UrlUtils.siteRoot(episodeUrl))
+            val document = org.jsoup.Jsoup.parse(page.html, page.finalUrl)
+            document.select("a[href]")
+                .asSequence()
+                .mapNotNull { anchor -> UrlUtils.resolve(page.finalUrl, anchor.attr("href")) }
+                .firstOrNull { url ->
+                    UrlUtils.isListUrl(url) && !url.contains("/episode/", ignoreCase = true)
+                }
+                ?.let { candidates += it }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Timber.d(error, "Player playlist: halaman episode tidak terbaca: %s", episodeUrl)
+        }
+        for (animeUrl in candidates) {
+            try {
+                val episodes = detectEpisodes(animeUrl).episodes
+                if (episodes.isNotEmpty()) return episodes
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                Timber.d(error, "Player playlist: daftar episode gagal dibaca: %s", animeUrl)
+            }
+        }
+        return emptyList()
+    }
+
     override suspend fun loadStreamSource(episodeUrl: String): StreamSource? {
         var page: FetchedPage? = null
         var lastError: Exception? = null

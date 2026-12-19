@@ -1,10 +1,14 @@
 package app.samehadaku.dl.data.network
 
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.ConnectionPool
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 
 @Singleton
@@ -25,8 +29,25 @@ class HttpClientFactory @Inject constructor(
         }
     }
 
+    /**
+     * Keeps session cookies between site requests. Kuramanime only returns the
+     * download buttons when the token request and the POST share the session
+     * cookie it set on the first page load.
+     */
+    private val siteCookies = object : CookieJar {
+        private val store = ConcurrentHashMap<String, List<Cookie>>()
+
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            if (cookies.isNotEmpty()) store[url.host] = cookies
+        }
+
+        override fun loadForRequest(url: HttpUrl): List<Cookie> =
+            store[url.host].orEmpty()
+    }
+
     /** Site requests: Cloudflare cookies + the exact WebView UA when available. */
     val siteClient: OkHttpClient = OkHttpClient.Builder()
+        .cookieJar(siteCookies)
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(45, TimeUnit.SECONDS)

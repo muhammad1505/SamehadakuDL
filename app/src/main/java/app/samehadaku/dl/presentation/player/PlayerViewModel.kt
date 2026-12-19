@@ -31,6 +31,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
+/** One episode of the streamed series, used by the streaming playlist. */
+data class StreamEpisode(
+    val number: Int,
+    val url: String,
+)
+
 /** One playable episode inside the collection folder the player was opened from. */
 data class PlayerEntry(
     val fileName: String,
@@ -72,14 +78,26 @@ data class PlayerUiState(
      * URL) still rebuilds the media item instead of silently keeping the old video.
      */
     val playbackId: Int = 0,
+    /** Episode list of the streamed series; empty when it is unknown or still loading. */
+    val streamEpisodes: List<StreamEpisode> = emptyList(),
+    val streamIndex: Int = -1,
 ) {
     val current: PlayerEntry? get() = entries.getOrNull(index)
     val uri: Uri? get() = current?.uri
     val title: String get() = current?.title ?: folderLabel
     val resumeMs: Long get() = current?.resumeMs ?: 0L
     val size: Long get() = current?.size ?: 0L
-    val hasPrevious: Boolean get() = index > 0
-    val hasNext: Boolean get() = index < entries.lastIndex
+    val hasPrevious: Boolean
+        get() = if (isStream && streamEpisodes.isNotEmpty()) streamIndex > 0 else index > 0
+    val hasNext: Boolean
+        get() = if (isStream && streamEpisodes.isNotEmpty()) {
+            streamIndex >= 0 && streamIndex < streamEpisodes.lastIndex
+        } else {
+            index < entries.lastIndex
+        }
+    /** Number of episodes the Episode panel lists. */
+    val episodeCount: Int
+        get() = if (isStream && streamEpisodes.isNotEmpty()) streamEpisodes.size else entries.size
 }
 
 /**
@@ -115,7 +133,7 @@ class PlayerViewModel @Inject constructor(
      * Episode page this player streams from. The servers are loaded here, so the
      * player owns the host picker instead of a separate screen before playback.
      */
-    private val streamUrl: String = savedStateHandle.get<String>("url").orEmpty()
+    private var streamUrl: String = savedStateHandle.get<String>("url").orEmpty()
 
     private val streamSource: Boolean get() = streamUrl.isNotBlank()
 
@@ -160,15 +178,26 @@ class PlayerViewModel @Inject constructor(
             }
             return
         }
-        val startIndex = entries.indexOfFirst { it.fileName.equals(fileName, true) }
+        var startIndex = entries.indexOfFirst { it.fileName.equals(fileName, true) }
         if (startIndex < 0) {
-            _state.update {
-                it.copy(
-                    loading = false,
-                    error = "File tidak ditemukan. Mungkin sudah dipindahkan atau dihapus.",
-                )
+            // Smart Storage can delete the episode that "Lanjut Nonton" points to after
+            // it was marked watched. Play the next available episode instead of stopping
+            // on a missing-file error.
+            val wanted = episodeNumber(fileName)
+            val nextIndex = entries.indexOfFirst { episodeNumber(it.fileName) > wanted }
+            if (nextIndex >= 0) {
+                startIndex = nextIndex
+                Timber.i("Lanjut Nonton: %s sudah dihapus, lanjut ke %s", fileName, entries[nextIndex].fileName)
+            } else {
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        error = "File episode ini sudah dihapus Smart Storage dan tidak ada " +
+                            "episode berikutnya di folder.",
+                    )
+                }
+                return
             }
-            return
         }
         entries.forEach { knownPositions[it.fileName.lowercase()] = it.resumeMs }
         _state.update {
@@ -260,8 +289,15 @@ class PlayerViewModel @Inject constructor(
             return
         }
         val servers = source.hosts.map { link -> StreamServerOption(link) }
+        val existingPlaylist = _state.value.streamEpisodes
+        val playlistKnown = existingPlaylist.any { episode -> episode.url == streamUrl }
         _state.update {
             it.copy(
+                streamIndex = if (playlistKnown) {
+                    existingPlaylist.indexOfFirst { episode -> episode.url == streamUrl }
+                } else {
+                    it.streamIndex
+                },
                 streamPageUrl = source.pageUrl,
                 streamEmbedded = source.embedded,
                 streamServers = servers,
@@ -289,6 +325,42 @@ class PlayerViewModel @Inject constructor(
             streamJob?.cancel()
             streamJob = viewModelScope.launch { autoPlayStream(resume) }
         }
+        if (!playlistKnown) loadStreamPlaylist()
+    }
+
+    /** Loads the series episode list in the background; playback never waits for it. */
+    private fun loadStreamPlaylist() {
+        val forUrl = streamUrl
+        viewModelScope.launch {
+            val episodes = runCatching { repository.loadStreamPlaylist(forUrl) }
+                .getOrNull()
+                .orEmpty()
+                .map { StreamEpisode(number = it.number, url = it.url) }
+            if (episodes.isEmpty()) return@launch
+            _state.update { current ->
+                // Ignore a late answer after the user already switched episode.
+                if (streamUrl != forUrl) return@update current
+                current.copy(
+                    streamEpisodes = episodes,
+                    streamIndex = episodes.indexOfFirst { it.url == streamUrl },
+                )
+            }
+        }
+    }
+
+    /** Moves the stream to another episode of the same series. */
+    fun playStreamEpisode(index: Int, positionMs: Long) {
+        val current = _state.value
+        val target = current.streamEpisodes.getOrNull(index) ?: return
+        if (index == current.streamIndex) return
+        if (positionMs > 0L) {
+            positions.saveStreamInBackground(streamUrl, StreamTitles.of(streamUrl), positionMs, 0L)
+        }
+        streamJob?.cancel()
+        completed = false
+        lastSavedPosition = 0L
+        streamUrl = target.url
+        viewModelScope.launch { loadStream() }
     }
 
     /** Plays the first server that resolves, trying the preferred ones in order. */

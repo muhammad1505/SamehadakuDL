@@ -254,6 +254,24 @@ class KuramanimeRepository @Inject constructor(
         )
     }
 
+    /**
+     * Every episode of the anime an episode page belongs to, so the streaming
+     * player can move to the next episode without leaving the screen.
+     */
+    suspend fun loadStreamPlaylist(episodeUrl: String): List<Episode> {
+        if (!KuramanimeUrls.isKuramanimeUrl(episodeUrl)) return emptyList()
+        val ref = KuramanimeUrls.animeRef(episodeUrl) ?: return emptyList()
+        val animeUrl = "${UrlUtils.siteRoot(episodeUrl)}anime/${ref.id}/${ref.slug}/"
+        return try {
+            detectEpisodes(animeUrl).episodes
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Timber.d(error, "Kuramanime: daftar episode streaming tidak terbaca: %s", animeUrl)
+            emptyList()
+        }
+    }
+
     suspend fun loadDownloadLinks(episodeUrl: String): DownloadLinks? {
         if (!KuramanimeUrls.isKuramanimeUrl(episodeUrl)) return null
         val key = UrlUtils.normalizeUrl(episodeUrl)
@@ -424,7 +442,13 @@ class KuramanimeRepository @Inject constructor(
         if (first.isEmpty()) return EpisodePreview(emptyList(), hasMore = false)
         val nextLink = KuramanimeEpisodeParser.pageLinks(page.html, page.finalUrl)
             .firstOrNull { PAGE_PARAM.containsMatchIn(it) }
-            ?: return EpisodePreview(first.sortedBy { it.number }.takeLast(limit), false)
+            ?: run {
+                // A short series fits on one page. The detail screen still shows only
+                // the newest [limit] rows, so the older ones must stay reachable.
+                val ordered = first.sortedBy { it.number }
+                val newest = ordered.takeLast(limit)
+                return EpisodePreview(newest, hasMore = ordered.size > newest.size)
+            }
 
         val newest = first.maxOf { it.number }
         var lastPage = estimateLastPage(first)

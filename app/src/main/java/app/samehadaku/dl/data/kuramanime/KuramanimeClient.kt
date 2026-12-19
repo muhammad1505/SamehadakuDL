@@ -253,7 +253,11 @@ class KuramanimeClient @Inject constructor(
         return try {
             clients.siteClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
-                response.body?.string()?.trim()?.ifBlank { null }
+                val body = response.body?.string()?.trim().orEmpty()
+                if (body.isBlank()) return null
+                // The endpoint now answers {"token":"..."} instead of a bare string.
+                TOKEN_VALUE.find(body)?.groupValues?.get(1)
+                    ?: body.trim('"').ifBlank { null }
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -323,6 +327,8 @@ class KuramanimeClient @Inject constructor(
             pageTokenKey = "Ub3BzhijicHXZdv",
             streamServerKey = "C2XAPerzX1BM7V9",
         )
+
+        val TOKEN_VALUE = Regex(""""token"\s*:\s*"([^"]+)"""")
 
         fun envValue(source: String, key: String): String? =
             Regex("""\b${Regex.escape(key)}\s*:\s*['"]([^'"]+)['"]""")

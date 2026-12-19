@@ -32,23 +32,25 @@ fun SaweriaReminderDialog(
         },
         title = {
             Text(
-                text = "Dukung SaKura?",
+                text = "SaKura tetap gratis berkat dukunganmu",
                 color = TextPrimary,
                 fontWeight = FontWeight.Bold,
             )
         },
         text = {
             Text(
-                text = "SaKura gratis dan tanpa iklan. Kalau aplikasi ini membantu, " +
-                    "kamu bisa memberi dukungan sukarela lewat Saweria. Tidak ada " +
-                    "pembelian di dalam aplikasi; tautan terbuka di browser.",
+                text = "SaKura gratis, bebas iklan, dan terus diperbarui. Kalau kamu " +
+                    "merasa terbantu, dukung pengembangannya lewat Saweria. " +
+                    "Dukungan bersifat sukarela dan dipakai untuk biaya server serta " +
+                    "fitur baru. Tidak ada pembelian di dalam aplikasi; halaman " +
+                    "Saweria terbuka di browser.",
                 color = TextSecondary,
             )
         },
         confirmButton = {
             TextButton(onClick = onOpenSaweria) {
                 Text(
-                    text = "Buka Saweria",
+                    text = "Support",
                     color = BrandPink,
                     fontWeight = FontWeight.SemiBold,
                 )

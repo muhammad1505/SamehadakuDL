@@ -1469,6 +1469,24 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - **Log aplikasi lebih ringan**: jumlah dan ukuran log dibatasi serta penulisan
   file berjalan di latar, sementara catatan crash tetap tersimpan.
 
+## Rilis 2.7.77
+
+- **Tautan unduhan Kuramanime kembali terbaca**: aplikasi mengikuti alur token
+  dan cookie situs yang baru, jadi episode seperti Shuiro no Kamen kembali bisa
+  diunduh dan diputar.
+- **Episode lama di detail Kuramanime bisa dibuka**: episode 1–2 dan episode
+  lain yang lebih lama kini termuat saat daftar digulir ke bawah.
+- **Lanjut Nonton tidak macet saat file dihapus Smart Storage**: episode yang
+  sudah dihapus otomatis dilewati dan pemutar langsung membuka episode
+  berikutnya yang masih tersedia.
+- **Notifikasi Smart Storage masuk ke lonceng beranda**: hasil pembersihan dan
+  file yang perlu perhatian kini juga muncul di pusat notifikasi aplikasi.
+- **Streaming punya daftar episode**: pemutar memuat seluruh episode serial,
+  sehingga tombol sebelumnya/berikutnya dan panel Episode bisa dipakai tanpa
+  kembali ke detail anime.
+- **Pengingat Saweria lebih jelas**: kata-kata diperbarui dan tombol aksinya
+  kini berlabel “Support”.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

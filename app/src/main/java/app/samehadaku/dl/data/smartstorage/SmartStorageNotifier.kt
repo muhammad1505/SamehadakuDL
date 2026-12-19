@@ -10,6 +10,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.samehadaku.dl.MainActivity
 import app.samehadaku.dl.R
+import app.samehadaku.dl.data.notifications.NotificationRepository
+import app.samehadaku.dl.domain.model.AppNotificationKind
 import app.samehadaku.dl.domain.usecase.SmartStorageCleanupResult
 import app.samehadaku.dl.presentation.util.formatBytes
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -25,9 +27,10 @@ import timber.log.Timber
 @Singleton
 class SmartStorageNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val inbox: NotificationRepository,
 ) {
 
-    fun notifyCleanup(result: SmartStorageCleanupResult) {
+    suspend fun notifyCleanup(result: SmartStorageCleanupResult) {
         if (result.disabled) return
         if (result.deletedFiles <= 0 && result.blockedFiles <= 0) return
 
@@ -52,6 +55,17 @@ class SmartStorageNotifier @Inject constructor(
                 add("${result.skippedFiles} file dilewati karena ukurannya berubah.")
             }
         }.joinToString(" ")
+
+        // Mirror the result into the in-app bell so it is not lost when the
+        // system notification is dismissed or notifications are turned off.
+        runCatching {
+            inbox.add(
+                kind = AppNotificationKind.INFO,
+                title = title,
+                message = body,
+                route = MainActivity.ROUTE_SMART_STORAGE,
+            )
+        }.onFailure { Timber.w(it, "Gagal menyimpan notifikasi Smart Storage") }
 
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return

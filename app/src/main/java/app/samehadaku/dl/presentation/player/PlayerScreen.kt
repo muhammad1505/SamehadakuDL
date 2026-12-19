@@ -485,7 +485,13 @@ fun PlayerScreen(
 
     fun openEntry(index: Int) {
         panelTab = null
-        if (index !in state.entries.indices || index == state.index) return
+        if (state.isStream) {
+            if (index !in state.streamEpisodes.indices || index == state.streamIndex) return
+            viewModel.playStreamEpisode(index, exoPlayer.currentPosition)
+        } else {
+            if (index !in state.entries.indices || index == state.index) return
+            viewModel.playIndex(index, exoPlayer.currentPosition)
+        }
         ended = false
         autoNextCancelled = false
         // A pending decoder fallback belongs to the episode being left.
@@ -495,7 +501,6 @@ fun PlayerScreen(
         // next episode starts with the decoder the user picked again.
         val chosen = DecoderMode.from(preferences.decoderMode)
         if (decoderMode != chosen) decoderMode = chosen
-        viewModel.playIndex(index, exoPlayer.currentPosition)
         subtitleUri = null
         subtitleLabel = null
         subtitleCues = emptyList()
@@ -510,6 +515,12 @@ fun PlayerScreen(
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .build()
         controlsVisible = true
+    }
+
+    /** Moves one episode forward or backward in the current list (local or stream). */
+    fun stepEntry(delta: Int) {
+        val currentIndex = if (state.isStream) state.streamIndex else state.index
+        openEntry(currentIndex + delta)
     }
 
     fun replay() {
@@ -1372,7 +1383,7 @@ fun PlayerScreen(
                 lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             if (!autoNextCancelled && ended && state.hasNext && canAdvance) {
                 autoNextCountdown = -1
-                openEntry(state.index + 1)
+                stepEntry(1)
             }
         }
     }
@@ -1704,9 +1715,10 @@ fun PlayerScreen(
                         Text(
                             text = buildString {
                                 if (state.folderLabel.isNotBlank()) append(state.folderLabel)
-                                if (state.entries.size > 1) {
+                                val shownIndex = if (state.isStream) state.streamIndex else state.index
+                                if (state.episodeCount > 1 && shownIndex >= 0) {
                                     if (isNotEmpty()) append(" • ")
-                                    append("Ep ${state.index + 1}/${state.entries.size}")
+                                    append("Ep ${shownIndex + 1}/${state.episodeCount}")
                                 }
                             },
                             color = TextSecondary,
@@ -2176,8 +2188,8 @@ fun PlayerScreen(
                                 PlayerPillButton(
                                     icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                                     text = "Episode",
-                                    value = state.entries.size.toString(),
-                                    contentDescription = "Buka daftar ${state.entries.size} episode",
+                                    value = state.episodeCount.toString(),
+                                    contentDescription = "Buka daftar ${state.episodeCount} episode",
                                     active = panelTab == PanelTab.EPISODES,
                                     onClick = { panelTab = PanelTab.EPISODES },
                                 )
@@ -2198,8 +2210,8 @@ fun PlayerScreen(
                                     isPlaying = isPlaying,
                                     hasPrevious = state.hasPrevious,
                                     hasNext = state.hasNext,
-                                    onPrevious = { openEntry(state.index - 1) },
-                                    onNext = { openEntry(state.index + 1) },
+                                    onPrevious = { stepEntry(-1) },
+                                    onNext = { stepEntry(1) },
                                     onRewind = { seekTo(exoPlayer.currentPosition - SEEK_STEP_MS) },
                                     onForward = { seekTo(exoPlayer.currentPosition + SEEK_STEP_MS) },
                                     onPlayPause = {
@@ -2234,8 +2246,8 @@ fun PlayerScreen(
                                 isPlaying = isPlaying,
                                 hasPrevious = state.hasPrevious,
                                 hasNext = state.hasNext,
-                                onPrevious = { openEntry(state.index - 1) },
-                                onNext = { openEntry(state.index + 1) },
+                                onPrevious = { stepEntry(-1) },
+                                onNext = { stepEntry(1) },
                                 onRewind = { seekTo(exoPlayer.currentPosition - SEEK_STEP_MS) },
                                 onForward = { seekTo(exoPlayer.currentPosition + SEEK_STEP_MS) },
                                 onPlayPause = {
@@ -2263,8 +2275,8 @@ fun PlayerScreen(
                             PlayerPillButton(
                                 icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                                 text = "Episode",
-                                value = state.entries.size.toString(),
-                                contentDescription = "Buka daftar ${state.entries.size} episode",
+                                value = state.episodeCount.toString(),
+                                contentDescription = "Buka daftar ${state.episodeCount} episode",
                                 active = panelTab == PanelTab.EPISODES,
                                 onClick = { panelTab = PanelTab.EPISODES },
                             )
@@ -2361,7 +2373,7 @@ fun PlayerScreen(
                                 GlassButton(
                                     text = "Putar sekarang",
                                     icon = Icons.Rounded.SkipNext,
-                                    onClick = { openEntry(state.index + 1) },
+                                    onClick = { stepEntry(1) },
                                     tint = accent,
                                     height = 48.dp,
                                 )
@@ -2789,6 +2801,8 @@ private fun ColumnScope.EpisodesTab(
     state: PlayerUiState,
     onOpen: (Int) -> Unit,
 ) {
+    val streamMode = state.isStream && state.streamEpisodes.isNotEmpty()
+    val currentIndex = if (streamMode) state.streamIndex else state.index
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2799,7 +2813,7 @@ private fun ColumnScope.EpisodesTab(
             text = "Sebelum",
             icon = Icons.Rounded.SkipPrevious,
             enabled = state.hasPrevious,
-            onClick = { onOpen(state.index - 1) },
+            onClick = { onOpen(currentIndex - 1) },
             height = 48.dp,
             modifier = Modifier.weight(1f),
         )
@@ -2807,55 +2821,98 @@ private fun ColumnScope.EpisodesTab(
             text = "Berikut",
             icon = Icons.Rounded.SkipNext,
             enabled = state.hasNext,
-            onClick = { onOpen(state.index + 1) },
+            onClick = { onOpen(currentIndex + 1) },
             height = 48.dp,
             modifier = Modifier.weight(1f),
         )
     }
     Text(
-        text = "${state.entries.size} episode • ${state.folderLabel}",
+        text = "${state.episodeCount} episode • ${state.folderLabel}",
         color = TextSecondary,
         style = MaterialTheme.typography.labelSmall,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     )
     LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
-        itemsIndexed(state.entries, key = { _, entry -> entry.fileName }) { index, entry ->
-            val current = index == state.index
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpen(index) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${index + 1}",
-                    color = if (current) playerAccent else TextMuted,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.width(28.dp),
-                )
-                Column(Modifier.weight(1f)) {
+        if (streamMode) {
+            itemsIndexed(state.streamEpisodes, key = { _, episode -> episode.url }) { index, episode ->
+                val current = index == currentIndex
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpen(index) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = entry.title,
-                        color = TextPrimary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        text = episode.number.toString(),
+                        color = if (current) playerAccent else TextMuted,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.width(28.dp),
                     )
-                    Text(
-                        text = if (current) "Sedang diputar" else formatBytes(entry.size),
-                        color = if (current) playerAccent else TextSecondary,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Episode ${episode.number}",
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (current) "Sedang diputar" else "Streaming",
+                            color = if (current) playerAccent else TextSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    if (current) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = playerAccent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
-                if (current) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = playerAccent,
-                        modifier = Modifier.size(18.dp),
+            }
+        } else {
+            itemsIndexed(state.entries, key = { _, entry -> entry.fileName }) { index, entry ->
+                val current = index == currentIndex
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpen(index) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${index + 1}",
+                        color = if (current) playerAccent else TextMuted,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.width(28.dp),
                     )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = entry.title,
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (current) "Sedang diputar" else formatBytes(entry.size),
+                            color = if (current) playerAccent else TextSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    if (current) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = playerAccent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }

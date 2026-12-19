@@ -49,6 +49,13 @@ class SourceSiteRepository @Inject constructor(
             samehadaku.loadDownloadLinks(episodeUrl)
         }
 
+    override suspend fun loadStreamPlaylist(episodeUrl: String): List<app.samehadaku.dl.domain.model.Episode> =
+        if (KuramanimeUrls.isKuramanimeUrl(episodeUrl)) {
+            kuramanime.loadStreamPlaylist(episodeUrl)
+        } else {
+            samehadaku.loadStreamPlaylist(episodeUrl)
+        }
+
     override suspend fun loadStreamSource(episodeUrl: String): StreamSource? =
         if (KuramanimeUrls.isKuramanimeUrl(episodeUrl)) {
             kuramanime.loadStreamSource(episodeUrl)
