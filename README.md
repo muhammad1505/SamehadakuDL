@@ -1487,6 +1487,18 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - **Pengingat Saweria lebih jelas**: kata-kata diperbarui dan tombol aksinya
   kini berlabel “Support”.
 
+## Rilis 2.7.78
+
+- **Panel playlist streaming menampilkan episode**: tombol episode di pemutar
+  streaming kini membuka daftar episode, bukan menu server. Bila daftar episode
+  belum tersedia, muncul keterangan yang jelas.
+- **Token dan domain Kuramanime mengikuti situs**: aplikasi mencari alamat aktif
+  situs lalu memakai token serta alamat tersebut untuk unduhan dan streaming,
+  sehingga perubahan domain di situs tidak langsung memutus tautan episode.
+- **Logo di halaman Tentang tidak berkedip**: lambang brand kini tampil diam.
+- **Tombol langganan sejajar**: “Cek episode” dan “Hapus semua” sekarang berada
+  dalam satu baris di bagian atas layar Langganan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
