@@ -6,10 +6,10 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 
 /**
- * Kuramanime's `/schedule` page lists ongoing anime as small poster cards inside
- * `#animeList`. Each card carries the title, the poster (`data-setbg`), the next
- * episode number and a line such as `Senin (04:39 WIB)`; anime without a fixed day
- * say `Tidak Tentu`. The page is paginated, so callers read several pages.
+ * Kuramanime's `/schedule` page lists ongoing anime as poster cards inside
+ * `#animeList`. Current cards use `.product__item`; older mirrors use
+ * `.product__sidebar__view__item`. Both include the title, poster, next episode,
+ * and estimated release day/time. The page is paginated, so callers read several pages.
  */
 object KuramanimeScheduleParser {
 
@@ -19,20 +19,30 @@ object KuramanimeScheduleParser {
 
     fun parse(html: String, pageUrl: String): List<ReleaseScheduleItem> {
         val document = Jsoup.parse(html, pageUrl)
-        return document.select("#animeList .product__sidebar__view__item")
+        return document.select(
+            "#animeList .product__item, #animeList .product__sidebar__view__item",
+        )
             .mapNotNull { card -> parseCard(card, pageUrl) }
     }
 
     private fun parseCard(card: Element, pageUrl: String): ReleaseScheduleItem? {
-        val anchor = card.parents().firstOrNull { parent ->
-            parent.tagName() == "a" && parent.hasAttr("href")
-        } ?: card.parent() ?: return null
-        val title = card.selectFirst(".sidebar-title-h5")?.text()?.clean().orEmpty()
+        val anchor = card.selectFirst("a[href*='/anime/']")
+            ?: card.parents().firstOrNull { parent ->
+                parent.tagName() == "a" && parent.hasAttr("href")
+            }
+            ?: return null
+        val titleElement = card.selectFirst(
+            ".sidebar-title-h5, .product__item__text h5 a, .product__item__text h5, h5 a",
+        )
+        val title = titleElement?.attr("title").orEmpty().ifBlank {
+            titleElement?.text().orEmpty()
+        }.clean()
         if (title.isBlank()) return null
 
         val href = anchor.attr("href").takeIf(String::isNotBlank)
             ?.let { UrlUtils.resolve(pageUrl, it) }
-        val info = card.selectFirst(".view span")?.text()?.clean().orEmpty()
+        val info = card.select(".view span, .view-end span[class*=actual-schedule-info]")
+            .joinToString(" ") { it.text().clean() }
         val day = DAY_NAMES.firstOrNull { info.contains(it, ignoreCase = true) }
             ?: "Tidak Tentu"
         val time = TIME_REGEX.find(info)?.value
@@ -40,8 +50,14 @@ object KuramanimeScheduleParser {
             ?.text()
             ?.let { EPISODE_REGEX.find(it)?.groupValues?.getOrNull(1) }
             ?.let { "Ep $it" }
-        val cover = card.attr("data-setbg").takeIf(String::isNotBlank)
+        val coverUrl = card.attr("data-setbg").ifBlank {
+            card.selectFirst("[data-setbg]")?.attr("data-setbg").orEmpty()
+        }
+        val cover = coverUrl.takeIf(String::isNotBlank)
             ?.let { UrlUtils.resolve(pageUrl, it) }
+        val rating = card.selectFirst(".score, .rating, .ep:has(.fa-star)")?.text()
+            ?.let { RATING_REGEX.find(it)?.groupValues?.getOrNull(1) }
+            ?.replace(',', '.')
         val status = when {
             info.contains("libur", ignoreCase = true) -> "Libur"
             info.contains("delay", ignoreCase = true) ||
@@ -56,6 +72,7 @@ object KuramanimeScheduleParser {
             status = status,
             url = href,
             coverUrl = cover,
+            rating = rating,
         )
     }
 
@@ -63,4 +80,5 @@ object KuramanimeScheduleParser {
 
     private val TIME_REGEX = Regex("\\b(?:[01]?\\d|2[0-3])[:.]\\d{2}\\b")
     private val EPISODE_REGEX = Regex("(\\d+)")
+    private val RATING_REGEX = Regex("\\b([0-9]{1,2}[.,][0-9]{1,2})\\b")
 }

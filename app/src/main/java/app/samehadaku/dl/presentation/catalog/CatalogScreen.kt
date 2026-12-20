@@ -91,7 +91,7 @@ fun CatalogScreen(
     ScreenScaffold(
         topBar = {
             ScreenTopBar(
-                title = state.mode.heading,
+                title = "Daftar Anime",
                 subtitle = state.mode.description,
                 onBack = onBack,
                 actions = {
@@ -133,6 +133,15 @@ fun CatalogScreen(
                         onClick = { viewModel.selectSource(source) },
                     )
                 }
+            }
+
+            if (visibleItems.isNotEmpty()) {
+                Text(
+                    text = "${visibleItems.size} anime ditampilkan",
+                    color = TextMuted,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
             }
 
             when {

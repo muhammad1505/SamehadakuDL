@@ -41,6 +41,7 @@ data class ReleaseCalendarUiState(
     val site: SourceSite = SourceSite.SAMEHADAKU,
     val feeds: Map<SourceSite, ScheduleFeed> = SourceSite.entries.associateWith { ScheduleFeed() },
     val covers: Map<String, Bitmap?> = emptyMap(),
+    val ratings: Map<String, String> = emptyMap(),
     val subscribedSlugs: Set<String> = emptySet(),
     val favoriteBusyUrl: String? = null,
     val actionNeedsVerification: Boolean = false,
@@ -82,6 +83,7 @@ class ReleaseCalendarViewModel @Inject constructor(
 
     /** Covers already being fetched, so a recomposition cannot start duplicates. */
     private val coverRequests = ConcurrentHashMap.newKeySet<String>()
+    private val ratingAttempts = ConcurrentHashMap.newKeySet<String>()
 
     /** Main-thread bookkeeping that stops double taps from refreshing twice. */
     private val loadingSites = mutableSetOf<SourceSite>()
@@ -129,6 +131,7 @@ class ReleaseCalendarViewModel @Inject constructor(
 
     fun load(site: SourceSite = _state.value.site) {
         if (!loadingSites.add(site)) return
+        if (site == SourceSite.KURAMANIME) ratingAttempts.clear()
         updateFeed(site) {
             it.copy(loading = true, error = null, needsVerification = false)
         }
@@ -229,6 +232,25 @@ class ReleaseCalendarViewModel @Inject constructor(
 
     fun dismissMessage() {
         _state.update { it.copy(message = null) }
+    }
+
+    /** Loads Kuramanime scores only as their rows enter the visible calendar list. */
+    fun loadRating(item: ReleaseScheduleItem) {
+        val url = item.url?.takeIf(String::isNotBlank) ?: return
+        if (item.rating?.isNotBlank() == true) return
+        if (SourceSite.fromUrl(url) != SourceSite.KURAMANIME) return
+        val key = releaseScheduleKey(item)
+        if (!ratingAttempts.add(key)) return
+
+        viewModelScope.launch {
+            val rating = kuramanime.loadAnimeDetail(url)
+                ?.rating
+                ?.takeIf(String::isNotBlank)
+                ?: return@launch
+            _state.update { current ->
+                current.copy(ratings = current.ratings + (key to rating))
+            }
+        }
     }
 
     private fun updateFeed(site: SourceSite, transform: (ScheduleFeed) -> ScheduleFeed) {

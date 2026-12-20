@@ -316,10 +316,13 @@ private fun ScheduleRowSlot(
 ) {
     val key = releaseScheduleKey(item)
     val slug = item.url?.let { UrlUtils.lastPathSegment(it) }
+    LaunchedEffect(item.url, item.rating) {
+        viewModel.loadRating(item)
+    }
     ScheduleRow(
         item = item,
         cover = state.covers[key],
-        rating = item.rating,
+        rating = state.ratings[key] ?: item.rating,
         favorite = slug != null && slug in state.subscribedSlugs,
         busy = state.favoriteBusyUrl != null && state.favoriteBusyUrl == item.url,
         onOpen = item.url?.let { { viewModel.openDetail(item) } },

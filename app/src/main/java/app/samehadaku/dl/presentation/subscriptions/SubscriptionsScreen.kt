@@ -712,9 +712,8 @@ fun SubscriptionsScreen(
                 EmptyState(
                     icon = Icons.Rounded.Bookmark,
                     title = "Belum ada langganan",
-                    message = "Ikuti anime yang sedang kamu tonton. Aplikasi mengingat " +
-                        "episode terakhir, lalu tombol Cek episode mengunduh episode baru " +
-                        "saja — persis seperti mode subscribe di script.",
+                    message = "Tambahkan anime favorit untuk mencatat episode terakhir dan " +
+                        "memeriksa episode baru dari halaman Langganan.",
                 )
                 GradientButton(
                     text = "Tambah langganan",
@@ -727,7 +726,7 @@ fun SubscriptionsScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 GlassButton(
-                    text = "Impor dari script (SaKura_subs.json)",
+                    text = "Impor langganan",
                     onClick = ::pickImportFile,
                     icon = Icons.Rounded.FileDownload,
                     modifier = Modifier.fillMaxWidth(),
