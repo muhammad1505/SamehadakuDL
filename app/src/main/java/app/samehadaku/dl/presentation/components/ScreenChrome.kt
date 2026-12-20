@@ -208,9 +208,9 @@ fun AppBottomBar(
                 .height(76.dp),
         ) {
             val compactHomeSize = when {
-                maxWidth < 340.dp -> 56.dp
-                maxWidth < 400.dp -> 62.dp
-                else -> 68.dp
+                maxWidth < 340.dp -> 48.dp
+                maxWidth < 400.dp -> 52.dp
+                else -> 58.dp
             }
             Box(
                 modifier = Modifier
@@ -314,7 +314,7 @@ private fun NavTabItem(
                 role = Role.Tab,
                 onClick = onClick,
             )
-            .padding(top = 13.dp)
+            .padding(top = 8.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -324,7 +324,7 @@ private fun NavTabItem(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 38.dp, height = 28.dp)
+                .size(width = 34.dp, height = 24.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(
                     if (selected) BrandPrimary.copy(alpha = 0.18f) else Color.Transparent,
@@ -335,15 +335,15 @@ private fun NavTabItem(
                 imageVector = tab.icon,
                 contentDescription = tab.label,
                 tint = tint,
-                modifier = Modifier.size(if (selected) 22.dp else 23.dp),
+                modifier = Modifier.size(if (selected) 20.dp else 19.dp),
             )
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = tab.label,
             color = tint,
-            fontSize = 12.sp,
-            lineHeight = 14.sp,
+            fontSize = 10.sp,
+            lineHeight = 10.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false,
@@ -375,7 +375,7 @@ private fun CenterTabItem(
                 role = Role.Tab,
                 onClick = onClick,
             )
-            .padding(top = 13.dp),
+            .padding(top = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -443,21 +443,21 @@ private fun CenterTabItem(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    BrandMark(size = 30.dp, glow = false)
-                    Spacer(Modifier.height(1.dp))
+                    BrandMark(size = 23.dp, glow = false)
+                    Spacer(Modifier.height(0.dp))
                     Text(
                         text = AppTab.QUEUE.label,
                         color = Color.White,
-                        fontSize = 11.sp,
-                        lineHeight = 12.sp,
+                        fontSize = 9.sp,
+                        lineHeight = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false,
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     Box(
                         modifier = Modifier
-                            .width(22.dp)
+                            .width(18.dp)
                             .height(2.dp)
                             .clip(RoundedCornerShape(50))
                             .background(
