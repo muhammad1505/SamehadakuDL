@@ -1541,6 +1541,21 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   sementara untuk memastikan peringatan Google Play Protect bukan berasal dari
   perubahan tersebut.
 
+## Rilis 2.7.83
+
+- **Beranda dan Lanjut Nonton lebih rapi**: kartu lebih ringkas, judul anime
+  tampil lebih mudah dibaca, dan Rilis hari ini menggabungkan Samehadaku serta
+  Kuramanime tanpa menampilkan judul yang sama dua kali.
+- **Navigasi bawah tetap lima menu** dengan tampilan compact. Daftar penuh
+  Lanjut Nonton bisa dibuka lewat Lihat Semua di Beranda.
+- **Daftar anime dan Langganan lebih jelas**: katalog menunjukkan jumlah anime
+  yang tampil, sementara halaman Langganan kosong menyediakan aksi tambah dan
+  impor yang lebih ringkas.
+- **Rating tampil pada jadwal Kuramanime** bersama info rilis; data diambil saat
+  baris jadwal terlihat.
+- **Pembaruan aplikasi dibuka dari halaman rilis GitHub** dan pemasangannya
+  dilanjutkan oleh Android.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
