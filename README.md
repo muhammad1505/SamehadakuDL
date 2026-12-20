@@ -8,7 +8,8 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 ## Fitur
 
 - Beranda bergaya katalog dengan aksi cepat, **Anime Terbaru**, **Anime Populer**
-  dari Samehadaku dan Kuramanime, kartu **Lanjut Nonton** dari unduhan terakhir,
+  dari Samehadaku dan Kuramanime, kartu **Lanjut Nonton** per judul anime dari
+  riwayat tontonan terakhir,
   poster anime, dan progres unduhan yang sedang berjalan.
 - Deteksi episode dari URL daftar anime maupun episode tunggal, untuk Samehadaku
   dan Kuramanime.

@@ -75,7 +75,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samehadaku.dl.R
 import app.samehadaku.dl.core.Names
-import app.samehadaku.dl.data.playback.PlaybackProgress
+import app.samehadaku.dl.data.playback.ContinueWatchingItem
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.CatalogMode
 import app.samehadaku.dl.domain.model.DownloadState
@@ -180,15 +180,15 @@ fun HomeScreen(
                         onSettings = { onTabSelected(AppTab.SETTINGS) },
                     )
 
-                    state.continueWatching?.let { progress ->
+                    if (state.continueWatching.isNotEmpty()) {
                         ContinueWatchingSection(
-                            progress = progress,
-                            cover = state.continueCover,
-                            onOpen = {
-                                if (progress.isStream) {
-                                    onPlayStream(progress.episodeUrl)
+                            items = state.continueWatching,
+                            covers = state.continueCovers,
+                            onOpen = { item ->
+                                if (item.isStream) {
+                                    onPlayStream(item.progress.episodeUrl)
                                 } else {
-                                    onPlay(progress.folderName, progress.fileName)
+                                    onPlay(item.progress.folderName, item.progress.fileName)
                                 }
                             },
                             onSeeAll = { onTabSelected(AppTab.COLLECTIONS) },
@@ -611,9 +611,9 @@ private fun QuickAction(
 
 @Composable
 private fun ContinueWatchingSection(
-    progress: PlaybackProgress,
-    cover: Bitmap?,
-    onOpen: () -> Unit,
+    items: List<ContinueWatchingItem>,
+    covers: Map<String, Bitmap?>,
+    onOpen: (ContinueWatchingItem) -> Unit,
     onSeeAll: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -623,151 +623,140 @@ private fun ContinueWatchingSection(
             action = "Lihat Semua",
             onAction = onSeeAll,
         )
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .pressable(
-                    role = Role.Button,
-                    pressedScale = 0.985f,
-                    onClick = onOpen,
-                ),
-            shape = RoundedCornerShape(18.dp),
-            contentPadding = PaddingValues(7.dp),
-            highlighted = true,
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(end = 2.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 72.dp, height = 58.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(BrandPrimary.copy(alpha = 0.5f), BrandPink.copy(alpha = 0.35f)),
-                            ),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (cover != null) {
-                        Image(
-                            bitmap = cover.asImageBitmap(),
-                            contentDescription = "Cover ${progress.title.ifBlank { progress.folderName }}",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Movie,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color.Transparent, Ink.copy(alpha = 0.30f)),
-                                ),
-                            ),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = if (progress.isStream && progress.title.isNotBlank()) {
-                            progress.title
-                        } else {
-                            watchedTitle(progress.fileName, progress.folderName)
-                        },
-                        color = TextPrimary,
-                        fontSize = 11.5.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = if (progress.isStream) "Streaming" else progress.folderName,
-                        color = TextSecondary,
-                        fontSize = 9.5.sp,
-                        lineHeight = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(1.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress.fraction.coerceAtLeast(0.03f))
-                                .fillMaxHeight()
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.horizontalGradient(listOf(BrandPrimary, BrandPink)),
-                                ),
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Berhenti di ${clock(progress.positionMs)}",
-                            color = BrandMint,
-                            fontSize = 9.sp,
-                            lineHeight = 11.sp,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = if (progress.durationMs > 0L) {
-                                "${(progress.fraction * 100).toInt()}%"
-                            } else {
-                                "Lanjutkan"
-                            },
-                            color = TextPrimary,
-                            fontSize = 9.5.sp,
-                            lineHeight = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(listOf(BrandPink, BrandPrimary)),
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.34f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Putar episode",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+            items(items, key = { it.key }) { item ->
+                ContinueWatchingCard(
+                    item = item,
+                    cover = covers[item.key],
+                    onClick = { onOpen(item) },
+                )
             }
         }
     }
 }
 
-/** `<episode-slug>_MKV_1080p.mkv` (or a plain name) shown as a readable title. */
-private fun watchedTitle(fileName: String, folderName: String): String {
-    val base = fileName.substringBeforeLast('.')
-    val parts = base.split('_')
-    val withoutQuality = if (parts.size >= 3) parts.dropLast(2).joinToString("_") else base
-    val title = Names.fromSlug(withoutQuality.ifBlank { base })
-    return title.takeIf { it.isNotBlank() && it != "Anime" } ?: folderName
+@Composable
+private fun ContinueWatchingCard(
+    item: ContinueWatchingItem,
+    cover: Bitmap?,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(136.dp)
+            .pressable(
+                role = Role.Button,
+                pressedScale = 0.96f,
+                onClick = onClick,
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(80.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(BrandPrimary.copy(alpha = 0.5f), BrandPink.copy(alpha = 0.35f)),
+                    ),
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)),
+        ) {
+            if (cover != null) {
+                Image(
+                    bitmap = cover.asImageBitmap(),
+                    contentDescription = "Cover ${item.title}",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Movie,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(22.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Ink.copy(alpha = 0.86f)),
+                        ),
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
+                    .clip(CircleShape)
+                    .background(BrandPink.copy(alpha = 0.86f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = "Putar episode",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(Color.White.copy(alpha = 0.16f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(item.fraction.coerceAtLeast(0.03f))
+                        .fillMaxHeight()
+                        .background(Brush.horizontalGradient(listOf(BrandPrimary, BrandPink))),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = item.title,
+            color = TextPrimary,
+            fontSize = 10.5.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "${item.episodeLabel} • ${clock(item.positionMs)}",
+                color = BrandMint,
+                fontSize = 8.5.sp,
+                lineHeight = 11.sp,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (item.durationMs > 0L) {
+                    "${(item.fraction * 100).toInt()}%"
+                } else {
+                    "Lanjut"
+                },
+                color = TextSecondary,
+                fontSize = 8.5.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
 }
 
 /** `754000` -> `12:34`, `3723000` -> `1:02:03`. */

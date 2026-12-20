@@ -10,6 +10,8 @@ import app.samehadaku.dl.core.SiteMirrors
 import app.samehadaku.dl.core.StreamTitles
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.download.DownloadQueue
+import app.samehadaku.dl.data.playback.ContinueWatchingItem
+import app.samehadaku.dl.data.playback.ContinueWatchingPolicy
 import app.samehadaku.dl.data.playback.PlaybackPositionStore
 import app.samehadaku.dl.data.playback.PlaybackProgress
 import app.samehadaku.dl.data.network.CloudflareSession
@@ -47,9 +49,9 @@ data class HomeUiState(
     val catalogLoading: Boolean = true,
     val catalogError: String? = null,
     val activeDownload: DownloadTask? = null,
-    /** Last episode the player actually stopped in, not the newest download. */
-    val continueWatching: PlaybackProgress? = null,
-    val continueCover: Bitmap? = null,
+    /** One row per anime, newest stopped episode first; not the newest download. */
+    val continueWatching: List<ContinueWatchingItem> = emptyList(),
+    val continueCovers: Map<String, Bitmap?> = emptyMap(),
 )
 
 sealed interface HomeEvent {
@@ -79,7 +81,7 @@ class HomeViewModel @Inject constructor(
     val events = _events.receiveAsFlow()
 
     private var catalogGeneration = 0
-    private var continueCoverName: String? = null
+    private val continueCoverRequests = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
@@ -101,49 +103,61 @@ class HomeViewModel @Inject constructor(
             }
         }
         // "Lanjut Nonton" follows the real watch history collected by the player, so a
-        // freshly downloaded episode never replaces the one being watched.
+        // freshly downloaded episode never replaces the one being watched. Episodes
+        // are grouped per anime title, newest first.
         viewModelScope.launch {
             positions.recent().collect { history ->
-                val stored = history.firstOrNull { it.positionMs > 0L }
-                val entry = stored?.let { progress ->
-                    // Older builds could only read the last URL segment, so a
-                    // Kuramanime episode was stored as "24". Deriving the title
-                    // again from the page URL repairs the card without a rewatch.
+                // Older builds could only read the last URL segment, so a
+                // Kuramanime episode was stored as "24". Deriving the title
+                // again from the page URL repairs the row without a rewatch.
+                val repaired = history.map { progress ->
                     if (progress.isStream) {
                         progress.copy(title = StreamTitles.of(progress.episodeUrl, progress.title))
                     } else {
                         progress
                     }
                 }
-                _state.update { it.copy(continueWatching = entry) }
-                val coverKey = entry?.let { progress ->
-                    if (progress.isStream) {
-                        if (KuramanimeUrls.isKuramanimeUrl(progress.episodeUrl)) {
-                            "page:${progress.episodeUrl}"
-                        } else {
-                            // The episode URL knows the anime page; its title carries the
-                            // episode number, which no `/anime/` page answers for.
-                            val slug = SiteMirrors.episodeRef(progress.episodeUrl)?.animeSlug
-                                ?: Names.toSlug(progress.title)
-                            slug.takeIf { it.isNotBlank() }?.let { "slug:$it" }
-                        }
-                    } else {
-                        Names.toSlug(progress.folderName)
-                            .takeIf { it.isNotBlank() }
-                            ?.let { "slug:$it" }
-                    }
+                val items = ContinueWatchingPolicy.items(repaired)
+                val keys = items.map { it.key }.toSet()
+                _state.update { current ->
+                    current.copy(
+                        continueWatching = items,
+                        continueCovers = current.continueCovers.filterKeys { it in keys },
+                    )
                 }
-                if (!coverKey.isNullOrBlank() && coverKey != continueCoverName) {
-                    continueCoverName = coverKey
-                    val cover = if (entry?.isStream == true &&
-                        KuramanimeUrls.isKuramanimeUrl(entry.episodeUrl)
+                items.forEach { item ->
+                    if (item.key in _state.value.continueCovers ||
+                        !continueCoverRequests.add(item.key)
                     ) {
-                        coverRepository.loadPageCover(entry.episodeUrl)
-                    } else {
-                        coverRepository.load(coverKey.substringAfter(':'))
+                        return@forEach
                     }
-                    if (continueCoverName == coverKey) {
-                        _state.update { it.copy(continueCover = cover) }
+                    viewModelScope.launch {
+                        runCatching { loadContinueCover(item.progress) }
+                            .onSuccess { cover ->
+                                _state.update { current ->
+                                    if (current.continueWatching.none { it.key == item.key }) {
+                                        current
+                                    } else {
+                                        current.copy(
+                                            continueCovers = current.continueCovers +
+                                                (item.key to cover),
+                                        )
+                                    }
+                                }
+                            }
+                            .onFailure {
+                                _state.update { current ->
+                                    if (current.continueWatching.none { it.key == item.key }) {
+                                        current
+                                    } else {
+                                        current.copy(
+                                            continueCovers = current.continueCovers +
+                                                (item.key to null),
+                                        )
+                                    }
+                                }
+                            }
+                        continueCoverRequests.remove(item.key)
                     }
                 }
             }
@@ -160,6 +174,21 @@ class HomeViewModel @Inject constructor(
                 .ifBlank { null }
             _state.update { it.copy(announcement = announcement) }
         }
+    }
+
+    private suspend fun loadContinueCover(progress: PlaybackProgress): Bitmap? {
+        if (progress.isStream) {
+            return if (KuramanimeUrls.isKuramanimeUrl(progress.episodeUrl)) {
+                coverRepository.loadPageCover(progress.episodeUrl)
+            } else {
+                // The episode URL knows the anime page; its title carries the
+                // episode number, which no `/anime/` page answers for.
+                val slug = SiteMirrors.episodeRef(progress.episodeUrl)?.animeSlug
+                    ?: Names.toSlug(progress.title)
+                coverRepository.load(slug)
+            }
+        }
+        return coverRepository.load(Names.toSlug(progress.folderName))
     }
 
     fun refreshCatalog() = loadCatalog()
