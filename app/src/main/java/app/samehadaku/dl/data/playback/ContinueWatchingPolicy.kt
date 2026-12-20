@@ -1,9 +1,11 @@
 package app.samehadaku.dl.data.playback
 
+import app.samehadaku.dl.core.EpisodeFiles
 import app.samehadaku.dl.core.KuramanimeUrls
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SiteMirrors
 import app.samehadaku.dl.core.StreamTitles
+import app.samehadaku.dl.domain.model.Episode
 
 /**
  * One anime row in "Lanjut Nonton": the most recent episode the user stopped in.
@@ -72,19 +74,65 @@ object ContinueWatchingPolicy {
         return progress.folderName.trim().ifBlank { Names.fromSlug(progress.fileName) }
     }
 
+    /** Episode number for a download or stream; null when the name or URL has none. */
+    fun episodeNumber(progress: PlaybackProgress): Int? {
+        if (progress.isStream) {
+            return streamEpisodeNumber(progress.episodeUrl)
+                ?: EPISODE_IN_TITLE.find(progress.title)?.groupValues?.get(1)?.toIntOrNull()
+        }
+        return episodeNumberOf(progress.fileName)
+    }
+
     /** `Episode 12` from the file name or episode URL; `Lanjutkan` when unknown. */
     fun episodeLabel(progress: PlaybackProgress): String {
-        if (progress.isStream) {
-            val number = streamEpisodeNumber(progress.episodeUrl)
-                ?: EPISODE_IN_TITLE.find(progress.title)?.groupValues?.get(1)?.toIntOrNull()
-            return if (number != null) "Episode $number" else "Streaming"
-        }
+        episodeNumber(progress)?.let { number -> return "Episode $number" }
+        if (progress.isStream) return "Streaming"
         val base = progress.fileName.substringBeforeLast('.')
-        val number = FILE_EPISODE.find(base)?.groupValues?.get(1)?.toIntOrNull()
-        if (number != null) return "Episode $number"
         return FILE_QUALITY.find(base)?.let { match ->
             "${match.groupValues[1]} ${match.groupValues[2]}"
         } ?: "Lanjutkan"
+    }
+
+    /** Episode number from an app download file name; null for old names without one. */
+    fun episodeNumberOf(fileName: String): Int? {
+        val base = fileName.substringBeforeLast('.')
+        return FILE_EPISODE.find(base)?.groupValues?.get(1)?.toIntOrNull()
+    }
+
+    /**
+     * Next video file in the same anime folder after [currentFileName]. The nearest
+     * higher episode wins, so a missing episode in between still moves forward.
+     */
+    fun nextDownloadFile(files: List<String>, currentFileName: String): String? {
+        val current = episodeNumberOf(currentFileName) ?: return null
+        return files.asSequence()
+            .filter { name -> name != currentFileName && EpisodeFiles.isVideo(name) }
+            .mapNotNull { name ->
+                episodeNumberOf(name)
+                    ?.takeIf { number -> number > current }
+                    ?.let { number -> number to name }
+            }
+            .minByOrNull { it.first }
+            ?.second
+    }
+
+    /**
+     * Episode after [currentUrl] in a series playlist. Matches the URL first;
+     * when the site returns a different URL shape, falls back to the episode
+     * number parsed from the watched URL.
+     */
+    fun nextStreamUrl(episodes: List<Episode>, currentUrl: String): String? {
+        if (episodes.isEmpty() || currentUrl.isBlank()) return null
+        val normalized = UrlUtils.normalizeUrl(currentUrl)
+        val index = episodes.indexOfFirst { episode ->
+            UrlUtils.normalizeUrl(episode.url) == normalized
+        }
+        if (index >= 0) return episodes.getOrNull(index + 1)?.url
+        val current = streamEpisodeNumber(currentUrl) ?: return null
+        return episodes
+            .filter { episode -> episode.number > current }
+            .minByOrNull { episode -> episode.number }
+            ?.url
     }
 
     private fun streamAnimeSlug(url: String): String? {

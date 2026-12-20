@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -85,6 +86,14 @@ fun ContinueWatchingScreen(
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message -> snackbar.showSnackbar(message) }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is ContinueWatchingEvent.PlayFile -> onPlay(event.folderName, event.fileName)
+                is ContinueWatchingEvent.PlayStream -> onPlayStream(event.episodeUrl)
+            }
+        }
     }
 
     if (confirmClear) {
@@ -191,6 +200,7 @@ fun ContinueWatchingScreen(
                     ContinueWatchingRow(
                         item = item,
                         cover = state.covers[item.key],
+                        busy = state.busyKey == item.key,
                         onOpen = {
                             if (item.isStream) {
                                 onPlayStream(item.progress.episodeUrl)
@@ -198,6 +208,7 @@ fun ContinueWatchingScreen(
                                 onPlay(item.progress.folderName, item.progress.fileName)
                             }
                         },
+                        onNext = { viewModel.playNext(item) },
                         onRemove = { viewModel.remove(item) },
                     )
                 }
@@ -210,7 +221,9 @@ fun ContinueWatchingScreen(
 private fun ContinueWatchingRow(
     item: ContinueWatchingItem,
     cover: Bitmap?,
+    busy: Boolean,
     onOpen: () -> Unit,
+    onNext: () -> Unit,
     onRemove: () -> Unit,
 ) {
     GlassCard(
@@ -331,22 +344,51 @@ private fun ContinueWatchingRow(
                     )
                 }
                 Spacer(Modifier.height(2.dp))
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .pressable(
-                            role = Role.Button,
-                            pressedScale = 0.90f,
-                            onClick = onRemove,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Hapus ${item.title} dari Lanjut Nonton",
-                        tint = Danger.copy(alpha = 0.85f),
-                        modifier = Modifier.size(18.dp),
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .pressable(
+                                enabled = !busy,
+                                role = Role.Button,
+                                pressedScale = 0.90f,
+                                onClick = onNext,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (busy) {
+                            CircularProgressIndicator(
+                                color = BrandMint,
+                                trackColor = Color.White.copy(alpha = 0.10f),
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = "Episode berikutnya ${item.title}",
+                                tint = BrandMint,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .pressable(
+                                role = Role.Button,
+                                pressedScale = 0.90f,
+                                onClick = onRemove,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Hapus ${item.title} dari Lanjut Nonton",
+                            tint = Danger.copy(alpha = 0.85f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }

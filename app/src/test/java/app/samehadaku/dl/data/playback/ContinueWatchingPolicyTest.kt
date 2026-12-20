@@ -1,6 +1,8 @@
 package app.samehadaku.dl.data.playback
 
+import app.samehadaku.dl.domain.model.Episode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -120,5 +122,60 @@ class ContinueWatchingPolicyTest {
         val rows = ContinueWatchingPolicy.items(history, limit = 5)
         assertEquals(5, rows.size)
         assertEquals("Anime 12", rows.first().title)
+    }
+
+    @Test
+    fun `next download file picks the nearest higher episode`() {
+        val files = listOf(
+            "Blue Lock Episode 4.mkv",
+            "Blue Lock Episode 5.mkv",
+            "Blue Lock Episode 7.mp4",
+            "catatan.txt",
+        )
+        assertEquals(
+            "Blue Lock Episode 5.mkv",
+            ContinueWatchingPolicy.nextDownloadFile(files, "Blue Lock Episode 4.mkv"),
+        )
+        assertEquals(
+            "Blue Lock Episode 7.mp4",
+            ContinueWatchingPolicy.nextDownloadFile(files, "Blue Lock Episode 5.mkv"),
+        )
+        assertNull(ContinueWatchingPolicy.nextDownloadFile(files, "Blue Lock Episode 7.mp4"))
+        assertNull(ContinueWatchingPolicy.nextDownloadFile(files, "tanpa-nomor.mkv"))
+    }
+
+    @Test
+    fun `next stream url follows the playlist order`() {
+        val episodes = listOf(
+            Episode(number = 4, url = "https://samehadaku.how/blue-lock-episode-4/", slug = ""),
+            Episode(number = 5, url = "https://samehadaku.how/blue-lock-episode-5/", slug = ""),
+        )
+        assertEquals(
+            "https://samehadaku.how/blue-lock-episode-5/",
+            ContinueWatchingPolicy.nextStreamUrl(
+                episodes,
+                "https://samehadaku.how/blue-lock-episode-4",
+            ),
+        )
+        assertNull(
+            ContinueWatchingPolicy.nextStreamUrl(
+                episodes,
+                "https://samehadaku.how/blue-lock-episode-5/",
+            ),
+        )
+    }
+
+    @Test
+    fun `next stream url falls back to the episode number`() {
+        val episodes = listOf(
+            Episode(number = 11, url = "https://samehadaku.how/slug-episode-11/", slug = ""),
+        )
+        assertEquals(
+            "https://samehadaku.how/slug-episode-11/",
+            ContinueWatchingPolicy.nextStreamUrl(
+                episodes,
+                "https://mirror.how/slug-episode-10/",
+            ),
+        )
     }
 }
