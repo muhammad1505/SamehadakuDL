@@ -67,12 +67,24 @@ object ContinueWatchingPolicy {
                     .takeIf { it.isNotBlank() && it != "Anime" }
                     ?.let { return it }
             }
-            val fallback = StreamTitles.of(progress.episodeUrl, progress.title)
-                .replace(EPISODE_SUFFIX, "")
-                .trim()
+            val fallback = readableTitle(
+                StreamTitles.of(progress.episodeUrl, progress.title)
+                    .replace(EPISODE_SUFFIX, "")
+                    .trim(),
+            )
             return fallback.ifBlank { "Streaming" }
         }
-        return progress.folderName.trim().ifBlank { Names.fromSlug(progress.fileName) }
+        val raw = progress.folderName.trim().ifBlank { Names.fromSlug(progress.fileName) }
+        return readableTitle(raw)
+    }
+
+    /** Converts slug-like download folder names into readable anime titles. */
+    private fun readableTitle(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return trimmed
+        val looksLikeSlug = trimmed.any { it == '-' || it == '_' } ||
+            trimmed.none { char -> char.isUpperCase() }
+        return if (looksLikeSlug) Names.fromSlug(trimmed) else trimmed
     }
 
     /** Episode number for a download or stream; null when the name or URL has none. */

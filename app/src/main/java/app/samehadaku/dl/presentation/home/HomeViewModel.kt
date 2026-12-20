@@ -17,6 +17,7 @@ import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.notifications.NotificationRepository
 import app.samehadaku.dl.data.repository.AnimeCoverRepository
 import app.samehadaku.dl.data.repository.CatalogRepository
+import app.samehadaku.dl.data.repository.KuramanimeRepository
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.CatalogMode
@@ -30,6 +31,8 @@ import app.samehadaku.dl.presentation.util.loadContinueCover
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,6 +79,7 @@ class HomeViewModel @Inject constructor(
     private val queue: DownloadQueue,
     private val positions: PlaybackPositionStore,
     private val scheduleCache: ReleaseScheduleCache,
+    private val kuramanimeRepository: KuramanimeRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -86,6 +90,7 @@ class HomeViewModel @Inject constructor(
 
     private var catalogGeneration = 0
     private val continueCoverRequests = mutableSetOf<String>()
+    private val scheduleBySite = mutableMapOf<SourceSite, List<ReleaseScheduleItem>>()
 
     init {
         viewModelScope.launch {
@@ -172,39 +177,58 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * "Rilis hari ini" starts from the schedule cache, so Beranda stays fast and
-     * offline-friendly. A missing cache is filled from the site once.
+     * "Rilis hari ini" combines both sites and starts from the schedule cache,
+     * so Beranda stays fast and offline-friendly.
      */
     private fun loadTodayReleases() {
         viewModelScope.launch {
-            val cached = runCatching { scheduleCache.read(SourceSite.SAMEHADAKU) }
-                .getOrDefault(emptyList())
-            if (cached.isNotEmpty()) {
-                publishTodayReleases(cached)
-            } else {
-                fetchTodayReleases()
+            var missing = false
+            SourceSite.entries.forEach { site ->
+                val cached = runCatching { scheduleCache.read(site) }
+                    .getOrDefault(emptyList())
+                if (cached.isNotEmpty()) {
+                    scheduleBySite[site] = cached
+                } else {
+                    missing = true
+                }
             }
+            if (scheduleBySite.isNotEmpty()) publishTodayReleases()
+            if (missing) fetchTodayReleases()
         }
     }
 
-    /** Pull-to-refresh asks the site for a fresh schedule. */
+    /** Pull-to-refresh asks both sites for a fresh schedule. */
     fun refreshTodayReleases() {
         fetchTodayReleases()
     }
 
     private fun fetchTodayReleases() {
         viewModelScope.launch {
-            val items = runCatching { siteRepository.loadReleaseSchedule() }
-                .getOrNull()
-                ?: return@launch
-            if (items.isEmpty()) return@launch
-            runCatching { scheduleCache.write(SourceSite.SAMEHADAKU, items) }
-            publishTodayReleases(items)
+            val fetched = coroutineScope {
+                val samehadaku = async {
+                    runCatching { siteRepository.loadReleaseSchedule() }.getOrNull()
+                }
+                val kuramanime = async {
+                    runCatching { kuramanimeRepository.loadReleaseSchedule() }.getOrNull()
+                }
+                listOf(
+                    SourceSite.SAMEHADAKU to samehadaku.await(),
+                    SourceSite.KURAMANIME to kuramanime.await(),
+                )
+            }
+            var changed = false
+            fetched.forEach { (site, items) ->
+                if (items.isNullOrEmpty()) return@forEach
+                scheduleBySite[site] = items
+                changed = true
+                runCatching { scheduleCache.write(site, items) }
+            }
+            if (changed) publishTodayReleases()
         }
     }
 
-    private fun publishTodayReleases(items: List<ReleaseScheduleItem>) {
-        val today = items.filter { item -> ReleaseSchedulePolicy.isToday(item.day) }
+    private fun publishTodayReleases() {
+        val today = ReleaseSchedulePolicy.today(scheduleBySite.values.flatten())
         _state.update { it.copy(todayReleases = today) }
     }
 
