@@ -1530,6 +1530,11 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - **Rilis hari ini dari dua sumber**: jadwal kini digabung dari Samehadaku dan
   Kuramanime, dan judul yang sama hanya tampil sekali.
 
+## Rilis 2.7.81
+
+- **Build ulang 2.7.80**: isi dan perilaku aplikasi sama dengan 2.7.80. Versi
+  ini dibangun ulang agar Google Play Protect memeriksa APK baru.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
