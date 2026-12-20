@@ -1,13 +1,12 @@
 package app.samehadaku.dl.data.update
 
-/** One published release, prepared for the in-app updater. */
+/** One published release, prepared for the update announcement. */
 data class AppRelease(
     val version: String,
     val title: String,
     val notes: List<String>,
-    val apkUrl: String,
+    val releaseUrl: String,
     val apkSize: Long,
-    val checksumsUrl: String?,
 )
 
 /**

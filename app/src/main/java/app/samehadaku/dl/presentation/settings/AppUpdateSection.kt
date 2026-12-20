@@ -24,10 +24,8 @@ import app.samehadaku.dl.presentation.update.UpdateCoordinator
 
 private fun updateStatusLabel(state: UpdateCoordinator.UiState): String = when (state.phase) {
     UpdateCoordinator.Phase.CHECKING -> "Menghubungi server pembaruan…"
-    UpdateCoordinator.Phase.AVAILABLE,
-    UpdateCoordinator.Phase.DOWNLOADING,
-    UpdateCoordinator.Phase.READY,
-    -> "Versi ${state.release?.version ?: "baru"} sedang diproses"
+    UpdateCoordinator.Phase.AVAILABLE ->
+        "Versi ${state.release?.version ?: "baru"} tersedia di GitHub"
 
     UpdateCoordinator.Phase.ERROR -> state.message ?: "Gagal memeriksa pembaruan."
     UpdateCoordinator.Phase.IDLE ->
@@ -41,11 +39,9 @@ private fun updateStatusLabel(state: UpdateCoordinator.UiState): String = when (
 @Composable
 fun AppUpdateSection(viewModel: SettingsViewModel = hiltViewModel()) {
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
-    val busy = updateState.phase == UpdateCoordinator.Phase.CHECKING ||
-        updateState.phase == UpdateCoordinator.Phase.DOWNLOADING
+    val busy = updateState.phase == UpdateCoordinator.Phase.CHECKING
     val actionLabel = when (updateState.phase) {
         UpdateCoordinator.Phase.CHECKING -> "Memeriksa"
-        UpdateCoordinator.Phase.DOWNLOADING -> "Mengunduh"
         else -> "Periksa"
     }
 

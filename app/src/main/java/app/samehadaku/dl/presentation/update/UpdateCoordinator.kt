@@ -5,12 +5,10 @@ import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.update.AppRelease
 import app.samehadaku.dl.data.update.AppVersion
 import app.samehadaku.dl.data.update.UpdateCheckPolicy
-import app.samehadaku.dl.data.update.UpdateDownloader
 import app.samehadaku.dl.data.update.UpdateRepository
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,7 +17,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import timber.log.Timber
 
 /**
  * Single owner of the updater state, shared by the daily launch check and the
@@ -29,19 +26,15 @@ import timber.log.Timber
 @Singleton
 class UpdateCoordinator @Inject constructor(
     private val repository: UpdateRepository,
-    private val downloader: UpdateDownloader,
     private val settings: SettingsRepository,
 ) {
 
-    enum class Phase { IDLE, CHECKING, AVAILABLE, DOWNLOADING, READY, ERROR }
+    enum class Phase { IDLE, CHECKING, AVAILABLE, ERROR }
 
     data class UiState(
         val visible: Boolean = false,
         val phase: Phase = Phase.IDLE,
         val release: AppRelease? = null,
-        val downloadedBytes: Long = 0L,
-        val totalBytes: Long = 0L,
-        val apkPath: String? = null,
         val message: String? = null,
     )
 
@@ -75,39 +68,6 @@ class UpdateCoordinator @Inject constructor(
         scope.launch { check(manual = true) }
     }
 
-    fun download() {
-        val release = _state.value.release ?: return
-        if (_state.value.phase == Phase.DOWNLOADING) return
-        scope.launch {
-            _state.update {
-                it.copy(
-                    phase = Phase.DOWNLOADING,
-                    downloadedBytes = 0L,
-                    totalBytes = release.apkSize,
-                    message = null,
-                )
-            }
-            try {
-                val file = downloader.download(release) { downloaded, total ->
-                    _state.update {
-                        it.copy(downloadedBytes = downloaded, totalBytes = total)
-                    }
-                }
-                _state.update { it.copy(phase = Phase.READY, apkPath = file.absolutePath) }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                Timber.w(error, "Update download failed")
-                _state.update {
-                    it.copy(
-                        phase = Phase.ERROR,
-                        message = error.message ?: "Unduhan gagal. Coba lagi.",
-                    )
-                }
-            }
-        }
-    }
-
     /** "Ingatkan nanti": stop asking for this version until tomorrow. */
     fun remindLater() {
         val release = _state.value.release
@@ -125,23 +85,14 @@ class UpdateCoordinator @Inject constructor(
     }
 
     fun dismiss() {
-        if (_state.value.phase == Phase.DOWNLOADING) return
         _state.update { UiState() }
     }
 
-    /** After a failed download the release is still known, so only retry that step. */
-    fun retry() {
-        val current = _state.value
-        if (current.phase == Phase.ERROR && current.release != null) {
-            download()
-            return
-        }
-        checkNow()
-    }
+    fun retry() = checkNow()
 
     private suspend fun check(manual: Boolean) {
         val current = _state.value
-        if (current.phase == Phase.DOWNLOADING || current.phase == Phase.CHECKING) return
+        if (current.phase == Phase.CHECKING) return
         // Do not close a sheet the user is still reading when a quiet lookup runs.
         if (!manual && current.visible) return
         _state.update {

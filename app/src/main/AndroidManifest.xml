@@ -13,12 +13,6 @@
         after a reboot or an app update; some OEM ROMs drop WorkManager jobs there.
     -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!--
-        In-app updater: the verified release APK is handed to the system package
-        installer. Android still shows its own install confirmation, and the user
-        must allow installs from this app once.
-    -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- ExoPlayer holds a partial wake lock only while audio/video is playing. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!--

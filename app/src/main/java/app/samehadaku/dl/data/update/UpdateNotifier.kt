@@ -30,13 +30,13 @@ class UpdateNotifier @Inject constructor(
     suspend fun notifyUpdateAvailable(release: AppRelease) {
         val title = "Pembaruan ${release.version} tersedia"
         val text = release.notes.firstOrNull()
-            ?: "Ketuk untuk melihat dan mengunduh versi terbaru."
+            ?: "Ketuk untuk membuka rilis terbaru di GitHub."
         val bigText = buildString {
             if (release.notes.isNotEmpty()) {
                 append(release.notes.joinToString("\n") { note -> "• $note" })
                 append("\n\n")
             }
-            append("Ketuk notifikasi ini untuk mengunduh dan memasang APK terbaru.")
+            append("Ketuk notifikasi ini untuk membuka halaman rilis GitHub.")
         }
         inbox.add(
             kind = AppNotificationKind.INFO,
@@ -52,8 +52,7 @@ class UpdateNotifier @Inject constructor(
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_OPEN_ROUTE, MainActivity.ROUTE_SETTINGS)
-            // The dialog asks GitHub again, so tapping the notification answers
-            // with the download sheet instead of an empty settings card.
+            // The dialog asks GitHub again and opens the release page from there.
             putExtra(MainActivity.EXTRA_CHECK_UPDATE, true)
         }
         val pendingIntent = PendingIntent.getActivity(
@@ -85,7 +84,7 @@ class UpdateNotifier @Inject constructor(
             "Pembaruan aplikasi",
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Rilis baru Samehadaku DL yang bisa diunduh langsung dari aplikasi."
+            description = "Pemberitahuan saat rilis baru Samehadaku DL tersedia."
         }
         manager.createNotificationChannel(channel)
     }

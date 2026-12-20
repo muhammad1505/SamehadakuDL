@@ -1,5 +1,7 @@
 package app.samehadaku.dl.presentation.update
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +48,6 @@ import app.samehadaku.dl.presentation.theme.TextMuted
 import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
 import app.samehadaku.dl.presentation.util.formatBytes
-import java.io.File
 
 /** Right-aligned pill actions so every phase of the dialog uses the same shapes. */
 @Composable
@@ -61,44 +61,33 @@ private fun DialogActions(content: @Composable RowScope.() -> Unit) {
 }
 
 /**
- * Announcement card for a new release: what changed, one button to download,
- * one to be reminded tomorrow. Download and install both happen here, so the
- * user never has to find the release page in a browser.
+ * Announcement card for a new release. The release page opens in a browser so
+ * the user downloads the APK and confirms installation outside this app.
  */
 @Composable
 fun UpdateDialog(
     state: UpdateCoordinator.UiState,
-    onDownload: () -> Unit,
     onRemindLater: () -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (!state.visible) return
     val context = LocalContext.current
-    // Read on every recomposition: the switch lives in system settings, so the
-    // label must follow the grant the user just gave without extra state.
-    val canInstall = ApkInstaller.canInstall(context)
-    var installError by remember(state.phase) { mutableStateOf<String?>(null) }
-    val downloading = state.phase == UpdateCoordinator.Phase.DOWNLOADING
+    var openError by remember(state.phase, state.release) { mutableStateOf<String?>(null) }
 
-    fun startInstall() {
-        val file = state.apkPath?.let { path -> File(path) }
-        if (file == null || !file.isFile) {
-            installError = "Berkas pembaruan tidak ditemukan. Unduh ulang."
+    fun openRelease() {
+        val releaseUrl = state.release?.releaseUrl
+        val uri = releaseUrl?.let { Uri.parse(it) }
+        if (uri == null || uri.scheme != "https" || uri.host != "github.com") {
+            openError = "Tautan rilis GitHub tidak valid."
             return
         }
-        if (!ApkInstaller.canInstall(context)) {
-            // The switch lives in system settings; after allowing it the user
-            // returns to this same dialog and the install continues from here.
-            ApkInstaller.openPermissionSettings(context)
-            return
-        }
-        ApkInstaller.install(context, file).onFailure {
-            installError = "Pemasang tidak bisa dibuka. Coba lagi."
-        }
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            .onSuccess { onDismiss() }
+            .onFailure { openError = "Browser tidak bisa membuka halaman rilis." }
     }
 
-    Dialog(onDismissRequest = { if (!downloading) onDismiss() }) {
+    Dialog(onDismissRequest = onDismiss) {
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -152,28 +141,9 @@ fun UpdateDialog(
                     }
 
                     UpdateCoordinator.Phase.AVAILABLE -> {
-                        DialogActions {
-                            CompactActionButton(
-                                text = "Nanti",
-                                onClick = onRemindLater,
-                                tint = TextSecondary,
-                            )
-                            CompactActionButton(
-                                text = "Unduh",
-                                onClick = onDownload,
-                                icon = Icons.Rounded.Download,
-                                tint = BrandPrimary,
-                                filled = true,
-                            )
-                        }
-                    }
-
-                    UpdateCoordinator.Phase.DOWNLOADING -> DownloadProgress(state)
-
-                    UpdateCoordinator.Phase.READY -> {
                         Text(
-                            text = "Unduhan selesai dan berkas sudah diverifikasi. Android " +
-                                "akan menampilkan konfirmasi pemasangan.",
+                            text = "Unduh APK dari halaman GitHub. Pemasangan dilanjutkan " +
+                                "oleh Android.",
                             color = TextSecondary,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -185,28 +155,11 @@ fun UpdateDialog(
                                 tint = TextSecondary,
                             )
                             CompactActionButton(
-                                text = if (canInstall) "Pasang" else "Izinkan",
-                                onClick = { startInstall() },
+                                text = "Buka rilis",
+                                onClick = { openRelease() },
                                 icon = Icons.Rounded.SystemUpdateAlt,
                                 tint = BrandPrimary,
                                 filled = true,
-                            )
-                        }
-                        if (!canInstall) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "Izinkan \"Instal aplikasi tak dikenal\" untuk " +
-                                    "SaKura, lalu kembali ke layar ini.",
-                                color = BrandGold,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                        installError?.let { message ->
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = message,
-                                color = Danger,
-                                style = MaterialTheme.typography.labelSmall,
                             )
                         }
                     }
@@ -233,6 +186,14 @@ fun UpdateDialog(
                             )
                         }
                     }
+                }
+                openError?.let { message ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = message,
+                        color = Danger,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                 }
             }
         }
@@ -284,34 +245,4 @@ private fun ReleaseSummary(state: UpdateCoordinator.UiState) {
         )
     }
     Spacer(Modifier.height(14.dp))
-}
-
-@Composable
-private fun DownloadProgress(state: UpdateCoordinator.UiState) {
-    val fraction = if (state.totalBytes > 0L) {
-        (state.downloadedBytes.toFloat() / state.totalBytes).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    Text(
-        text = "Mengunduh di dalam aplikasi… ${(fraction * 100).toInt()}%",
-        color = TextSecondary,
-        style = MaterialTheme.typography.bodySmall,
-    )
-    Spacer(Modifier.height(10.dp))
-    LinearProgressIndicator(
-        progress = { fraction },
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(6.dp)
-            .clip(CircleShape),
-        color = BrandPrimary,
-        trackColor = Color.White.copy(alpha = 0.10f),
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        text = "${formatBytes(state.downloadedBytes)} / ${formatBytes(state.totalBytes)}",
-        color = TextMuted,
-        style = MaterialTheme.typography.labelSmall,
-    )
 }

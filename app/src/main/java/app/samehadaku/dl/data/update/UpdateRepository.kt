@@ -13,10 +13,8 @@ import timber.log.Timber
 
 /**
  * Reads the newest published release of this repository from the GitHub API.
- *
- * The release page is the same place the CI workflow publishes the signed APK
- * and its `SHA256SUMS`, so the updater always installs the exact artifact the
- * build produced instead of a re-packaged copy.
+ * The app opens the release page so users can download and install the APK
+ * through their browser and Android's package installer.
  */
 @Singleton
 class UpdateRepository @Inject constructor(
@@ -51,31 +49,27 @@ class UpdateRepository @Inject constructor(
         val version = AppVersion.normalize(root.optString("tag_name")) ?: return null
 
         val assets = root.optJSONArray("assets") ?: JSONArray()
-        var apkUrl: String? = null
+        var hasApk = false
         var apkSize = 0L
-        var checksumsUrl: String? = null
         for (index in 0 until assets.length()) {
             val asset = assets.optJSONObject(index) ?: continue
             val name = asset.optString("name")
-            when {
-                name.endsWith(".apk", ignoreCase = true) && apkUrl == null -> {
-                    apkUrl = asset.optString("browser_download_url")
-                    apkSize = asset.optLong("size")
-                }
-                name.equals("SHA256SUMS", ignoreCase = true) -> {
-                    checksumsUrl = asset.optString("browser_download_url")
-                }
+            if (name.endsWith(".apk", ignoreCase = true) && !hasApk) {
+                hasApk = true
+                apkSize = asset.optLong("size")
             }
         }
-        val downloadUrl = apkUrl?.takeIf { it.isNotBlank() } ?: return null
+        if (!hasApk) return null
+        val releaseUrl = root.optString("html_url")
+            .takeIf { url -> url.startsWith(RELEASE_PAGE_PREFIX) }
+            ?: return null
 
         return AppRelease(
             version = version,
             title = root.optString("name").ifBlank { "Samehadaku DL v$version" },
             notes = parseNotes(root.optString("body")),
-            apkUrl = downloadUrl,
+            releaseUrl = releaseUrl,
             apkSize = apkSize,
-            checksumsUrl = checksumsUrl?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -98,6 +92,8 @@ class UpdateRepository @Inject constructor(
     private companion object {
         const val RELEASE_API =
             "https://api.github.com/repos/muhammad1505/SamehadakuDL/releases/latest"
+        const val RELEASE_PAGE_PREFIX =
+            "https://github.com/muhammad1505/SamehadakuDL/releases/"
         const val MAX_NOTES = 12
     }
 }

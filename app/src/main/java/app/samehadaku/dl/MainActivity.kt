@@ -222,7 +222,6 @@ class MainActivity : ComponentActivity() {
                 }
                 UpdateDialog(
                     state = updateState,
-                    onDownload = updateCoordinator::download,
                     onRemindLater = updateCoordinator::remindLater,
                     onRetry = updateCoordinator::retry,
                     onDismiss = updateCoordinator::dismiss,
