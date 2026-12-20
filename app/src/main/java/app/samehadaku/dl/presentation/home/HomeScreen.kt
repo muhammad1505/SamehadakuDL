@@ -100,6 +100,7 @@ import app.samehadaku.dl.presentation.theme.Ink
 import app.samehadaku.dl.presentation.theme.TextMuted
 import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
+import app.samehadaku.dl.presentation.util.formatPlaybackClock
 import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -112,6 +113,7 @@ fun HomeScreen(
     onOpenDetail: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenManualDownload: () -> Unit,
+    onOpenContinueWatching: () -> Unit,
     onPlay: (String, String) -> Unit,
     onPlayStream: (String) -> Unit,
     onTabSelected: (AppTab) -> Unit,
@@ -191,7 +193,7 @@ fun HomeScreen(
                                     onPlay(item.progress.folderName, item.progress.fileName)
                                 }
                             },
-                            onSeeAll = { onTabSelected(AppTab.COLLECTIONS) },
+                            onSeeAll = onOpenContinueWatching,
                         )
                     }
 
@@ -736,7 +738,7 @@ private fun ContinueWatchingCard(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "${item.episodeLabel} • ${clock(item.positionMs)}",
+                text = "${item.episodeLabel} • ${formatPlaybackClock(item.positionMs)}",
                 color = BrandMint,
                 fontSize = 8.5.sp,
                 lineHeight = 11.sp,
@@ -756,19 +758,6 @@ private fun ContinueWatchingCard(
                 fontWeight = FontWeight.Bold,
             )
         }
-    }
-}
-
-/** `754000` -> `12:34`, `3723000` -> `1:02:03`. */
-private fun clock(positionMs: Long): String {
-    val total = (positionMs / 1000L).coerceAtLeast(0L)
-    val hours = total / 3600
-    val minutes = (total % 3600) / 60
-    val seconds = total % 60
-    return if (hours > 0) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
-    } else {
-        "%d:%02d".format(minutes, seconds)
     }
 }
 

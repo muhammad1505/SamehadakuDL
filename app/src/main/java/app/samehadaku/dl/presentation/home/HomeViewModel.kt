@@ -3,17 +3,13 @@ package app.samehadaku.dl.presentation.home
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.samehadaku.dl.core.KuramanimeUrls
-import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SessionStore
-import app.samehadaku.dl.core.SiteMirrors
 import app.samehadaku.dl.core.StreamTitles
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.download.DownloadQueue
 import app.samehadaku.dl.data.playback.ContinueWatchingItem
 import app.samehadaku.dl.data.playback.ContinueWatchingPolicy
 import app.samehadaku.dl.data.playback.PlaybackPositionStore
-import app.samehadaku.dl.data.playback.PlaybackProgress
 import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.notifications.NotificationRepository
@@ -26,6 +22,7 @@ import app.samehadaku.dl.domain.model.DownloadState
 import app.samehadaku.dl.domain.model.DownloadTask
 import app.samehadaku.dl.domain.repository.SiteRepository
 import app.samehadaku.dl.domain.usecase.DetectEpisodesUseCase
+import app.samehadaku.dl.presentation.util.loadContinueCover
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
@@ -174,21 +171,6 @@ class HomeViewModel @Inject constructor(
                 .ifBlank { null }
             _state.update { it.copy(announcement = announcement) }
         }
-    }
-
-    private suspend fun loadContinueCover(progress: PlaybackProgress): Bitmap? {
-        if (progress.isStream) {
-            return if (KuramanimeUrls.isKuramanimeUrl(progress.episodeUrl)) {
-                coverRepository.loadPageCover(progress.episodeUrl)
-            } else {
-                // The episode URL knows the anime page; its title carries the
-                // episode number, which no `/anime/` page answers for.
-                val slug = SiteMirrors.episodeRef(progress.episodeUrl)?.animeSlug
-                    ?: Names.toSlug(progress.title)
-                coverRepository.load(slug)
-            }
-        }
-        return coverRepository.load(Names.toSlug(progress.folderName))
     }
 
     fun refreshCatalog() = loadCatalog()

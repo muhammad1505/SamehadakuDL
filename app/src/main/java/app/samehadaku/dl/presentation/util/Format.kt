@@ -61,6 +61,19 @@ fun dateGroupLabel(timestamp: Long): String = if (isToday(timestamp)) {
 fun shortDate(timestamp: Long): String =
     SimpleDateFormat("d MMM", Locale("id", "ID")).format(Date(timestamp))
 
+/** `754000` -> `12:34`, `3723000` -> `1:02:03`. */
+fun formatPlaybackClock(positionMs: Long): String {
+    val total = (positionMs / 1000L).coerceAtLeast(0L)
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    val seconds = total % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
+    }
+}
+
 fun shortDateTime(timestamp: Long): String =
     SimpleDateFormat("d MMM, HH.mm", Locale("id", "ID")).format(Date(timestamp))
 

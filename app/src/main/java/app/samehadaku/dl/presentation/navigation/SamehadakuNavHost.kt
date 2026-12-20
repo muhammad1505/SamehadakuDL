@@ -28,6 +28,7 @@ import app.samehadaku.dl.presentation.calendar.ReleaseCalendarScreen
 import app.samehadaku.dl.presentation.catalog.CatalogScreen
 import app.samehadaku.dl.presentation.components.AppBackground
 import app.samehadaku.dl.presentation.components.AppTab
+import app.samehadaku.dl.presentation.continuewatching.ContinueWatchingScreen
 import app.samehadaku.dl.presentation.episodes.EpisodesScreen
 import app.samehadaku.dl.presentation.home.HomeScreen
 import app.samehadaku.dl.presentation.logs.LogsScreen
@@ -51,6 +52,7 @@ object Routes {
     const val QUALITY = "quality"
     const val QUEUE = "queue"
     const val COLLECTIONS = "collections"
+    const val CONTINUE_WATCHING = "continue-watching"
     const val SETTINGS = "settings"
     const val SUBSCRIPTIONS = "subscriptions"
     const val SEARCH = "search"
@@ -238,6 +240,9 @@ fun SamehadakuNavHost(
                     onOpenManualDownload = {
                         navController.navigate(Routes.manualDownload()) { launchSingleTop = true }
                     },
+                    onOpenContinueWatching = {
+                        navController.navigate(Routes.CONTINUE_WATCHING) { launchSingleTop = true }
+                    },
                     onPlay = { folderName, fileName ->
                         navController.navigate(Routes.player(folderName, fileName))
                     },
@@ -418,6 +423,25 @@ fun SamehadakuNavHost(
                     onManualDownload = { navController.navigate(Routes.MANUAL_DOWNLOAD) },
                     onPlay = { folderName, fileName ->
                         navController.navigate(Routes.player(folderName, fileName))
+                    },
+                )
+            }
+
+            composable(Routes.CONTINUE_WATCHING) {
+                ContinueWatchingScreen(
+                    onBack = { navController.popBackStack() },
+                    onPlay = { folderName, fileName ->
+                        navController.navigate(Routes.player(folderName, fileName))
+                    },
+                    onPlayStream = { episodeUrl ->
+                        navController.navigate(Routes.playerStream(episodeUrl)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onBrowse = {
+                        navController.popBackStack()
+                        navigateToTab(AppTab.HOME)
+                        navController.navigate(Routes.SEARCH) { launchSingleTop = true }
                     },
                 )
             }
