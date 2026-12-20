@@ -55,8 +55,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samehadaku.dl.data.playback.ContinueWatchingItem
-import app.samehadaku.dl.presentation.components.AppBottomBar
-import app.samehadaku.dl.presentation.components.AppTab
 import app.samehadaku.dl.presentation.components.EmptyState
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
@@ -77,7 +75,6 @@ import app.samehadaku.dl.presentation.util.formatPlaybackClock
 @Composable
 fun ContinueWatchingScreen(
     onBack: () -> Unit,
-    onTabSelected: (AppTab) -> Unit,
     onPlay: (String, String) -> Unit,
     onPlayStream: (String) -> Unit,
     onBrowse: () -> Unit,
@@ -154,12 +151,6 @@ fun ContinueWatchingScreen(
             )
         },
         snackbarHostState = snackbar,
-        bottomBar = {
-            AppBottomBar(
-                selectedTab = AppTab.CONTINUE_WATCHING,
-                onTabSelected = onTabSelected,
-            )
-        },
     ) { padding ->
         when {
             state.loading -> Box(
