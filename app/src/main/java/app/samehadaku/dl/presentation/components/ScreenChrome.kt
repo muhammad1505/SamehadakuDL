@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +74,7 @@ enum class AppTab(
     HOME("home", "Beranda", Icons.Rounded.Home),
     COLLECTIONS("collections", "Koleksi", Icons.Rounded.Folder),
     QUEUE("queue", "Unduhan", Icons.Rounded.Download),
+    CONTINUE_WATCHING("continue-watching", "Lanjut Nonton", Icons.Rounded.PlayCircle),
     SUBSCRIPTIONS("subscriptions", "Langganan", Icons.Rounded.Bookmark),
     SETTINGS("settings", "Pengaturan", Icons.Rounded.Settings),
 }
@@ -207,7 +209,11 @@ fun AppBottomBar(
                 .fillMaxWidth()
                 .height(76.dp),
         ) {
+            val compactTabs = AppTab.entries.size > 5
             val compactHomeSize = when {
+                compactTabs && maxWidth < 340.dp -> 48.dp
+                compactTabs && maxWidth < 400.dp -> 52.dp
+                compactTabs -> 58.dp
                 maxWidth < 340.dp -> 56.dp
                 maxWidth < 400.dp -> 62.dp
                 else -> 68.dp
@@ -272,6 +278,7 @@ fun AppBottomBar(
                             selected = tab == selectedTab,
                             onClick = { onTabSelected(tab) },
                             homeSize = compactHomeSize,
+                            compact = compactTabs,
                             modifier = Modifier.weight(1f),
                         )
                     } else {
@@ -279,6 +286,7 @@ fun AppBottomBar(
                             tab = tab,
                             selected = tab == selectedTab,
                             onClick = { onTabSelected(tab) },
+                            compact = compactTabs,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -293,6 +301,7 @@ private fun NavTabItem(
     tab: AppTab,
     selected: Boolean,
     onClick: () -> Unit,
+    compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val tint = if (selected) BrandPrimary else InactiveTabColor.copy(alpha = 0.92f)
@@ -314,7 +323,7 @@ private fun NavTabItem(
                 role = Role.Tab,
                 onClick = onClick,
             )
-            .padding(top = 13.dp)
+            .padding(top = if (compact) 8.dp else 13.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -324,7 +333,7 @@ private fun NavTabItem(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 38.dp, height = 28.dp)
+                .size(width = if (compact) 34.dp else 38.dp, height = if (compact) 24.dp else 28.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(
                     if (selected) BrandPrimary.copy(alpha = 0.18f) else Color.Transparent,
@@ -335,18 +344,25 @@ private fun NavTabItem(
                 imageVector = tab.icon,
                 contentDescription = tab.label,
                 tint = tint,
-                modifier = Modifier.size(if (selected) 22.dp else 23.dp),
+                modifier = Modifier.size(
+                    when {
+                        compact && selected -> 20.dp
+                        compact -> 19.dp
+                        selected -> 22.dp
+                        else -> 23.dp
+                    },
+                ),
             )
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(if (compact) 2.dp else 5.dp))
         Text(
-            text = tab.label,
+            text = if (compact && tab == AppTab.CONTINUE_WATCHING) "Lanjut\nNonton" else tab.label,
             color = tint,
-            fontSize = 12.sp,
-            lineHeight = 14.sp,
+            fontSize = if (compact) 10.sp else 12.sp,
+            lineHeight = if (compact) 10.sp else 14.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
+            maxLines = if (compact && tab == AppTab.CONTINUE_WATCHING) 2 else 1,
+            softWrap = compact && tab == AppTab.CONTINUE_WATCHING,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -357,6 +373,7 @@ private fun CenterTabItem(
     selected: Boolean,
     onClick: () -> Unit,
     homeSize: Dp,
+    compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -375,7 +392,7 @@ private fun CenterTabItem(
                 role = Role.Tab,
                 onClick = onClick,
             )
-            .padding(top = 13.dp),
+            .padding(top = if (compact) 8.dp else 13.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -443,21 +460,21 @@ private fun CenterTabItem(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    BrandMark(size = 30.dp, glow = false)
-                    Spacer(Modifier.height(1.dp))
+                    BrandMark(size = if (compact) 23.dp else 30.dp, glow = false)
+                    Spacer(Modifier.height(if (compact) 0.dp else 1.dp))
                     Text(
                         text = AppTab.QUEUE.label,
                         color = Color.White,
-                        fontSize = 11.sp,
-                        lineHeight = 12.sp,
+                        fontSize = if (compact) 9.sp else 11.sp,
+                        lineHeight = if (compact) 10.sp else 12.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false,
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
                     Box(
                         modifier = Modifier
-                            .width(22.dp)
+                            .width(if (compact) 18.dp else 22.dp)
                             .height(2.dp)
                             .clip(RoundedCornerShape(50))
                             .background(

@@ -241,7 +241,7 @@ fun SamehadakuNavHost(
                         navController.navigate(Routes.manualDownload()) { launchSingleTop = true }
                     },
                     onOpenContinueWatching = {
-                        navController.navigate(Routes.CONTINUE_WATCHING) { launchSingleTop = true }
+                        navigateToTab(AppTab.CONTINUE_WATCHING)
                     },
                     onPlay = { folderName, fileName ->
                         navController.navigate(Routes.player(folderName, fileName))
@@ -429,7 +429,8 @@ fun SamehadakuNavHost(
 
             composable(Routes.CONTINUE_WATCHING) {
                 ContinueWatchingScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { navigateToTab(AppTab.HOME) },
+                    onTabSelected = ::navigateToTab,
                     onPlay = { folderName, fileName ->
                         navController.navigate(Routes.player(folderName, fileName))
                     },
@@ -439,7 +440,6 @@ fun SamehadakuNavHost(
                         }
                     },
                     onBrowse = {
-                        navController.popBackStack()
                         navigateToTab(AppTab.HOME)
                         navController.navigate(Routes.SEARCH) { launchSingleTop = true }
                     },
