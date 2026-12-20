@@ -129,7 +129,7 @@ class HomeViewModel @Inject constructor(
                         return@forEach
                     }
                     viewModelScope.launch {
-                        runCatching { loadContinueCover(item.progress) }
+                        runCatching { coverRepository.loadContinueCover(item.progress) }
                             .onSuccess { cover ->
                                 _state.update { current ->
                                     if (current.continueWatching.none { it.key == item.key }) {
