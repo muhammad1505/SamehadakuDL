@@ -160,6 +160,40 @@ class PlaybackPositionStore @Inject constructor(
         }
     }
 
+    /** Raw watch history JSON for the full backup file. */
+    suspend fun exportJson(): String {
+        val raw = runCatching { dataStore.data.first()[KEY_POSITIONS] }.getOrNull()
+        return raw?.takeIf { it.isNotBlank() } ?: "[]"
+    }
+
+    /**
+     * Merges watch history from a backup. For the same episode the newer
+     * timestamp wins, and the merged list stays capped. Returns how many backup
+     * entries were applied.
+     */
+    suspend fun restoreJson(raw: String): Int {
+        val incoming = parse(raw)
+        if (incoming.isEmpty()) return 0
+        var applied = 0
+        dataStore.edit { preferences ->
+            val current = parse(preferences[KEY_POSITIONS])
+            val byKey = LinkedHashMap<String, Position>()
+            current.forEach { entry -> byKey[entry.key] = entry }
+            incoming.forEach { entry ->
+                val existing = byKey[entry.key]
+                if (existing == null || entry.updatedAt >= existing.updatedAt) {
+                    byKey[entry.key] = entry
+                    applied++
+                }
+            }
+            val merged = byKey.values
+                .sortedByDescending { it.updatedAt }
+                .take(MAX_ENTRIES)
+            preferences[KEY_POSITIONS] = toJson(merged)
+        }
+        return applied
+    }
+
     suspend fun clear(folderName: String, fileName: String) {
         val key = SmartStoragePolicy.key(folderName, fileName)
         dataStore.edit { preferences ->

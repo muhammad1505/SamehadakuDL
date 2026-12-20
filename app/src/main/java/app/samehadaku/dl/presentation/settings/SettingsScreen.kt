@@ -110,7 +110,9 @@ import app.samehadaku.dl.presentation.theme.TextSecondary
 import app.samehadaku.dl.presentation.theme.Warning
 import app.samehadaku.dl.presentation.util.formatBytes
 import app.samehadaku.dl.presentation.util.shortDateTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -147,6 +149,60 @@ fun SettingsScreen(
                 // Some providers grant only temporary access; saving still works for this session.
             }
             viewModel.setFolder(uri.toString())
+        }
+    }
+
+    var pendingBackup by remember { mutableStateOf<String?>(null) }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val json = pendingBackup
+        pendingBackup = null
+        if (uri == null || json == null) return@rememberLauncherForActivityResult
+        backgroundScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(json.toByteArray(Charsets.UTF_8))
+                    }
+                    true
+                }.getOrDefault(false)
+            }
+            showBackgroundMessage(
+                if (saved) "Backup tersimpan." else "Backup gagal disimpan.",
+            )
+        }
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        backgroundScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                }.getOrNull()
+            }
+            if (text.isNullOrBlank()) {
+                showBackgroundMessage("File backup tidak bisa dibaca.")
+            } else {
+                viewModel.restoreBackup(text)
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is SettingsEvent.BackupReady -> {
+                    pendingBackup = event.json
+                    backupExportLauncher.launch("SaKura_backup.json")
+                }
+            }
         }
     }
 
@@ -989,6 +1045,43 @@ fun SettingsScreen(
                             ),
                         )
                     }
+                }
+            }
+
+            item {
+                SettingSection(
+                    title = "Backup & pemulihan",
+                    subtitle = "Pengaturan, riwayat tonton, dan langganan",
+                    icon = Icons.Rounded.Restore,
+                    tint = BrandMint,
+                    badge = "JSON",
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        GlassButton(
+                            text = "Ekspor backup",
+                            onClick = viewModel::exportBackup,
+                            icon = Icons.Rounded.Download,
+                            modifier = Modifier.weight(1f),
+                            height = 44.dp,
+                        )
+                        GlassButton(
+                            text = "Pulihkan",
+                            onClick = { backupImportLauncher.launch(arrayOf("*/*")) },
+                            icon = Icons.Rounded.Restore,
+                            modifier = Modifier.weight(1f),
+                            height = 44.dp,
+                        )
+                    }
+                    Spacer(Modifier.height(7.dp))
+                    Caption(
+                        "Satu file JSON berisi pengaturan, riwayat Lanjut Nonton, dan " +
+                            "langganan. File video, izin folder unduhan, dan tanda Smart " +
+                            "Storage tidak ikut dipindahkan. Pemulihan menggabungkan data " +
+                            "lama dengan isi backup.",
+                    )
                 }
             }
 

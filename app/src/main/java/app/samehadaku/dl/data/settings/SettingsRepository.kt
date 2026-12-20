@@ -365,6 +365,87 @@ class SettingsRepository @Inject constructor(
         }
     }
 
+    /** User-facing preferences for the full backup; device-bound values stay out. */
+    suspend fun exportSettingsJson(): String = JSONObject().apply {
+        put("concurrency", currentConcurrency())
+        put("quality_downgrade", currentQualityDowngrade())
+        val preference = currentQualityPreference()
+        put("quality_automatic", preference == null)
+        preference?.let { value ->
+            put(
+                "quality_preference",
+                JSONObject().apply {
+                    put("format", value.format.label)
+                    put("resolution", value.resolution)
+                    put("host", value.host.name)
+                },
+            )
+        }
+        put("auto_check_enabled", currentAutoCheckEnabled())
+        put("auto_check_interval_minutes", currentAutoCheckIntervalMinutes())
+        put("failed_retry_enabled", currentFailedRetryEnabled())
+        put("turbo_downloads", currentTurboDownloads())
+        put("history_auto_clear_days", currentHistoryAutoClearDays())
+        put("history_clear_on_done", currentHistoryClearOnDone())
+        put("auto_unsubscribe_finished", currentAutoUnsubscribeFinished())
+    }.toString()
+
+    /** Restores known preferences from a backup; unknown keys are ignored. */
+    suspend fun restoreSettingsJson(raw: String): Int {
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return 0
+        var applied = 0
+        if (root.has("concurrency")) {
+            setConcurrency(root.optInt("concurrency", 1))
+            applied++
+        }
+        if (root.has("quality_downgrade")) {
+            setQualityDowngrade(root.optBoolean("quality_downgrade", true))
+            applied++
+        }
+        val pref = root.optJSONObject("quality_preference")
+        if (pref != null) {
+            val format = VideoFormat.fromLabel(pref.optString("format"))
+            val resolution = pref.optString("resolution").trim()
+            val host = Host.entries.firstOrNull { it.name == pref.optString("host") }
+            if (format != null && resolution.isNotBlank() && host != null) {
+                saveQualityPreference(format, resolution, host)
+                applied++
+            }
+        } else if (root.optBoolean("quality_automatic", false)) {
+            clearQualityPreference()
+            applied++
+        }
+        if (root.has("auto_check_enabled")) {
+            setAutoCheckEnabled(root.optBoolean("auto_check_enabled", true))
+            applied++
+        }
+        if (root.has("auto_check_interval_minutes")) {
+            setAutoCheckIntervalMinutes(root.optInt("auto_check_interval_minutes", DEFAULT_AUTO_CHECK_MINUTES))
+            applied++
+        }
+        if (root.has("failed_retry_enabled")) {
+            setFailedRetryEnabled(root.optBoolean("failed_retry_enabled", true))
+            applied++
+        }
+        if (root.has("turbo_downloads")) {
+            setTurboDownloads(root.optBoolean("turbo_downloads", true))
+            applied++
+        }
+        if (root.has("history_auto_clear_days")) {
+            setHistoryAutoClearDays(root.optInt("history_auto_clear_days", 0))
+            applied++
+        }
+        if (root.has("history_clear_on_done")) {
+            setHistoryClearOnDone(root.optBoolean("history_clear_on_done", false))
+            applied++
+        }
+        if (root.has("auto_unsubscribe_finished")) {
+            setAutoUnsubscribeFinished(root.optBoolean("auto_unsubscribe_finished", true))
+            applied++
+        }
+        return applied
+    }
+
     private fun parseQualityPreference(raw: String?): QualityPreference? {
         if (raw.isNullOrBlank()) return null
         return try {

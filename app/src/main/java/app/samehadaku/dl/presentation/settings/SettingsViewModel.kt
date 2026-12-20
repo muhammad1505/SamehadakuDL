@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.data.autocheck.AutoCheckScheduler
+import app.samehadaku.dl.data.backup.BackupRepository
+import app.samehadaku.dl.data.backup.RestoreSummary
 import app.samehadaku.dl.data.repository.AnimeCoverRepository
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.smartstorage.SmartStorageManager
@@ -17,10 +19,12 @@ import app.samehadaku.dl.presentation.update.UpdateCoordinator
 import app.samehadaku.dl.presentation.util.formatBytes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -54,6 +58,10 @@ data class SettingsUiState(
     val message: String? = null,
 )
 
+sealed interface SettingsEvent {
+    data class BackupReady(val json: String) : SettingsEvent
+}
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
@@ -63,6 +71,7 @@ class SettingsViewModel @Inject constructor(
     private val smartStorageScheduler: SmartStorageScheduler,
     private val covers: AnimeCoverRepository,
     private val updates: UpdateCoordinator,
+    private val backup: BackupRepository,
 ) : ViewModel() {
 
     /** Shared with the launch check so the same dialog answers either request. */
@@ -70,6 +79,9 @@ class SettingsViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
+
+    private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
 
     init {
         viewModelScope.launch {
@@ -458,6 +470,48 @@ class SettingsViewModel @Inject constructor(
     /** Manual app-update check from Pengaturan; the announcement dialog answers it. */
     fun checkForUpdate() {
         updates.checkNow()
+    }
+
+    /** Builds the full backup JSON; the screen asks for a file location next. */
+    fun exportBackup() {
+        viewModelScope.launch {
+            runCatching { backup.exportJson() }
+                .onSuccess { json -> _events.send(SettingsEvent.BackupReady(json)) }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(message = error.message ?: "Gagal menyiapkan backup.")
+                    }
+                }
+        }
+    }
+
+    fun restoreBackup(json: String) {
+        viewModelScope.launch {
+            runCatching { backup.restoreJson(json) }
+                .onSuccess { summary ->
+                    runCatching { autoCheckScheduler.sync() }
+                    _state.update { it.copy(message = restoreMessage(summary)) }
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(message = error.message ?: "Gagal memulihkan backup.")
+                    }
+                }
+        }
+    }
+
+    private fun restoreMessage(summary: RestoreSummary): String {
+        val parts = buildList {
+            if (summary.history > 0) add("${summary.history} riwayat tonton")
+            if (summary.settings > 0) add("${summary.settings} pengaturan")
+            val subCount = summary.subscriptionsImported + summary.subscriptionsUpdated
+            if (subCount > 0) add("$subCount langganan")
+        }
+        return if (parts.isEmpty()) {
+            "Backup terbaca, tetapi tidak ada data yang bisa dipulihkan."
+        } else {
+            "Backup dipulihkan: ${parts.joinToString(", ")}."
+        }
     }
 
     fun runAutoCheckNow() {
