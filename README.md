@@ -1517,6 +1517,19 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - **Rilis hari ini di beranda**: anime yang rilis hari ini ditampilkan sesuai
   jadwal situs, tanpa memuat ulang halaman situs setiap kali beranda dibuka.
 
+## Rilis 2.7.80
+
+- **Kartu Lanjut Nonton lebih ringkas**: ukuran kartu di beranda diperkecil dan
+  posisi menit serta persentase tampil dalam satu baris.
+- **Judul Lanjut Nonton lebih rapi**: nama dari folder unduhan diubah menjadi
+  judul yang enak dibaca, tanpa tanda hubung, dengan huruf besar yang benar.
+- **Kartu Rilis hari ini seragam**: semua kartu jadwal kini punya ukuran sama
+  sehingga barisnya terlihat rapi.
+- **Anime berhenti langganan tidak muncul lagi**: saat langganan dihapus, judul
+  tersebut langsung hilang dari Lanjut Nonton. File video tidak ikut dihapus.
+- **Rilis hari ini dari dua sumber**: jadwal kini digabung dari Samehadaku dan
+  Kuramanime, dan judul yang sama hanya tampil sekali.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
