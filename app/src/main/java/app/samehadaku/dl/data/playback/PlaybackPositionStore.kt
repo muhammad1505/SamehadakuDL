@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SmartStoragePolicy
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -192,6 +193,37 @@ class PlaybackPositionStore @Inject constructor(
             preferences[KEY_POSITIONS] = toJson(merged)
         }
         return applied
+    }
+
+    /**
+     * Drops every watched episode of one anime, used when the user stops
+     * following it so it no longer sits in "Lanjut Nonton". Downloaded files and
+     * subscriptions are not touched here.
+     */
+    suspend fun removeAnime(titleOrSlug: String) {
+        val target = Names.normalizedAnimeKey(titleOrSlug)
+        if (target.isBlank()) return
+        dataStore.edit { preferences ->
+            val current = parse(preferences[KEY_POSITIONS])
+            val updated = current.filterNot { entry ->
+                val progress = PlaybackProgress(
+                    folderName = entry.folderName,
+                    fileName = entry.fileName,
+                    positionMs = entry.positionMs,
+                    durationMs = entry.durationMs,
+                    updatedAt = entry.updatedAt,
+                    title = entry.title,
+                    episodeUrl = entry.episodeUrl,
+                )
+                Names.normalizedAnimeKey(ContinueWatchingPolicy.animeTitle(progress)) == target
+            }
+            if (updated.size == current.size) return@edit
+            if (updated.isEmpty()) {
+                preferences.remove(KEY_POSITIONS)
+            } else {
+                preferences[KEY_POSITIONS] = toJson(updated)
+            }
+        }
     }
 
     suspend fun clear(folderName: String, fileName: String) {

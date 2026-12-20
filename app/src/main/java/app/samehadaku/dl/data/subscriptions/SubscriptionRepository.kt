@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SubscriptionPolicy
 import app.samehadaku.dl.core.UrlUtils
+import app.samehadaku.dl.data.playback.PlaybackPositionStore
 import app.samehadaku.dl.domain.model.Subscription
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,6 +26,7 @@ data class ImportSummary(
 @Singleton
 class SubscriptionRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
+    private val positions: PlaybackPositionStore,
 ) {
 
     val subscriptions: Flow<List<Subscription>> = dataStore.data.map { preferences ->
@@ -87,13 +89,18 @@ class SubscriptionRepository @Inject constructor(
                 preferences[KEY_SUBSCRIPTIONS] = serialize(filtered)
             }
         }
+        // An anime that is no longer followed leaves "Lanjut Nonton" too; its
+        // files stay on disk and watching it again brings it back.
+        runCatching { positions.removeAnime(slug) }
     }
 
     /** Drops every subscription at once; downloaded files are not touched. */
     suspend fun removeAll() {
+        val slugs = currentSubscriptions().map { subscription -> subscription.slug }
         dataStore.edit { preferences ->
             preferences[KEY_SUBSCRIPTIONS] = serialize(emptyList())
         }
+        slugs.forEach { slug -> runCatching { positions.removeAnime(slug) } }
     }
 
     /** Manual correction, like "menu subscribe > atur episode terakhir" in the script. */

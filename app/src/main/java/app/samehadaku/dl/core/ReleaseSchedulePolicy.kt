@@ -1,5 +1,6 @@
 package app.samehadaku.dl.core
 
+import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import java.util.Calendar
 
 /** Rules for the cached weekly release schedule shown on the Jadwal screen. */
@@ -36,4 +37,17 @@ object ReleaseSchedulePolicy {
     /** True when a schedule row airs on the day [nowMillis] falls on. */
     fun isToday(day: String, nowMillis: Long = System.currentTimeMillis()): Boolean =
         day.equals(dayName(nowMillis), ignoreCase = true)
+
+    /**
+     * Today's rows from one or several sites, with the same anime listed on
+     * both sites shown only once. The first entry wins.
+     */
+    fun today(
+        items: List<ReleaseScheduleItem>,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): List<ReleaseScheduleItem> = items
+        .filter { item -> isToday(item.day, nowMillis) }
+        .distinctBy { item ->
+            Names.normalizedAnimeKey(item.title).ifBlank { item.title.lowercase() }
+        }
 }
