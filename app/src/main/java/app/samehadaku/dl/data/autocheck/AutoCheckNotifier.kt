@@ -14,6 +14,7 @@ import app.samehadaku.dl.data.notifications.NotificationRepository
 import app.samehadaku.dl.domain.model.AppNotificationKind
 import app.samehadaku.dl.domain.model.QualityPreference
 import app.samehadaku.dl.domain.usecase.SubscriptionCheckResult
+import app.samehadaku.dl.presentation.navigation.Routes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,20 +38,31 @@ class AutoCheckNotifier @Inject constructor(
         } else {
             "$count episode baru tersedia"
         }
-        val body = "${collapsedNames(result)} • Pilih kualitas dan server di Langganan " +
-            "agar episode baru diunduh otomatis."
+        val streamUrl = latestNewEpisodeUrl(result)
+        val route = if (streamUrl != null) {
+            Routes.playerStream(streamUrl)
+        } else {
+            MainActivity.ROUTE_SUBSCRIPTIONS
+        }
+        val body = if (streamUrl != null) {
+            "${collapsedNames(result)} • Ketuk untuk langsung streaming episode terbaru; " +
+                "unduhan otomatis diatur di Langganan."
+        } else {
+            "${collapsedNames(result)} • Pilih kualitas dan server di Langganan " +
+                "agar episode baru diunduh otomatis."
+        }
         inbox.add(
             kind = AppNotificationKind.NEW_EPISODES,
             title = title,
             message = body,
-            route = MainActivity.ROUTE_SUBSCRIPTIONS,
+            route = route,
         )
         notify(
             id = NEW_EPISODES_ID,
             title = title,
             text = body,
             bigText = "${expandedEpisodes(result)}\n$body",
-            route = MainActivity.ROUTE_SUBSCRIPTIONS,
+            route = route,
         )
     }
 
@@ -193,3 +205,14 @@ class AutoCheckNotifier @Inject constructor(
         const val QUEUED_ID = 4203
     }
 }
+
+/**
+ * Episode page of the newest new episode, so tapping the notification starts
+ * streaming right away. The player loads the series playlist from there, so
+ * the user can still move to another episode inside the player.
+ */
+internal fun latestNewEpisodeUrl(result: SubscriptionCheckResult): String? =
+    result.checks
+        .firstNotNullOfOrNull { check -> check.newEpisodes.maxByOrNull { it.number } }
+        ?.url
+        ?.takeIf { url -> url.isNotBlank() }
