@@ -1500,6 +1500,23 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - **Tombol langganan sejajar**: “Cek episode” dan “Hapus semua” sekarang berada
   dalam satu baris di bagian atas layar Langganan.
 
+## Rilis 2.7.79
+
+- **Lanjut Nonton satu kartu per judul**: beranda kini menampilkan episode
+  terbaru dari tiap anime, diurutkan dari yang terakhir ditonton, dan
+  menampilkan nama episode dengan jelas.
+- **Halaman Lanjut Nonton sendiri**: semua judul yang belum selesai bisa dibuka
+  dari beranda, lengkap dengan posisi menit terakhir ditonton.
+- **Tombol episode berikutnya**: dari halaman Lanjut Nonton, episode selanjutnya
+  bisa langsung diputar atau diunduh tanpa kembali ke detail anime.
+- **Backup dan pemulihan data**: di Pengaturan ada pilihan untuk mengekspor
+  pengaturan, riwayat tontonan, dan langganan ke satu file, lalu memulihkannya
+  di perangkat lain. File video dan izin folder tidak ikut dipindahkan.
+- **Notifikasi episode baru langsung memutar streaming**: saat notifikasi
+  episode baru diketuk, pemutar streaming episode tersebut langsung terbuka.
+- **Rilis hari ini di beranda**: anime yang rilis hari ini ditampilkan sesuai
+  jadwal situs, tanpa memuat ulang halaman situs setiap kali beranda dibuka.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
