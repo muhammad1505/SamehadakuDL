@@ -84,6 +84,7 @@ import app.samehadaku.dl.data.download.StoredFile
 import app.samehadaku.dl.data.download.StoredFolder
 import app.samehadaku.dl.presentation.components.AppBottomBar
 import app.samehadaku.dl.presentation.components.AppTab
+import app.samehadaku.dl.presentation.components.CompactLayout
 import app.samehadaku.dl.presentation.components.EmptyState
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
@@ -405,7 +406,7 @@ fun CollectionsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(CompactLayout.itemSpacing),
                 ) {
                     item {
                         CollectionsSummary(
@@ -500,7 +501,7 @@ private fun CollectionsSummary(
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(CompactLayout.cardPadding),
         glow = true,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

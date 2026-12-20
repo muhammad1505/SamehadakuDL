@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.RangeParser
 import app.samehadaku.dl.core.SessionStore
+import app.samehadaku.dl.core.SubscriptionPolicy
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.download.DownloadQueue
 import app.samehadaku.dl.data.subscriptions.SubscriptionRepository
@@ -130,21 +131,31 @@ class EpisodesViewModel @Inject constructor(
             val alreadyDownloaded = queue.tasks.value
                 .filter { it.animeSlug.equals(slug, ignoreCase = true) }
                 .filter { it.state == DownloadState.DONE }
-                .maxOfOrNull { it.episodeNumber }
-                ?: 0
+            val downloadedEpisodes = alreadyDownloaded.map { it.episodeNumber }.toSet()
+            val lastEpisode = downloadedEpisodes.maxOrNull() ?: 0
             val url = if (detection.isListPage) detection.finalUrl else detection.sourceUrl
+            val seriesFinished = SubscriptionPolicy.isCompletedStatus(detection.animeDetail?.status)
+            val totalEpisodes = SubscriptionPolicy.parseTotalEpisodes(
+                detection.animeDetail?.totalEpisodes,
+            ).takeIf { it > 0 }
+                ?: detection.episodes.maxOfOrNull { it.number }
+                    ?.takeIf { seriesFinished }
+                ?: 0
             subscriptions.addOrUpdate(
                 Subscription(
                     name = Names.fromSlug(slug),
                     animeUrl = UrlUtils.normalizeUrl(url),
                     slug = slug,
-                    lastEpisode = alreadyDownloaded,
+                    lastEpisode = lastEpisode,
+                    totalEpisodes = totalEpisodes,
+                    seriesFinished = seriesFinished,
+                    downloadedEpisodes = downloadedEpisodes,
                 ),
             )
             _state.update {
                 it.copy(
-                    notice = if (alreadyDownloaded > 0) {
-                        "Anime diikuti (terakhir Ep $alreadyDownloaded). Cek episode baru di menu Langganan."
+                    notice = if (lastEpisode > 0) {
+                        "Anime diikuti (terakhir Ep $lastEpisode). Cek episode baru di menu Langganan."
                     } else {
                         "Anime diikuti. Cek episode baru lewat menu Langganan di Beranda."
                     },

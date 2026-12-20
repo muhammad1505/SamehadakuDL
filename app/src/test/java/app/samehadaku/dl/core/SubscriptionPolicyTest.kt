@@ -34,6 +34,29 @@ class SubscriptionPolicyTest {
     }
 
     @Test
+    fun `legacy progress migrates to every episode through the saved last number`() {
+        assertEquals(
+            (1..7).toSet(),
+            SubscriptionPolicy.normalizeDownloadedEpisodes(episodes = null, lastEpisode = 7),
+        )
+    }
+
+    @Test
+    fun `episode gaps prevent automatic completion`() {
+        assertFalse(SubscriptionPolicy.hasAllEpisodes(3, setOf(1, 3)))
+        assertTrue(SubscriptionPolicy.hasAllEpisodes(3, setOf(1, 2, 3)))
+        assertFalse(SubscriptionPolicy.hasAllEpisodes(0, setOf(1, 2, 3)))
+    }
+
+    @Test
+    fun `only a completed site status enables automatic completion`() {
+        assertTrue(SubscriptionPolicy.isCompletedStatus("Completed Airing"))
+        assertTrue(SubscriptionPolicy.isCompletedStatus("Tamat"))
+        assertFalse(SubscriptionPolicy.isCompletedStatus("Sedang Tayang"))
+        assertFalse(SubscriptionPolicy.isCompletedStatus("Belum Selesai"))
+    }
+
+    @Test
     fun `progress label shows the total only when known`() {
         assertEquals("Ep 7", SubscriptionPolicy.progressLabel(lastEpisode = 7, totalEpisodes = 0))
         assertEquals("Ep 7/12", SubscriptionPolicy.progressLabel(lastEpisode = 7, totalEpisodes = 12))

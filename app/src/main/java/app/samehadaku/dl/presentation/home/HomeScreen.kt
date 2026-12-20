@@ -83,6 +83,7 @@ import app.samehadaku.dl.domain.model.DownloadTask
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import app.samehadaku.dl.presentation.components.AppBottomBar
 import app.samehadaku.dl.presentation.components.AppTab
+import app.samehadaku.dl.presentation.components.CompactLayout
 import app.samehadaku.dl.presentation.components.BrandMark
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.IconDot
@@ -166,7 +167,7 @@ fun HomeScreen(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(CompactLayout.itemSpacing),
                 ) {
                     state.announcement?.let { announcement ->
                         AnnouncementTicker(text = announcement)

@@ -53,6 +53,7 @@ import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import app.samehadaku.dl.domain.model.SourceSite
 import app.samehadaku.dl.presentation.components.EmptyState
+import app.samehadaku.dl.presentation.components.CompactLayout
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
 import app.samehadaku.dl.presentation.components.InfoBanner
@@ -195,13 +196,13 @@ fun ReleaseCalendarScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(CompactLayout.itemSpacing),
                 ) {
                     item {
                         GlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
-                            contentPadding = PaddingValues(13.dp),
+                            contentPadding = PaddingValues(CompactLayout.cardPadding),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
@@ -345,7 +346,7 @@ private fun MonthCalendar(
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(CompactLayout.cardPadding),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             GlassIconButton(
@@ -372,7 +373,7 @@ private fun MonthCalendar(
                 tint = TextSecondary,
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             WEEKDAY_LABELS.forEach { label ->
                 Text(
@@ -463,7 +464,7 @@ private fun ScheduleRow(
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+        contentPadding = PaddingValues(horizontal = CompactLayout.cardPadding, vertical = 7.dp),
         onClick = onOpen,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

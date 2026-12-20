@@ -34,14 +34,23 @@ object ContinueWatchingPolicy {
 
     /** Enough rows to cover a watch list without crowding the home screen. */
     const val DEFAULT_LIMIT = 8
+    /** Old interrupted titles leave the visible list after a month; resume data stays saved. */
+    const val MAX_HISTORY_AGE_MS = 30L * 24 * 60 * 60 * 1000
 
     fun items(
         history: List<PlaybackProgress>,
         limit: Int = DEFAULT_LIMIT,
+        now: Long = System.currentTimeMillis(),
+        maxAgeMs: Long? = null,
     ): List<ContinueWatchingItem> {
         if (limit <= 0) return emptyList()
         val ordered = history
             .filter { it.positionMs > 0L && it.folderName.isNotBlank() && it.fileName.isNotBlank() }
+            .filterNot { it.durationMs > 0L && it.fraction >= COMPLETED_RATIO }
+            .filter { progress ->
+                maxAgeMs == null || progress.updatedAt <= 0L || progress.updatedAt > now ||
+                    now - progress.updatedAt <= maxAgeMs
+            }
             .sortedByDescending { it.updatedAt }
         val rows = LinkedHashMap<String, ContinueWatchingItem>()
         for (progress in ordered) {
@@ -170,4 +179,6 @@ object ContinueWatchingPolicy {
     private val EPISODE_IN_TITLE = Regex("\\bepisode\\s*[- ]?(\\d+)", RegexOption.IGNORE_CASE)
     private val FILE_EPISODE = Regex("[ _-]episode[ _-]?(\\d{1,4})(?:[ _-]|$)", RegexOption.IGNORE_CASE)
     private val FILE_QUALITY = Regex("_(MKV|MP4|X265)_(360p|480p|720p|1080p|HD)$", RegexOption.IGNORE_CASE)
+
+    private const val COMPLETED_RATIO = 0.9f
 }

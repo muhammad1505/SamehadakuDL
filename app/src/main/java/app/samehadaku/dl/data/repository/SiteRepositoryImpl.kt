@@ -184,6 +184,9 @@ class SiteRepositoryImpl @Inject constructor(
             animeSlug = animeSlug,
             episodes = complete,
             isListPage = true,
+            animeDetail = AnimeDetailParser.parse(
+                org.jsoup.Jsoup.parse(resolvedPage.html, resolvedPage.finalUrl),
+            ),
         )
     }
 

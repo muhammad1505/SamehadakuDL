@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.presentation.components.EmptyState
+import app.samehadaku.dl.presentation.components.CompactLayout
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
 import app.samehadaku.dl.presentation.components.IconDot
@@ -129,7 +130,7 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(CompactLayout.itemSpacing),
             ) {
                 SearchField(
                     value = state.query,
@@ -218,7 +219,7 @@ fun SearchScreen(
                                 top = 4.dp,
                                 bottom = 22.dp,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(CompactLayout.itemSpacing),
                         ) {
                             items(state.results, key = { it.url }) { result ->
                                 SearchResultCard(
@@ -258,7 +259,7 @@ private fun SearchLoading() {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(CompactLayout.itemSpacing),
     ) {
         Text(
             text = "Mencari anime…",
@@ -269,7 +270,7 @@ private fun SearchLoading() {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                contentPadding = PaddingValues(14.dp),
+                contentPadding = PaddingValues(CompactLayout.cardPadding),
             ) {
                 Text(
                     text = "Memuat hasil",
@@ -298,7 +299,7 @@ private fun SearchResultCard(
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        contentPadding = PaddingValues(13.dp),
+        contentPadding = PaddingValues(CompactLayout.cardPadding),
         onClick = onClick,
     ) {
         Row(verticalAlignment = Alignment.Top) {

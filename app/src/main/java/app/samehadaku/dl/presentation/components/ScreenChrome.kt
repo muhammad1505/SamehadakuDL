@@ -77,6 +77,12 @@ enum class AppTab(
     SETTINGS("settings", "Pengaturan", Icons.Rounded.Settings),
 }
 
+/** Shared density for the app's main menu and list screens. */
+object CompactLayout {
+    val itemSpacing = 7.dp
+    val cardPadding = 10.dp
+}
+
 @Composable
 fun ScreenScaffold(
     modifier: Modifier = Modifier,

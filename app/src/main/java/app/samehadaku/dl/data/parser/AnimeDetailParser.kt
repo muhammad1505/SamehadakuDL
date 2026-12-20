@@ -52,7 +52,7 @@ object AnimeDetailParser {
             type = details.valueFor("type"),
             source = details.valueFor("source"),
             duration = details.valueFor("duration"),
-            totalEpisodes = details.valueFor("total episode", "total episodes"),
+            totalEpisodes = details.valueFor("total episode", "total episodes", "episode", "episodes"),
             season = details.valueFor("season"),
             studio = details.valueFor("studio"),
             producers = details.valueFor("producers", "producer"),

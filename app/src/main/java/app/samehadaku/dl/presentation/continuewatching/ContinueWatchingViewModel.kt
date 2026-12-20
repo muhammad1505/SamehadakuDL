@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 data class ContinueWatchingUiState(
     val loading: Boolean = true,
     val items: List<ContinueWatchingItem> = emptyList(),
+    val hasStoredHistory: Boolean = false,
     val covers: Map<String, Bitmap?> = emptyMap(),
     /** Anime whose next episode is being looked up right now. */
     val busyKey: String? = null,
@@ -67,12 +68,17 @@ class ContinueWatchingViewModel @Inject constructor(
                         progress
                     }
                 }
-                val items = ContinueWatchingPolicy.items(repaired, limit = PAGE_LIMIT)
+                val items = ContinueWatchingPolicy.items(
+                    repaired,
+                    limit = PAGE_LIMIT,
+                    maxAgeMs = ContinueWatchingPolicy.MAX_HISTORY_AGE_MS,
+                )
                 val keys = items.map { it.key }.toSet()
                 _state.update { current ->
                     current.copy(
                         loading = false,
                         items = items,
+                        hasStoredHistory = history.isNotEmpty(),
                         covers = current.covers.filterKeys { it in keys },
                     )
                 }
@@ -149,29 +155,20 @@ class ContinueWatchingViewModel @Inject constructor(
         return ContinueWatchingEvent.PlayFile(folder.name, nextFile)
     }
 
-    /** Drops one anime row from the watch history; episode files stay on disk. */
+    /** Drops the anime's whole watch history; episode files stay on disk. */
     fun remove(item: ContinueWatchingItem) {
         viewModelScope.launch {
-            runCatching { clear(item) }
+            runCatching { positions.clearAnime(item.key) }
             _messages.send("${item.title} dihapus dari Lanjut Nonton.")
         }
     }
 
-    /** Drops every row from the watch history; episode files stay on disk. */
+    /** Drops all visible and hidden watch history; episode files stay on disk. */
     fun clearAll() {
-        val items = _state.value.items
-        if (items.isEmpty()) return
+        if (!_state.value.hasStoredHistory) return
         viewModelScope.launch {
-            runCatching { items.forEach { item -> clear(item) } }
+            runCatching { positions.clearAll() }
             _messages.send("Semua riwayat Lanjut Nonton dihapus.")
-        }
-    }
-
-    private suspend fun clear(item: ContinueWatchingItem) {
-        if (item.isStream) {
-            positions.clear(PlaybackPositionStore.STREAM_FOLDER, item.progress.episodeUrl)
-        } else {
-            positions.clear(item.progress.folderName, item.progress.fileName)
         }
     }
 

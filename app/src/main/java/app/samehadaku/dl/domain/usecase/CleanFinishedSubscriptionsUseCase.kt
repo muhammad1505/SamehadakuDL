@@ -17,10 +17,11 @@ data class FinishedSubscriptionsResult(
 /**
  * Stops following an anime that is completely done and already cleaned up.
  *
- * The user must tell how many episodes the anime has (0 means unknown, which
- * never triggers anything). Once every promised episode is downloaded and no
- * episode file is left in the folder, Smart Storage has already removed the
- * episodes the user watched, so the subscription is no longer useful.
+ * A completed status and episode total can come from the anime page or from a
+ * manual correction. Once every episode is recorded as downloaded and no episode
+ * file is left in the folder, Smart Storage has already removed watched episodes.
+ * The subscription is kept if the storage scan fails, because an unreadable folder
+ * must never look like an empty one.
  * Files and history are never touched here.
  */
 class CleanFinishedSubscriptionsUseCase @Inject constructor(
@@ -34,13 +35,19 @@ class CleanFinishedSubscriptionsUseCase @Inject constructor(
         if (!enabled) return FinishedSubscriptionsResult(disabled = true)
 
         val candidates = subscriptions.currentSubscriptions().filter { subscription ->
-            subscription.totalEpisodes > 0 && subscription.lastEpisode >= subscription.totalEpisodes
+            subscription.seriesFinished && subscription.totalEpisodes > 0 &&
+                SubscriptionPolicy.hasAllEpisodes(
+                    subscription.totalEpisodes,
+                    subscription.downloadedEpisodes,
+                )
         }
         if (candidates.isEmpty()) return FinishedSubscriptionsResult()
 
-        val remainingFiles = runCatching { storage.scanCollections() }
+        val collections = runCatching { storage.scanCollections() }
             .onFailure { Timber.w(it, "Pemeriksaan langganan tamat gagal memindai folder") }
-            .getOrDefault(emptyList())
+            .getOrNull()
+            ?: return FinishedSubscriptionsResult()
+        val remainingFiles = collections
             .groupBy { folder -> SmartStoragePolicy.normalizeFolder(folder.name) }
             .mapValues { (_, folders) -> folders.sumOf { folder -> folder.files.size } }
 

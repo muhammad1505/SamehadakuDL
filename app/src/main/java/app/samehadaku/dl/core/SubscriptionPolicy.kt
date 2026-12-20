@@ -3,8 +3,8 @@ package app.samehadaku.dl.core
 /**
  * Pure rules for the optional automatic unsubscribe of a finished anime.
  *
- * A subscription only counts as finished when the user set how many episodes the
- * anime will have, every one of them has been downloaded, and the folder holds
+ * A subscription only counts as finished when the site or user confirms completion,
+ * every episode has been downloaded, and the folder holds
  * no episode file anymore. That last check means the user already watched the
  * episodes and Smart Storage removed them, so nothing is lost by stopping the
  * follow.
@@ -12,6 +12,37 @@ package app.samehadaku.dl.core
 object SubscriptionPolicy {
 
     fun normalizeTotalEpisodes(totalEpisodes: Int): Int = totalEpisodes.coerceIn(0, 5000)
+
+    /** Parses a numeric episode count from values such as `12`, `12 episode`, or `12 eps`. */
+    fun parseTotalEpisodes(value: String?): Int = value
+        ?.let { TOTAL_EPISODES.find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() }
+        ?.let(::normalizeTotalEpisodes)
+        ?: 0
+
+    /** Only a clear terminal status may enable automatic unsubscribe from site metadata. */
+    fun isCompletedStatus(status: String?): Boolean {
+        val value = status.orEmpty().trim().lowercase()
+        if (value.isBlank() || value.contains("belum") || value.contains("not completed")) {
+            return false
+        }
+        return value.contains("tamat") || value.contains("selesai") ||
+            value.contains("complete") || value.contains("finished")
+    }
+
+    /**
+     * Old records only kept the highest downloaded episode, which was understood as
+     * every episode through that number. New records keep exact completed numbers.
+     */
+    fun normalizeDownloadedEpisodes(episodes: Iterable<Int>?, lastEpisode: Int): Set<Int> {
+        if (episodes == null) return episodeRange(lastEpisode)
+        return episodes.filter { it in 1..MAX_TRACKED_EPISODE }.toSet()
+    }
+
+    fun hasAllEpisodes(totalEpisodes: Int, downloadedEpisodes: Set<Int>): Boolean {
+        val total = normalizeTotalEpisodes(totalEpisodes)
+        if (total <= 0) return false
+        return (1..total).all { it in downloadedEpisodes }
+    }
 
     fun isFinished(
         totalEpisodes: Int,
@@ -29,4 +60,11 @@ object SubscriptionPolicy {
         val total = normalizeTotalEpisodes(totalEpisodes)
         return if (total <= 0) "Ep $lastEpisode" else "Ep $lastEpisode/$total"
     }
+
+    private val TOTAL_EPISODES = Regex("\\b(\\d{1,4})\\b")
+
+    private fun episodeRange(lastEpisode: Int): Set<Int> =
+        (1..lastEpisode.coerceIn(0, MAX_TRACKED_EPISODE)).toSet()
+
+    private const val MAX_TRACKED_EPISODE = 5000
 }

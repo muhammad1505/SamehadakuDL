@@ -89,6 +89,7 @@ import app.samehadaku.dl.domain.model.DownloadState
 import app.samehadaku.dl.domain.model.DownloadTask
 import app.samehadaku.dl.presentation.components.AppBottomBar
 import app.samehadaku.dl.presentation.components.AppTab
+import app.samehadaku.dl.presentation.components.CompactLayout
 import app.samehadaku.dl.presentation.components.EmptyState
 import app.samehadaku.dl.presentation.components.GlassButton
 import app.samehadaku.dl.presentation.components.GlassCard
@@ -322,7 +323,7 @@ fun QueueScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(CompactLayout.itemSpacing),
             ) {
                 item {
                     QueueSummary(state = state)
@@ -440,7 +441,7 @@ private fun QueueSummary(state: QueueUiState) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(CompactLayout.cardPadding),
         glow = state.hasActive,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

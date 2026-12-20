@@ -10,11 +10,12 @@ data class Subscription(
     val animeUrl: String,
     val slug: String,
     val lastEpisode: Int,
-    /**
-     * How many episodes the anime will have, as told by the user. 0 means unknown,
-     * and an unknown total never stops the subscription automatically.
-     */
+    /** Site-reported or manually entered episode total. 0 means unknown. */
     val totalEpisodes: Int = 0,
+    /** True only after the site reports completion or the user confirms a total. */
+    val seriesFinished: Boolean = false,
+    /** Episode numbers successfully downloaded, kept to avoid treating gaps as complete. */
+    val downloadedEpisodes: Set<Int> = emptySet(),
     val addedAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 ) {

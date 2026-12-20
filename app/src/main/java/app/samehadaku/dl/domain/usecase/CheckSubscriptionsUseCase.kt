@@ -1,6 +1,7 @@
 package app.samehadaku.dl.domain.usecase
 
 import app.samehadaku.dl.core.Names
+import app.samehadaku.dl.core.SubscriptionPolicy
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.network.NetworkUnavailableException
@@ -50,8 +51,22 @@ class CheckSubscriptionsUseCase @Inject constructor(
             onProgress(index, subscriptions.size, subscription.name)
             try {
                 val detection = detectEpisodes(subscription.animeUrl)
+                val completed = SubscriptionPolicy.isCompletedStatus(detection.animeDetail?.status)
+                val detectedTotal = SubscriptionPolicy.parseTotalEpisodes(
+                    detection.animeDetail?.totalEpisodes,
+                ).takeIf { it > 0 }
+                    ?: detection.episodes.maxOfOrNull { it.number }
+                        ?.takeIf { completed }
+                    ?: 0
+                if (detectedTotal > 0) {
+                    repository.updateDetectedMetadata(
+                        slug = subscription.slug,
+                        totalEpisodes = detectedTotal,
+                        seriesFinished = completed,
+                    )
+                }
                 val newEpisodes = detection.episodes
-                    .filter { it.number > subscription.lastEpisode }
+                    .filter { it.number !in subscription.downloadedEpisodes }
                     .distinctBy { it.url }
                     .sortedBy { it.number }
                 if (newEpisodes.isEmpty()) {

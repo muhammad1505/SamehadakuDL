@@ -84,6 +84,7 @@ import app.samehadaku.dl.domain.model.Host
 import app.samehadaku.dl.domain.model.VideoFormat
 import app.samehadaku.dl.presentation.components.AppBottomBar
 import app.samehadaku.dl.presentation.components.AppTab
+import app.samehadaku.dl.presentation.components.CompactLayout
 import app.samehadaku.dl.presentation.components.BrandMark
 import app.samehadaku.dl.presentation.components.CompactActionButton
 import app.samehadaku.dl.presentation.components.GlassButton
@@ -236,7 +237,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(CompactLayout.itemSpacing),
         ) {
             item {
                 SettingsSummary(state)
@@ -447,8 +448,9 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                 )
                                 Text(
-                                    text = "Anime berhenti diikuti setelah semua episode " +
-                                        "yang dijanjikan terunduh dan terhapus.",
+                                    text = "Status tamat dan jumlah episode dibaca dari situs " +
+                                        "jika tersedia. Setelah semua episode akhir terunduh " +
+                                        "dan file dibersihkan, langganan berhenti otomatis.",
                                     color = TextMuted,
                                     style = MaterialTheme.typography.bodySmall,
                                 )

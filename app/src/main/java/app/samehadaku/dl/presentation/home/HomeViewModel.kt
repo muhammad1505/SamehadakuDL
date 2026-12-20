@@ -126,7 +126,10 @@ class HomeViewModel @Inject constructor(
                         progress
                     }
                 }
-                val items = ContinueWatchingPolicy.items(repaired)
+                val items = ContinueWatchingPolicy.items(
+                    repaired,
+                    maxAgeMs = ContinueWatchingPolicy.MAX_HISTORY_AGE_MS,
+                )
                 val keys = items.map { it.key }.toSet()
                 _state.update { current ->
                     current.copy(

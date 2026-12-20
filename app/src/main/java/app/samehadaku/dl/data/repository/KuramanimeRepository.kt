@@ -350,6 +350,7 @@ class KuramanimeRepository @Inject constructor(
             animeSlug = slug,
             episodes = episodes,
             isListPage = true,
+            animeDetail = KuramanimeDetailParser.parse(page.html, page.finalUrl),
         )
     }
 

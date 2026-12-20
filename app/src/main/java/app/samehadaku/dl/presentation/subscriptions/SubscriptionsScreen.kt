@@ -76,6 +76,7 @@ import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.model.Subscription
 import app.samehadaku.dl.presentation.components.AppBottomBar
 import app.samehadaku.dl.presentation.components.AppTab
+import app.samehadaku.dl.presentation.components.CompactLayout
 import app.samehadaku.dl.presentation.components.EmptyState
 import app.samehadaku.dl.presentation.components.GlassButton
 import app.samehadaku.dl.presentation.components.GlassCard
@@ -220,8 +221,9 @@ fun SubscriptionsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         "Tempel URL halaman anime (bukan URL episode). Aplikasi akan " +
-                            "mengingat episode terakhir dan mengecek episode baru saat " +
-                            "tombol Cek episode ditekan.",
+                            "membaca jumlah dan status episode dari situs untuk cek otomatis. " +
+                            "Isi episode terakhir yang sudah " +
+                            "diunduh agar unduhan lama tidak diulang.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                     )
@@ -241,7 +243,7 @@ fun SubscriptionsScreen(
                     GlassTextField(
                         value = addLast,
                         onValueChange = { addLast = it.filter(Char::isDigit) },
-                        placeholder = "Episode terakhir (0 jika belum ada)",
+                        placeholder = "Terakhir diunduh (0 jika belum ada)",
                         leadingIcon = Icons.Rounded.Tag,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number,
@@ -356,11 +358,11 @@ fun SubscriptionsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Berapa jumlah episode ${subscription.name} seluruhnya? " +
-                            "Langganan berhenti otomatis setelah semua episode " +
-                            "diunduh dan file yang sudah ditonton dibersihkan Smart " +
-                            "Storage. Isi 0 bila belum tahu; langganan tidak akan " +
-                            "berhenti sendiri.",
+                        "Aplikasi mengambil jumlah episode dan status tamat dari situs " +
+                            "saat menambah atau memeriksa langganan. Isi manual hanya " +
+                            "jika metadata situs tidak tersedia; total manual dianggap " +
+                            "jumlah akhir. Langganan berhenti setelah semua episodenya tercatat " +
+                            "diunduh, dan file tersisa sudah dibersihkan.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                     )
@@ -746,7 +748,7 @@ fun SubscriptionsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(CompactLayout.itemSpacing),
                 ) {
                     item {
                         Row(
@@ -852,7 +854,7 @@ private fun SubscriptionRow(
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(15.dp),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
         onClick = onOpenEpisodes,
     ) {
         Row(
@@ -893,6 +895,7 @@ private fun SubscriptionRow(
                                 append(" • ")
                                 append(shortDate(subscription.updatedAt))
                             }
+                            if (subscription.seriesFinished) append(" • Tamat")
                         },
                         color = TextSecondary,
                         style = MaterialTheme.typography.labelSmall,

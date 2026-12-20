@@ -4,12 +4,15 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SmartStoragePolicy
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -49,6 +52,22 @@ class PlaybackPositionStore @Inject constructor(
 
     /** App-lifetime scope: a position must survive the player screen closing. */
     private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Keeps a final clear behind the last periodic save, so finished episodes stay hidden. */
+    private val backgroundWrites = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+
+    init {
+        writeScope.launch {
+            for (write in backgroundWrites) {
+                try {
+                    write()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // Playback history is best-effort and must not interrupt the player.
+                }
+            }
+        }
+    }
 
     /** Watch history, most recently played first; what "Lanjut Nonton" reads. */
     fun recent(): Flow<List<PlaybackProgress>> = dataStore.data.map { preferences ->
@@ -120,13 +139,11 @@ class PlaybackPositionStore @Inject constructor(
         positionMs: Long,
         durationMs: Long = 0L,
     ) {
-        writeScope.launch {
-            runCatching { saveStream(episodeUrl, title, positionMs, durationMs) }
-        }
+        backgroundWrites.trySend { saveStream(episodeUrl, title, positionMs, durationMs) }
     }
 
     fun clearStreamInBackground(episodeUrl: String) {
-        writeScope.launch { runCatching { clear(STREAM_FOLDER, episodeUrl) } }
+        backgroundWrites.trySend { clear(STREAM_FOLDER, episodeUrl) }
     }
 
     suspend fun save(
@@ -208,6 +225,27 @@ class PlaybackPositionStore @Inject constructor(
         }
     }
 
+    /** Clears every saved episode position for one anime, across downloads and streams. */
+    suspend fun clearAnime(animeKey: String) {
+        if (animeKey.isBlank()) return
+        dataStore.edit { preferences ->
+            val current = parse(preferences[KEY_POSITIONS])
+            val updated = current.filterNot { entry ->
+                val title = ContinueWatchingPolicy.animeTitle(entry.toProgress())
+                Names.normalizedAnimeKey(title).ifBlank { Names.toSlug(title) } == animeKey
+            }
+            if (updated.size != current.size) {
+                if (updated.isEmpty()) preferences.remove(KEY_POSITIONS)
+                else preferences[KEY_POSITIONS] = toJson(updated)
+            }
+        }
+    }
+
+    /** Clears the entire visible and hidden resume history; downloaded videos stay untouched. */
+    suspend fun clearAll() {
+        dataStore.edit { preferences -> preferences.remove(KEY_POSITIONS) }
+    }
+
     /** Fire-and-forget variant used when the player is closing or the app stops. */
     fun saveInBackground(
         folderName: String,
@@ -215,11 +253,11 @@ class PlaybackPositionStore @Inject constructor(
         positionMs: Long,
         durationMs: Long = 0L,
     ) {
-        writeScope.launch { runCatching { save(folderName, fileName, positionMs, durationMs) } }
+        backgroundWrites.trySend { save(folderName, fileName, positionMs, durationMs) }
     }
 
     fun clearInBackground(folderName: String, fileName: String) {
-        writeScope.launch { runCatching { clear(folderName, fileName) } }
+        backgroundWrites.trySend { clear(folderName, fileName) }
     }
 
     private fun parse(raw: String?): List<Position> {
@@ -276,6 +314,16 @@ class PlaybackPositionStore @Inject constructor(
         val episodeUrl: String = "",
     ) {
         val key: String get() = SmartStoragePolicy.key(folderName, fileName)
+
+        fun toProgress() = PlaybackProgress(
+            folderName = folderName,
+            fileName = fileName,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            updatedAt = updatedAt,
+            title = title,
+            episodeUrl = episodeUrl,
+        )
     }
 
     companion object {

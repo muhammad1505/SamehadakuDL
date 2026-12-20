@@ -43,6 +43,9 @@ class SubscriptionRepository @Inject constructor(
                 JSONObject().apply {
                     put("last", subscription.lastEpisode)
                     put("url", subscription.animeUrl)
+                    put("total", subscription.totalEpisodes)
+                    put("finished", subscription.seriesFinished)
+                    put("downloadedEpisodes", JSONArray(subscription.downloadedEpisodes.sorted()))
                 },
             )
         }
@@ -68,10 +71,25 @@ class SubscriptionRepository @Inject constructor(
                     lastEpisode = maxOf(existing.lastEpisode, subscription.lastEpisode),
                     totalEpisodes = subscription.totalEpisodes.takeIf { it > 0 }
                         ?: existing.totalEpisodes,
+                    seriesFinished = subscription.seriesFinished || existing.seriesFinished,
+                    downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
+                        existing.downloadedEpisodes + SubscriptionPolicy.normalizeDownloadedEpisodes(
+                            subscription.downloadedEpisodes.takeIf { it.isNotEmpty() },
+                            subscription.lastEpisode,
+                        ),
+                        maxOf(existing.lastEpisode, subscription.lastEpisode),
+                    ),
                     updatedAt = System.currentTimeMillis(),
                 )
             } else {
-                current.add(subscription)
+                current.add(
+                    subscription.copy(
+                        downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
+                            subscription.downloadedEpisodes.takeIf { it.isNotEmpty() },
+                            subscription.lastEpisode,
+                        ),
+                    ),
+                )
                 created = true
             }
             preferences[KEY_SUBSCRIPTIONS] = serialize(current)
@@ -104,6 +122,10 @@ class SubscriptionRepository @Inject constructor(
             if (index >= 0) {
                 current[index] = current[index].copy(
                     lastEpisode = episodeNumber.coerceAtLeast(0),
+                    downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
+                        episodes = null,
+                        lastEpisode = episodeNumber,
+                    ),
                     updatedAt = System.currentTimeMillis(),
                 )
                 preferences[KEY_SUBSCRIPTIONS] = serialize(current)
@@ -119,9 +141,36 @@ class SubscriptionRepository @Inject constructor(
             if (index >= 0) {
                 current[index] = current[index].copy(
                     totalEpisodes = SubscriptionPolicy.normalizeTotalEpisodes(totalEpisodes),
+                    seriesFinished = totalEpisodes > 0,
                     updatedAt = System.currentTimeMillis(),
                 )
                 preferences[KEY_SUBSCRIPTIONS] = serialize(current)
+            }
+        }
+    }
+
+    /** Refreshes site-reported episode metadata without clearing a prior manual total. */
+    suspend fun updateDetectedMetadata(
+        slug: String,
+        totalEpisodes: Int,
+        seriesFinished: Boolean,
+    ) {
+        val total = SubscriptionPolicy.normalizeTotalEpisodes(totalEpisodes)
+        if (total <= 0) return
+        dataStore.edit { preferences ->
+            val current = parseSubscriptions(preferences[KEY_SUBSCRIPTIONS]).toMutableList()
+            val index = current.indexOfFirst { it.slug.equals(slug, ignoreCase = true) }
+            if (index >= 0) {
+                val existing = current[index]
+                val updated = existing.copy(
+                    totalEpisodes = total,
+                    seriesFinished = existing.seriesFinished || seriesFinished,
+                    updatedAt = System.currentTimeMillis(),
+                )
+                if (updated != existing) {
+                    current[index] = updated
+                    preferences[KEY_SUBSCRIPTIONS] = serialize(current)
+                }
             }
         }
     }
@@ -132,12 +181,21 @@ class SubscriptionRepository @Inject constructor(
         dataStore.edit { preferences ->
             val current = parseSubscriptions(preferences[KEY_SUBSCRIPTIONS]).toMutableList()
             val index = current.indexOfFirst { it.slug.equals(slug, ignoreCase = true) }
-            if (index >= 0 && episodeNumber > current[index].lastEpisode) {
-                current[index] = current[index].copy(
-                    lastEpisode = episodeNumber,
-                    updatedAt = System.currentTimeMillis(),
+            if (index >= 0) {
+                val existing = current[index]
+                val downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
+                    existing.downloadedEpisodes + episodeNumber,
+                    existing.lastEpisode,
                 )
-                preferences[KEY_SUBSCRIPTIONS] = serialize(current)
+                val lastEpisode = maxOf(existing.lastEpisode, episodeNumber)
+                if (downloadedEpisodes != existing.downloadedEpisodes || lastEpisode != existing.lastEpisode) {
+                    current[index] = existing.copy(
+                        lastEpisode = lastEpisode,
+                        downloadedEpisodes = downloadedEpisodes,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                    preferences[KEY_SUBSCRIPTIONS] = serialize(current)
+                }
             }
         }
     }
@@ -145,7 +203,8 @@ class SubscriptionRepository @Inject constructor(
     /**
      * Imports `SaKura_subs.json` written by the Python downloader (the older
      * `samehadaku_subs.json` name is still accepted): `subs` holds anime names,
-     * `progress` holds `{last, url}` per name.
+     * `progress` holds `{last, url}` per name and may also preserve this app's
+     * total, completion flag, and exact downloaded episode numbers.
      */
     suspend fun importFromScript(json: String): ImportSummary {
         val (parsed, skipped) = parseScriptJson(json)
@@ -168,6 +227,13 @@ class SubscriptionRepository @Inject constructor(
                         name = subscription.name.ifBlank { existing.name },
                         animeUrl = subscription.animeUrl.ifBlank { existing.animeUrl },
                         lastEpisode = maxOf(existing.lastEpisode, subscription.lastEpisode),
+                        totalEpisodes = subscription.totalEpisodes.takeIf { it > 0 }
+                            ?: existing.totalEpisodes,
+                        seriesFinished = subscription.seriesFinished || existing.seriesFinished,
+                        downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
+                            existing.downloadedEpisodes + subscription.downloadedEpisodes,
+                            maxOf(existing.lastEpisode, subscription.lastEpisode),
+                        ),
                         updatedAt = System.currentTimeMillis(),
                     )
                     updated++
@@ -206,6 +272,12 @@ class SubscriptionRepository @Inject constructor(
             }
             val entry = progress.optJSONObject(name)
             val last = entry?.optInt("last", 0) ?: 0
+            val totalEpisodes = SubscriptionPolicy.normalizeTotalEpisodes(
+                entry?.optInt("total", 0) ?: 0,
+            )
+            val downloaded = entry?.optJSONArray("downloadedEpisodes")?.let { saved ->
+                List(saved.length()) { index -> saved.optInt(index, 0) }
+            }
             val rawUrl = entry?.optString("url").orEmpty().trim()
             val url = when {
                 rawUrl.isNotBlank() -> UrlUtils.normalizeUrl(rawUrl)
@@ -227,6 +299,12 @@ class SubscriptionRepository @Inject constructor(
                     animeUrl = url,
                     slug = slug,
                     lastEpisode = last.coerceAtLeast(0),
+                    totalEpisodes = totalEpisodes,
+                    seriesFinished = entry?.optBoolean("finished", totalEpisodes > 0) ?: false,
+                    downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
+                        downloaded,
+                        last,
+                    ),
                 ),
             )
         }
@@ -243,6 +321,8 @@ class SubscriptionRepository @Inject constructor(
                     put("slug", subscription.slug)
                     put("last", subscription.lastEpisode)
                     put("total", subscription.totalEpisodes)
+                    put("finished", subscription.seriesFinished)
+                    put("downloadedEpisodes", JSONArray(subscription.downloadedEpisodes.sorted()))
                     put("added", subscription.addedAt)
                     put("updated", subscription.updatedAt)
                 },
@@ -261,14 +341,26 @@ class SubscriptionRepository @Inject constructor(
                     val url = item.optString("url")
                     val slug = item.optString("slug").ifBlank { UrlUtils.lastPathSegment(url) }
                     if (slug.isBlank()) continue
+                    val totalEpisodes = SubscriptionPolicy.normalizeTotalEpisodes(
+                        item.optInt("total", 0),
+                    )
+                    val lastEpisode = item.optInt("last", 0).coerceAtLeast(0)
+                    val downloaded = item.optJSONArray("downloadedEpisodes")?.let { saved ->
+                        List(saved.length()) { index -> saved.optInt(index, 0) }
+                    }
                     add(
                         Subscription(
                             name = item.optString("name").ifBlank { Names.fromSlug(slug) },
                             animeUrl = url,
                             slug = slug,
-                            lastEpisode = item.optInt("last", 0).coerceAtLeast(0),
-                            totalEpisodes = SubscriptionPolicy.normalizeTotalEpisodes(
-                                item.optInt("total", 0),
+                            lastEpisode = lastEpisode,
+                            totalEpisodes = totalEpisodes,
+                            // Older saved totals were entered manually and should keep
+                            // the existing auto-unsubscribe behavior after upgrade.
+                            seriesFinished = item.optBoolean("finished", totalEpisodes > 0),
+                            downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
+                                downloaded,
+                                lastEpisode,
                             ),
                             addedAt = item.optLong("added", 0L),
                             updatedAt = item.optLong("updated", 0L),

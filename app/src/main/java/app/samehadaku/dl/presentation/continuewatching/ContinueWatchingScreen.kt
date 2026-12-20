@@ -56,6 +56,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samehadaku.dl.data.playback.ContinueWatchingItem
 import app.samehadaku.dl.presentation.components.EmptyState
+import app.samehadaku.dl.presentation.components.CompactLayout
 import app.samehadaku.dl.presentation.components.GlassCard
 import app.samehadaku.dl.presentation.components.GlassIconButton
 import app.samehadaku.dl.presentation.components.ScreenScaffold
@@ -132,16 +133,16 @@ fun ContinueWatchingScreen(
             ScreenTopBar(
                 title = "Lanjut Nonton",
                 subtitle = if (state.count > 0) {
-                    "${state.count} anime dalam riwayat"
+                    "${state.count} anime • riwayat aktif 30 hari"
                 } else {
-                    "Episode terakhir yang kamu tonton"
+                    "Episode terakhir yang kamu tonton • aktif 30 hari"
                 },
                 onBack = onBack,
                 actions = {
                     GlassIconButton(
                         icon = Icons.Rounded.DeleteSweep,
                         contentDescription = "Bersihkan riwayat tonton",
-                        enabled = state.items.isNotEmpty(),
+                        enabled = state.hasStoredHistory,
                         onClick = { confirmClear = true },
                         tint = TextSecondary,
                         size = 40.dp,
@@ -174,14 +175,25 @@ fun ContinueWatchingScreen(
 
             state.items.isEmpty() -> EmptyState(
                 icon = Icons.Rounded.PlayCircle,
-                title = "Belum ada Lanjut Nonton",
-                message = "Episode yang kamu putar dari pemutar akan muncul di sini, " +
-                    "satu kartu untuk setiap judul anime.",
+                title = if (state.hasStoredHistory) {
+                    "Tidak ada riwayat aktif"
+                } else {
+                    "Belum ada Lanjut Nonton"
+                },
+                message = if (state.hasStoredHistory) {
+                    "Riwayat yang lebih lama dari 30 hari atau episode selesai " +
+                        "disembunyikan otomatis. Data posisi tetap tersimpan."
+                } else {
+                    "Episode yang kamu putar dari pemutar akan muncul di sini, " +
+                        "satu kartu untuk setiap judul anime."
+                },
                 modifier = Modifier
                     .padding(padding)
                     .padding(top = 26.dp),
-                actionLabel = "Cari anime",
-                onAction = onBrowse,
+                actionLabel = if (state.hasStoredHistory) "Bersihkan riwayat" else "Cari anime",
+                onAction = {
+                    if (state.hasStoredHistory) confirmClear = true else onBrowse()
+                },
             )
 
             else -> LazyColumn(
@@ -194,7 +206,7 @@ fun ContinueWatchingScreen(
                     top = 4.dp,
                     bottom = 24.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+                verticalArrangement = Arrangement.spacedBy(CompactLayout.itemSpacing),
             ) {
                 items(state.items, key = { it.key }) { item ->
                     ContinueWatchingRow(

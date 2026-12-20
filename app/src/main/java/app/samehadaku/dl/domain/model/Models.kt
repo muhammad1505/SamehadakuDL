@@ -211,6 +211,8 @@ data class DetectionResult(
     val animeSlug: String,
     val episodes: List<Episode>,
     val isListPage: Boolean,
+    /** Metadata read from the same anime page, when the site exposes it. */
+    val animeDetail: AnimeDetail? = null,
 )
 
 /**
