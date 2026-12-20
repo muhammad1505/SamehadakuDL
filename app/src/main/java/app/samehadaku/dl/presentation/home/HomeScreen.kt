@@ -80,6 +80,7 @@ import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.CatalogMode
 import app.samehadaku.dl.domain.model.DownloadState
 import app.samehadaku.dl.domain.model.DownloadTask
+import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import app.samehadaku.dl.presentation.components.AppBottomBar
 import app.samehadaku.dl.presentation.components.AppTab
 import app.samehadaku.dl.presentation.components.BrandMark
@@ -155,6 +156,7 @@ fun HomeScreen(
                 refreshing = state.catalogLoading,
                 onRefresh = {
                     viewModel.refreshAnnouncement()
+                    viewModel.refreshTodayReleases()
                     viewModel.refreshCatalog()
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -194,6 +196,13 @@ fun HomeScreen(
                                 }
                             },
                             onSeeAll = onOpenContinueWatching,
+                        )
+                    }
+
+                    if (state.todayReleases.isNotEmpty()) {
+                        TodayReleasesSection(
+                            items = state.todayReleases,
+                            onOpen = onOpenCalendar,
                         )
                     }
 
@@ -606,6 +615,64 @@ private fun QuickAction(
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
             maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun TodayReleasesSection(
+    items: List<ReleaseScheduleItem>,
+    onOpen: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        SectionHeader(
+            title = "Rilis hari ini",
+            icon = Icons.Rounded.CalendarMonth,
+            action = "Lihat jadwal",
+            onAction = onOpen,
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(end = 2.dp),
+        ) {
+            items(items) { item ->
+                TodayReleaseCard(item = item, onClick = onOpen)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayReleaseCard(
+    item: ReleaseScheduleItem,
+    onClick: () -> Unit,
+) {
+    GlassCard(
+        modifier = Modifier.width(148.dp),
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = PaddingValues(10.dp),
+        onClick = onClick,
+    ) {
+        Text(
+            text = item.title,
+            color = TextPrimary,
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = listOfNotNull(
+                item.time?.takeIf { it.isNotBlank() } ?: "Jam belum pasti",
+                item.episode?.takeIf { it.isNotBlank() },
+            ).joinToString(" • "),
+            color = BrandMint,
+            fontSize = 9.5.sp,
+            lineHeight = 11.sp,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }

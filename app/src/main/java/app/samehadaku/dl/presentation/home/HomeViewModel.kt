@@ -3,9 +3,11 @@ package app.samehadaku.dl.presentation.home
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.samehadaku.dl.core.ReleaseSchedulePolicy
 import app.samehadaku.dl.core.SessionStore
 import app.samehadaku.dl.core.StreamTitles
 import app.samehadaku.dl.core.UrlUtils
+import app.samehadaku.dl.data.calendar.ReleaseScheduleCache
 import app.samehadaku.dl.data.download.DownloadQueue
 import app.samehadaku.dl.data.playback.ContinueWatchingItem
 import app.samehadaku.dl.data.playback.ContinueWatchingPolicy
@@ -20,6 +22,8 @@ import app.samehadaku.dl.domain.model.AnimeSearchResult
 import app.samehadaku.dl.domain.model.CatalogMode
 import app.samehadaku.dl.domain.model.DownloadState
 import app.samehadaku.dl.domain.model.DownloadTask
+import app.samehadaku.dl.domain.model.ReleaseScheduleItem
+import app.samehadaku.dl.domain.model.SourceSite
 import app.samehadaku.dl.domain.repository.SiteRepository
 import app.samehadaku.dl.domain.usecase.DetectEpisodesUseCase
 import app.samehadaku.dl.presentation.util.loadContinueCover
@@ -49,6 +53,8 @@ data class HomeUiState(
     /** One row per anime, newest stopped episode first; not the newest download. */
     val continueWatching: List<ContinueWatchingItem> = emptyList(),
     val continueCovers: Map<String, Bitmap?> = emptyMap(),
+    /** Anime airing today in the weekly schedule; empty when none or not loaded. */
+    val todayReleases: List<ReleaseScheduleItem> = emptyList(),
 )
 
 sealed interface HomeEvent {
@@ -69,6 +75,7 @@ class HomeViewModel @Inject constructor(
     private val coverRepository: AnimeCoverRepository,
     private val queue: DownloadQueue,
     private val positions: PlaybackPositionStore,
+    private val scheduleCache: ReleaseScheduleCache,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -160,7 +167,45 @@ class HomeViewModel @Inject constructor(
             }
         }
         refreshAnnouncement()
+        loadTodayReleases()
         loadCatalog()
+    }
+
+    /**
+     * "Rilis hari ini" starts from the schedule cache, so Beranda stays fast and
+     * offline-friendly. A missing cache is filled from the site once.
+     */
+    private fun loadTodayReleases() {
+        viewModelScope.launch {
+            val cached = runCatching { scheduleCache.read(SourceSite.SAMEHADAKU) }
+                .getOrDefault(emptyList())
+            if (cached.isNotEmpty()) {
+                publishTodayReleases(cached)
+            } else {
+                fetchTodayReleases()
+            }
+        }
+    }
+
+    /** Pull-to-refresh asks the site for a fresh schedule. */
+    fun refreshTodayReleases() {
+        fetchTodayReleases()
+    }
+
+    private fun fetchTodayReleases() {
+        viewModelScope.launch {
+            val items = runCatching { siteRepository.loadReleaseSchedule() }
+                .getOrNull()
+                ?: return@launch
+            if (items.isEmpty()) return@launch
+            runCatching { scheduleCache.write(SourceSite.SAMEHADAKU, items) }
+            publishTodayReleases(items)
+        }
+    }
+
+    private fun publishTodayReleases(items: List<ReleaseScheduleItem>) {
+        val today = items.filter { item -> ReleaseSchedulePolicy.isToday(item.day) }
+        _state.update { it.copy(todayReleases = today) }
     }
 
     fun refreshAnnouncement() {
