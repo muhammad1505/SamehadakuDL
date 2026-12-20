@@ -649,9 +649,7 @@ private fun TodayReleaseCard(
     onClick: () -> Unit,
 ) {
     GlassCard(
-        modifier = Modifier
-            .width(148.dp)
-            .height(72.dp),
+        modifier = Modifier.width(148.dp),
         shape = RoundedCornerShape(14.dp),
         contentPadding = PaddingValues(10.dp),
         onClick = onClick,
@@ -665,7 +663,7 @@ private fun TodayReleaseCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(5.dp))
         Text(
             text = listOfNotNull(
                 item.time?.takeIf { it.isNotBlank() } ?: "Jam belum pasti",
@@ -727,7 +725,7 @@ private fun ContinueWatchingCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(70.dp)
+                .height(80.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(
                     Brush.linearGradient(
@@ -795,7 +793,7 @@ private fun ContinueWatchingCard(
                 )
             }
         }
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = item.title,
             color = TextPrimary,
@@ -805,19 +803,28 @@ private fun ContinueWatchingCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(1.dp))
-        Text(
-            text = buildList {
-                add(item.episodeLabel)
-                if (item.positionMs > 0L) add(formatPlaybackClock(item.positionMs))
-                if (item.durationMs > 0L) add("${(item.fraction * 100).toInt()}%")
-            }.joinToString(" • "),
-            color = BrandMint,
-            fontSize = 8.5.sp,
-            lineHeight = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "${item.episodeLabel} • ${formatPlaybackClock(item.positionMs)}",
+                color = BrandMint,
+                fontSize = 8.5.sp,
+                lineHeight = 11.sp,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (item.durationMs > 0L) {
+                    "${(item.fraction * 100).toInt()}%"
+                } else {
+                    "Lanjut"
+                },
+                color = TextSecondary,
+                fontSize = 8.5.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 

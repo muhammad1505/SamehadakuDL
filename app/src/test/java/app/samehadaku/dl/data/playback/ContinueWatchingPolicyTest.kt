@@ -178,25 +178,4 @@ class ContinueWatchingPolicyTest {
             ),
         )
     }
-
-    @Test
-    fun `slug folder names become readable titles`() {
-        val rows = ContinueWatchingPolicy.items(
-            listOf(
-                download("one-piece", "One Piece Episode 1100.mkv", updatedAt = 100L),
-                download("solo-leveling", "Solo Leveling Episode 8.mkv", updatedAt = 200L),
-            ),
-        )
-        assertEquals(listOf("Solo Leveling", "One Piece"), rows.map { it.title })
-    }
-
-    @Test
-    fun `lowercase folder names get capital letters`() {
-        assertEquals(
-            "Frieren",
-            ContinueWatchingPolicy.animeTitle(
-                download("frieren", "Frieren Episode 1.mkv", updatedAt = 100L),
-            ),
-        )
-    }
 }

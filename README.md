@@ -1535,6 +1535,12 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - **Build ulang 2.7.80**: isi dan perilaku aplikasi sama dengan 2.7.80. Versi
   ini dibangun ulang agar Google Play Protect memeriksa APK baru.
 
+## Rilis 2.7.82
+
+- **Kembali ke perilaku 2.7.79**: perubahan Beranda rilis 2.7.80 dibatalkan
+  sementara untuk memastikan peringatan Google Play Protect bukan berasal dari
+  perubahan tersebut.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:

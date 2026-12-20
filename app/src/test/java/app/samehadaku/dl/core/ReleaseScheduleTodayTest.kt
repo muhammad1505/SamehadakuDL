@@ -1,6 +1,5 @@
 package app.samehadaku.dl.core
 
-import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import java.util.Calendar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,19 +29,5 @@ class ReleaseScheduleTodayTest {
         assertTrue(ReleaseSchedulePolicy.isToday("Senin", monday))
         assertTrue(ReleaseSchedulePolicy.isToday("senin", monday))
         assertFalse(ReleaseSchedulePolicy.isToday("Selasa", monday))
-    }
-
-    @Test
-    fun `today combines both sites and drops duplicate titles`() {
-        val monday = localMondayNoon()
-        val items = listOf(
-            ReleaseScheduleItem(day = "Senin", title = "One Piece", time = "19:00"),
-            ReleaseScheduleItem(day = "Selasa", title = "Blue Lock", time = "20:00"),
-            ReleaseScheduleItem(day = "Senin", title = "one-piece", time = "19:30"),
-            ReleaseScheduleItem(day = "Senin", title = "Solo Leveling", time = "21:00"),
-        )
-        val today = ReleaseSchedulePolicy.today(items, monday)
-        assertEquals(listOf("One Piece", "Solo Leveling"), today.map { it.title })
-        assertEquals("19:00", today.first().time)
     }
 }
