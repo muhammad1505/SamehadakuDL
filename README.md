@@ -1556,6 +1556,24 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - **Pembaruan aplikasi dibuka dari halaman rilis GitHub** dan pemasangannya
   dilanjutkan oleh Android.
 
+## Rilis 2.7.84
+
+- **Metadata langganan lebih akurat**: jumlah episode, status tamat, dan jumlah
+  episode tersedia dibaca dari halaman situs (termasuk tampilan baru Samehadaku)
+  atau AniList bila judul season cocok. Kartu Langganan kini menampilkan
+  informasi seperti `Ep 11/25 • 11 tersedia`.
+- **Auto-berhenti langganan lebih konsisten**: langganan anime tamat berhenti
+  otomatis setelah semua episode tercatat diunduh dan file tersisa sudah
+  dibersihkan, juga saat Smart Storage dimatikan. Kegagalan memindai penyimpanan
+  tidak lagi dianggap sebagai folder kosong.
+- **Lanjut Nonton dibatasi 30 hari**: riwayat lama atau episode yang sudah selesai
+  disembunyikan otomatis dari daftar, sementara posisi tontonan tetap tersimpan.
+  Hapus riwayat tidak menghapus file video.
+- **Cek episode tidak mengulang unduhan**: episode yang sudah tercatat diunduh
+  dilewati meskipun nomornya tidak berurutan.
+- **Tampilan menu lebih ringkas**: jarak dan padding kartu di Langganan, Lanjut
+  Nonton, Kalender Rilis, dan layar daftar lain dirapikan.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
