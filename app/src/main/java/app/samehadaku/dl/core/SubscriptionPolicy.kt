@@ -46,11 +46,23 @@ object SubscriptionPolicy {
     /** Only a clear terminal status may enable automatic unsubscribe from site metadata. */
     fun isCompletedStatus(status: String?): Boolean {
         val value = status.orEmpty().trim().lowercase()
-        if (value.isBlank() || value.contains("belum") || value.contains("not completed")) {
-            return false
-        }
-        return value.contains("tamat") || value.contains("selesai") ||
-            value.contains("complete") || value.contains("finished")
+        if (value.isBlank() || NEGATED_COMPLETION.containsMatchIn(value)) return false
+        return COMPLETION.containsMatchIn(value)
+    }
+
+    /**
+     * Keeps known totals when fresh metadata is missing and keeps a manually
+     * confirmed total even when a site later reports a different number.
+     */
+    fun mergeTotalEpisodes(
+        existingTotal: Int,
+        detectedTotal: Int,
+        existingFinished: Boolean,
+    ): Int {
+        val existing = normalizeTotalEpisodes(existingTotal)
+        val detected = normalizeTotalEpisodes(detectedTotal)
+        if (existingFinished && existing > 0) return existing
+        return detected.takeIf { it > 0 } ?: existing
     }
 
     /**
@@ -86,6 +98,10 @@ object SubscriptionPolicy {
     }
 
     private val TOTAL_EPISODES = Regex("\\b(\\d{1,4})\\b")
+    private val NEGATED_COMPLETION = Regex(
+        "\\b(?:belum|tidak|bukan|not|never|incomplete|unfinished)\\b",
+    )
+    private val COMPLETION = Regex("\\b(?:tamat|selesai|complete|completed|finished|ended)\\b")
 
     private fun episodeRange(lastEpisode: Int): Set<Int> =
         (1..lastEpisode.coerceIn(0, MAX_TRACKED_EPISODE)).toSet()

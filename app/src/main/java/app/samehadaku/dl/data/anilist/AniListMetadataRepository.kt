@@ -11,13 +11,19 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONException
 import org.json.JSONObject
 
 data class AniListAnimeMetadata(
     val id: Int,
     val title: String,
     val totalEpisodes: Int,
-)
+    val status: String? = null,
+) {
+    /** AniList marks a season FINISHED only after its last episode aired. */
+    val isFinishedAiring: Boolean
+        get() = status.equals("FINISHED", ignoreCase = true)
+}
 
 /** `null` means the request failed; a non-null result with no media means no exact title match. */
 data class AniListLookupResult(
@@ -47,13 +53,48 @@ class AniListMetadataRepository @Inject constructor(
         if (savedAniListId == null && titles.isEmpty()) return@withContext null
         if (System.currentTimeMillis() < retryAfterMillis) return@withContext null
 
-        val queryTitle = titles.firstOrNull().orEmpty()
-        val query = if (savedAniListId != null) ID_QUERY else SEARCH_QUERY
-        val variables = if (savedAniListId != null) {
-            JSONObject().put("id", savedAniListId)
-        } else {
-            JSONObject().put("search", queryTitle)
+        if (savedAniListId != null) {
+            when (
+                val result = query(
+                    query = ID_QUERY,
+                    variables = JSONObject().put("id", savedAniListId),
+                )
+            ) {
+                is QueryResult.Success -> {
+                    val saved = result.data.optJSONObject("Media")
+                        ?.toMetadata()
+                        ?.takeIf { it.id == savedAniListId }
+                    if (saved != null) return@withContext AniListLookupResult(saved)
+                    // A deleted or changed AniList id falls back to a fresh title search.
+                }
+                QueryResult.Failed -> return@withContext null
+            }
         }
+
+        if (titles.isEmpty()) return@withContext AniListLookupResult(null)
+        val queryTitle = AniListTitleMatchPolicy.searchQuery(titles.first())
+        when (
+            val result = query(
+                query = SEARCH_QUERY,
+                variables = JSONObject().put("search", queryTitle),
+            )
+        ) {
+            is QueryResult.Success -> {
+                val media = result.data.optJSONObject("Page")
+                    ?.optJSONArray("media")
+                    ?: return@withContext AniListLookupResult(null)
+                val match = (0 until media.length())
+                    .mapNotNull { index -> media.optJSONObject(index)?.toCandidate() }
+                    .firstOrNull { candidate ->
+                        AniListTitleMatchPolicy.isExactSeasonMatch(titles, candidate.titles)
+                    }
+                return@withContext AniListLookupResult(match?.metadata)
+            }
+            QueryResult.Failed -> return@withContext null
+        }
+    }
+
+    private fun query(query: String, variables: JSONObject): QueryResult {
         val payload = JSONObject()
             .put("query", query)
             .put("variables", variables)
@@ -74,40 +115,52 @@ class AniListMetadataRepository @Inject constructor(
                         ?.coerceIn(1, MAX_RETRY_AFTER_SECONDS)
                         ?: DEFAULT_RETRY_AFTER_SECONDS
                     retryAfterMillis = System.currentTimeMillis() + retryAfterSeconds * 1000L
-                    return@withContext null
+                    return QueryResult.Failed
                 }
-                if (!response.isSuccessful) {
+                if (!response.isSuccessful && response.code != HTTP_NOT_FOUND) {
                     retryAfterMillis = System.currentTimeMillis() + ERROR_RETRY_AFTER_MILLIS
-                    return@withContext null
+                    return QueryResult.Failed
                 }
                 val body = response.body?.string()?.takeIf(String::isNotBlank)
-                    ?: return@withContext null
-                val root = JSONObject(body)
-                if (root.has("errors")) {
+                if (body == null) {
                     retryAfterMillis = System.currentTimeMillis() + ERROR_RETRY_AFTER_MILLIS
-                    return@withContext null
+                    return QueryResult.Failed
                 }
-                val data = root.optJSONObject("data") ?: return@withContext null
-
-                if (savedAniListId != null) {
-                    val saved = data.optJSONObject("Media")?.toMetadata()
-                    return@withContext AniListLookupResult(saved?.takeIf { it.id == savedAniListId })
+                val root = JSONObject(body)
+                val missingMedia = isMissingMedia(root)
+                if ((root.has("errors") || !response.isSuccessful) && !missingMedia) {
+                    retryAfterMillis = System.currentTimeMillis() + ERROR_RETRY_AFTER_MILLIS
+                    return QueryResult.Failed
                 }
-
-                val media = data.optJSONObject("Page")
-                    ?.optJSONArray("media")
-                    ?: return@withContext AniListLookupResult(null)
-                val match = (0 until media.length())
-                    .mapNotNull { index -> media.optJSONObject(index)?.toCandidate() }
-                    .firstOrNull { candidate ->
-                        AniListTitleMatchPolicy.isExactSeasonMatch(titles, candidate.titles)
-                    }
-                AniListLookupResult(match?.metadata)
+                val data = root.optJSONObject("data")
+                if (data == null) {
+                    retryAfterMillis = System.currentTimeMillis() + ERROR_RETRY_AFTER_MILLIS
+                    return QueryResult.Failed
+                }
+                return QueryResult.Success(data)
             }
         } catch (error: IOException) {
             retryAfterMillis = System.currentTimeMillis() + ERROR_RETRY_AFTER_MILLIS
             throw error
+        } catch (_: JSONException) {
+            retryAfterMillis = System.currentTimeMillis() + ERROR_RETRY_AFTER_MILLIS
+            return QueryResult.Failed
         }
+    }
+
+    /**
+     * AniList answers a deleted or invalid id with an error plus `data.Media: null`.
+     * That is a definitive "no such media", not a transient failure, so the caller
+     * may fall back to a title search instead of waiting for the retry backoff.
+     */
+    private fun isMissingMedia(root: JSONObject): Boolean {
+        val data = root.optJSONObject("data") ?: return false
+        return data.has("Media") && data.isNull("Media")
+    }
+
+    private sealed interface QueryResult {
+        data class Success(val data: JSONObject) : QueryResult
+        data object Failed : QueryResult
     }
 
     private fun JSONObject.toCandidate(): Candidate? {
@@ -138,6 +191,8 @@ class AniListMetadataRepository @Inject constructor(
             id = id,
             title = title,
             totalEpisodes = optInt("episodes", 0).coerceIn(0, MAX_EPISODES),
+            status = optString("status")
+                .takeIf { it.isNotBlank() && it != "null" },
         )
     }
 
@@ -150,6 +205,7 @@ class AniListMetadataRepository @Inject constructor(
         const val API_URL = "https://graphql.anilist.co"
         const val USER_AGENT = "SaKura-SamehadakuDL"
         const val HTTP_TOO_MANY_REQUESTS = 429
+        const val HTTP_NOT_FOUND = 404
         const val DEFAULT_RETRY_AFTER_SECONDS = 60L
         const val MAX_RETRY_AFTER_SECONDS = 3600L
         const val ERROR_RETRY_AFTER_MILLIS = 60_000L
@@ -158,7 +214,7 @@ class AniListMetadataRepository @Inject constructor(
         val ID_QUERY = """
             query EpisodeMetadata(${'$'}id: Int) {
               Media(id: ${'$'}id, type: ANIME) {
-                id title { romaji english native userPreferred } episodes
+                id title { romaji english native userPreferred } episodes status
               }
             }
         """.trimIndent()
@@ -170,6 +226,7 @@ class AniListMetadataRepository @Inject constructor(
                   title { romaji english native userPreferred }
                   synonyms
                   episodes
+                  status
                 }
               }
             }
@@ -182,4 +239,29 @@ internal object AniListTitleMatchPolicy {
         sourceTitles.any { sourceTitle ->
             aniListTitles.any { aniListTitle -> Names.sameAnime(sourceTitle, aniListTitle) }
         }
+
+    /**
+     * AniList's search rejects shorthand such as `Oshi no Ko S2` and noisy page
+     * titles such as `... Subtitle Indonesia`, while `Season 2` finds the season.
+     * The exact season check still compares the full original source titles.
+     */
+    fun searchQuery(sourceTitle: String): String = sourceTitle
+        .replace(ORDINAL_SEASON) { "Season ${it.groupValues[1]}" }
+        .replace(SEASON_NUMBER) { "Season ${it.groupValues[1]}" }
+        .replace(SHORT_SEASON) { "Season ${it.groupValues[1]}" }
+        .replace(SEARCH_NOISE, " ")
+        .replace(WHITESPACE, " ")
+        .trim()
+        .ifBlank { sourceTitle.trim() }
+
+    private val ORDINAL_SEASON =
+        Regex("\\b(\\d+)(?:st|nd|rd|th)\\s*[-_.]?\\s*season\\b", RegexOption.IGNORE_CASE)
+    private val SEASON_NUMBER =
+        Regex("\\bseason\\s*[-_.]?\\s*(\\d+)\\b", RegexOption.IGNORE_CASE)
+    private val SHORT_SEASON = Regex("\\bs\\s*[-_.]?\\s*(\\d+)\\b", RegexOption.IGNORE_CASE)
+    private val SEARCH_NOISE = Regex(
+        "\\b(?:nonton|download|streaming|lengkap|batch|anime|sub|subtitle|indonesia|indo)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+    private val WHITESPACE = Regex("\\s+")
 }

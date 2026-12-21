@@ -11,6 +11,7 @@ import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.model.Subscription
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import timber.log.Timber
 
 data class SubscriptionCheck(
     val subscription: Subscription,
@@ -39,6 +40,7 @@ class CheckSubscriptionsUseCase @Inject constructor(
     private val repository: SubscriptionRepository,
     private val detectEpisodes: DetectEpisodesUseCase,
     private val aniList: AniListMetadataRepository,
+    private val cleanFinishedSubscriptions: CleanFinishedSubscriptionsUseCase,
 ) {
 
     suspend operator fun invoke(
@@ -53,7 +55,9 @@ class CheckSubscriptionsUseCase @Inject constructor(
             onProgress(index, subscriptions.size, subscription.name)
             try {
                 val detection = detectEpisodes(subscription.animeUrl)
-                val completed = SubscriptionPolicy.isCompletedStatus(detection.animeDetail?.status)
+                val siteCompleted = SubscriptionPolicy.isCompletedStatus(
+                    detection.animeDetail?.status,
+                )
                 val siteTotal = detection.animeDetail?.totalEpisodes
                 val availableNumbers = detection.episodes
                     .takeIf { detection.isListPage }
@@ -61,9 +65,19 @@ class CheckSubscriptionsUseCase @Inject constructor(
                     .map { it.number }
                 val now = System.currentTimeMillis()
                 val hasSiteTotal = SubscriptionPolicy.parseTotalEpisodes(siteTotal) > 0
-                val shouldLookupAniList = !hasSiteTotal &&
-                    (subscription.aniListCheckedAt <= 0L ||
-                        now - subscription.aniListCheckedAt >= ANI_LIST_RECHECK_MILLIS)
+                val knownFinished = siteCompleted || subscription.seriesFinished
+                val knownTotal = hasSiteTotal || subscription.totalEpisodes > 0
+                val shouldLookupAniList = when {
+                    // A saved id is cheap to refresh, so its airing status stays
+                    // current and auto-unsubscribe is not delayed for weeks.
+                    subscription.aniListId != null -> !knownFinished &&
+                        (subscription.aniListCheckedAt <= 0L ||
+                            now - subscription.aniListCheckedAt >= ANI_LIST_ID_REFRESH_MILLIS)
+                    // A finished title with a known total needs no further search.
+                    knownFinished && knownTotal -> false
+                    else -> subscription.aniListCheckedAt <= 0L ||
+                        now - subscription.aniListCheckedAt >= ANI_LIST_RECHECK_MILLIS
+                }
                 val lookup = if (shouldLookupAniList) {
                     try {
                         aniList.findSeason(
@@ -82,16 +96,21 @@ class CheckSubscriptionsUseCase @Inject constructor(
                 } else {
                     null
                 }
+                val aniListMedia = lookup?.media
+                val completed = siteCompleted || aniListMedia?.isFinishedAiring == true
                 val resolvedAniListTotal = when {
-                    lookup != null -> lookup.media?.totalEpisodes
-                    subscription.aniListCheckedAt > 0L -> subscription.totalEpisodes
+                    lookup != null -> aniListMedia?.totalEpisodes?.takeIf { it > 0 }
+                    subscription.aniListCheckedAt > 0L ->
+                        subscription.totalEpisodes.takeIf { it > 0 }
                     else -> null
                 }
-                val detectedTotal = if (lookup != null || hasSiteTotal || completed) {
+                val detectedTotal = if (
+                    lookup != null || hasSiteTotal || completed || subscription.seriesFinished
+                ) {
                     SubscriptionPolicy.detectedTotalEpisodes(
                         siteTotal = siteTotal,
                         aniListTotal = resolvedAniListTotal,
-                        seriesFinished = completed,
+                        seriesFinished = completed || subscription.seriesFinished,
                         availableEpisodeNumbers = availableNumbers,
                     )
                 } else {
@@ -104,8 +123,10 @@ class CheckSubscriptionsUseCase @Inject constructor(
                     totalEpisodes = detectedTotal,
                     availableEpisodeCount = SubscriptionPolicy.availableEpisodeCount(availableNumbers),
                     seriesFinished = completed,
-                    aniListId = lookup?.media?.id,
+                    aniListId = aniListMedia?.id,
                     aniListCheckedAt = checkedAt,
+                    clearAniListId = lookup != null && aniListMedia == null &&
+                        subscription.aniListId != null,
                 )
                 val newEpisodes = detection.episodes
                     .filter { it.number !in subscription.downloadedEpisodes }
@@ -137,6 +158,15 @@ class CheckSubscriptionsUseCase @Inject constructor(
             }
         }
         onProgress(subscriptions.size, subscriptions.size, "")
+        // Also runs when Smart Storage is off: a manually emptied folder is
+        // just as finished, and periodic checks keep the auto-stop working.
+        try {
+            cleanFinishedSubscriptions()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Timber.w(error, "Pemeriksaan langganan tamat gagal")
+        }
         return SubscriptionCheckResult(
             checks = checks.sortedBy { it.subscription.name.lowercase() },
             upToDate = upToDate,
@@ -145,6 +175,7 @@ class CheckSubscriptionsUseCase @Inject constructor(
     }
 }
 
+private const val ANI_LIST_ID_REFRESH_MILLIS = 6L * 60L * 60L * 1000L
 private const val ANI_LIST_RECHECK_MILLIS = 30L * 24L * 60L * 60L * 1000L
 
 /** Display name for a subscription; used by screens and import summaries. */

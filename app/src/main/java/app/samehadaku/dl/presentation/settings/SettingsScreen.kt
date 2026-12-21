@@ -449,8 +449,9 @@ fun SettingsScreen(
                                 )
                                 Text(
                                     text = "Status tamat dan jumlah episode dibaca dari situs " +
-                                        "jika tersedia. Setelah semua episode akhir terunduh " +
-                                        "dan file dibersihkan, langganan berhenti otomatis.",
+                                        "atau AniList bila diperlukan. Setelah semua episode " +
+                                        "akhir terunduh dan file dibersihkan, langganan " +
+                                        "berhenti otomatis.",
                                     color = TextMuted,
                                     style = MaterialTheme.typography.bodySmall,
                                 )

@@ -54,8 +54,20 @@ class SubscriptionPolicyTest {
     fun `only a completed site status enables automatic completion`() {
         assertTrue(SubscriptionPolicy.isCompletedStatus("Completed Airing"))
         assertTrue(SubscriptionPolicy.isCompletedStatus("Tamat"))
+        assertTrue(SubscriptionPolicy.isCompletedStatus("Finished Airing"))
         assertFalse(SubscriptionPolicy.isCompletedStatus("Sedang Tayang"))
         assertFalse(SubscriptionPolicy.isCompletedStatus("Belum Selesai"))
+        assertFalse(SubscriptionPolicy.isCompletedStatus("Not Finished"))
+        assertFalse(SubscriptionPolicy.isCompletedStatus("Incomplete"))
+    }
+
+    @Test
+    fun `missing fresh total keeps the saved total and manual completion wins`() {
+        assertEquals(12, SubscriptionPolicy.mergeTotalEpisodes(12, 0, existingFinished = false))
+        assertEquals(24, SubscriptionPolicy.mergeTotalEpisodes(12, 24, existingFinished = false))
+        assertEquals(12, SubscriptionPolicy.mergeTotalEpisodes(12, 24, existingFinished = true))
+        assertEquals(24, SubscriptionPolicy.mergeTotalEpisodes(0, 24, existingFinished = true))
+        assertEquals(0, SubscriptionPolicy.mergeTotalEpisodes(0, 0, existingFinished = false))
     }
 
     @Test

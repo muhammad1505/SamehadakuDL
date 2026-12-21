@@ -72,11 +72,11 @@ class SubscriptionRepository @Inject constructor(
                     name = subscription.name.ifBlank { existing.name },
                     animeUrl = subscription.animeUrl.ifBlank { existing.animeUrl },
                     lastEpisode = maxOf(existing.lastEpisode, subscription.lastEpisode),
-                    totalEpisodes = if (existing.seriesFinished) {
-                        existing.totalEpisodes
-                    } else {
-                        subscription.totalEpisodes
-                    },
+                    totalEpisodes = SubscriptionPolicy.mergeTotalEpisodes(
+                        existingTotal = existing.totalEpisodes,
+                        detectedTotal = subscription.totalEpisodes,
+                        existingFinished = existing.seriesFinished,
+                    ),
                     availableEpisodeCount = subscription.availableEpisodeCount
                         .takeIf { it > 0 } ?: existing.availableEpisodeCount,
                     aniListId = subscription.aniListId ?: existing.aniListId,
@@ -159,7 +159,7 @@ class SubscriptionRepository @Inject constructor(
         }
     }
 
-    /** Refreshes site-reported episode metadata without clearing a prior manual total. */
+    /** Refreshes site/AniList metadata without discarding a known or manual total. */
     suspend fun updateDetectedMetadata(
         slug: String,
         totalEpisodes: Int,
@@ -167,6 +167,7 @@ class SubscriptionRepository @Inject constructor(
         seriesFinished: Boolean,
         aniListId: Int? = null,
         aniListCheckedAt: Long = 0L,
+        clearAniListId: Boolean = false,
     ) {
         val total = SubscriptionPolicy.normalizeTotalEpisodes(totalEpisodes)
         val available = SubscriptionPolicy.normalizeTotalEpisodes(availableEpisodeCount)
@@ -176,9 +177,17 @@ class SubscriptionRepository @Inject constructor(
             if (index >= 0) {
                 val existing = current[index]
                 val updated = existing.copy(
-                    totalEpisodes = if (existing.seriesFinished) existing.totalEpisodes else total,
+                    totalEpisodes = SubscriptionPolicy.mergeTotalEpisodes(
+                        existingTotal = existing.totalEpisodes,
+                        detectedTotal = total,
+                        existingFinished = existing.seriesFinished,
+                    ),
                     availableEpisodeCount = available,
-                    aniListId = aniListId ?: existing.aniListId,
+                    aniListId = when {
+                        aniListId != null -> aniListId
+                        clearAniListId -> null
+                        else -> existing.aniListId
+                    },
                     aniListCheckedAt = maxOf(existing.aniListCheckedAt, aniListCheckedAt),
                     seriesFinished = existing.seriesFinished || seriesFinished,
                     updatedAt = System.currentTimeMillis(),
@@ -243,11 +252,11 @@ class SubscriptionRepository @Inject constructor(
                         name = subscription.name.ifBlank { existing.name },
                         animeUrl = subscription.animeUrl.ifBlank { existing.animeUrl },
                         lastEpisode = maxOf(existing.lastEpisode, subscription.lastEpisode),
-                        totalEpisodes = if (existing.seriesFinished) {
-                            existing.totalEpisodes
-                        } else {
-                            subscription.totalEpisodes
-                        },
+                        totalEpisodes = SubscriptionPolicy.mergeTotalEpisodes(
+                            existingTotal = existing.totalEpisodes,
+                            detectedTotal = subscription.totalEpisodes,
+                            existingFinished = existing.seriesFinished,
+                        ),
                         availableEpisodeCount = subscription.availableEpisodeCount
                             .takeIf { it > 0 } ?: existing.availableEpisodeCount,
                         aniListId = subscription.aniListId ?: existing.aniListId,

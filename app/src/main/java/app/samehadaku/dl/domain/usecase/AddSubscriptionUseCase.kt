@@ -44,9 +44,13 @@ class AddSubscriptionUseCase @Inject constructor(
         if (slug.isBlank()) {
             throw FetchFailureException("Slug anime tidak bisa dibaca dari URL ini.")
         }
-        val completed = SubscriptionPolicy.isCompletedStatus(detection.animeDetail?.status)
+        val siteCompleted = SubscriptionPolicy.isCompletedStatus(
+            detection.animeDetail?.status,
+        )
         val siteTotal = SubscriptionPolicy.parseTotalEpisodes(detection.animeDetail?.totalEpisodes)
-        val lookup = if (siteTotal == 0) {
+        // AniList also supplies the season's airing status, so an ongoing title
+        // with a site total still gets a saved id for later status refreshes.
+        val lookup = if (!siteCompleted || siteTotal == 0) {
             try {
                 aniList.findSeason(
                     sourceTitles = listOfNotNull(
@@ -63,6 +67,7 @@ class AddSubscriptionUseCase @Inject constructor(
         } else {
             null
         }
+        val completed = siteCompleted || lookup?.media?.isFinishedAiring == true
         val totalEpisodes = SubscriptionPolicy.detectedTotalEpisodes(
             siteTotal = detection.animeDetail?.totalEpisodes,
             aniListTotal = lookup?.media?.totalEpisodes,
