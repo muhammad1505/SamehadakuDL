@@ -4,6 +4,7 @@ import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SubscriptionPolicy
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.anilist.AniListMetadataRepository
+import app.samehadaku.dl.data.anilist.AniListTitleMatchPolicy
 import app.samehadaku.dl.data.network.FetchFailureException
 import app.samehadaku.dl.domain.model.DetectionResult
 import app.samehadaku.dl.data.subscriptions.SubscriptionRepository
@@ -90,6 +91,7 @@ class AddSubscriptionUseCase @Inject constructor(
             availableEpisodeCount = availableEpisodeCount,
             aniListId = lookup?.media?.id,
             aniListCheckedAt = if (lookup != null) System.currentTimeMillis() else 0L,
+            aniListMatchVersion = if (lookup != null) AniListTitleMatchPolicy.MATCH_VERSION else 0,
             seriesFinished = completed,
             downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
                 episodes = downloadedEpisodes,

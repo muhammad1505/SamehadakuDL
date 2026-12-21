@@ -42,4 +42,41 @@ class AnimeDetailParserTest {
         assertTrue(detail?.description?.contains("Gol D. Roger") == true)
         assertTrue(detail?.description?.contains("Monkey D Luffy") == true)
     }
+
+    @Test
+    fun `parses current samehadaku detail card and cleans title noise`() {
+        val document = Jsoup.parse(
+            """
+            <html><body>
+              <h1>Kyouran Reijou Nia Liston Sub Indo</h1>
+              <div class="card">
+                <h3>Detail Anime Kyouran Reijou Nia Liston</h3>
+                <div class="grid">
+                  <div class="flex"><span class="w-28">Status</span><span>Ongoing</span></div>
+                  <div class="flex"><span class="w-28">Type</span><span>TV</span></div>
+                  <div class="flex"><span class="w-28">Duration</span><span>24 min.</span></div>
+                  <div class="flex"><span class="w-28">Total Episode</span><span>25</span></div>
+                  <div class="flex"><span class="w-28">Season</span><span>Fall 2026</span></div>
+                  <div class="flex"><span class="w-28">Studio</span><span>Konami animation</span></div>
+                  <div class="flex"><span class="w-28">Released</span><span>Oct 6, 2026 to ?</span></div>
+                </div>
+              </div>
+              <div class="recom-section">
+                <div class="flex"><span>Status</span><span>Completed</span></div>
+              </div>
+            </body></html>
+            """.trimIndent(),
+        )
+
+        val detail = AnimeDetailParser.parse(document)
+
+        assertEquals("Kyouran Reijou Nia Liston", detail?.title)
+        assertEquals("Ongoing", detail?.status)
+        assertEquals("TV", detail?.type)
+        assertEquals("24 min.", detail?.duration)
+        assertEquals("25", detail?.totalEpisodes)
+        assertEquals("Fall 2026", detail?.season)
+        assertEquals("Konami animation", detail?.studio)
+        assertEquals("Oct 6, 2026 to ?", detail?.released)
+    }
 }

@@ -50,6 +50,20 @@ class AniListTitleMatchPolicyTest {
     }
 
     @Test
+    fun `search queries try a joined title when spaces hide the season`() {
+        assertEquals(
+            listOf("Ao Ashi Season 2", "AoAshi Season 2"),
+            AniListTitleMatchPolicy.searchQueries("Ao Ashi S2 Sub Indo"),
+        )
+        assertTrue(
+            AniListTitleMatchPolicy.isExactSeasonMatch(
+                sourceTitles = listOf("Ao Ashi S2"),
+                aniListTitles = listOf("Aoashi 2nd Season"),
+            ),
+        )
+    }
+
+    @Test
     fun `only finished AniList status counts as finished airing`() {
         assertTrue(
             AniListAnimeMetadata(1, "Oshi no Ko", 11, status = "FINISHED").isFinishedAiring,

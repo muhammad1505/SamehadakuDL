@@ -25,7 +25,7 @@ object AnimeDetailParser {
         val title = sequenceOf(
             document.selectFirst(".infox h1, .entry-title, .anime-title")?.text(),
             document.selectFirst("h1")?.text(),
-        ).mapNotNull { it?.clean() }.firstOrNull { it.isNotBlank() }
+        ).mapNotNull { it?.cleanTitle() }.firstOrNull { it.isNotBlank() }
 
         val rating = sequenceOf(
             document.selectFirst(".rating, .score, .rating strong, .infox .rating")?.text(),
@@ -39,14 +39,18 @@ object AnimeDetailParser {
             .distinct()
             .take(8)
 
-        val details = document.select(
+        val details = linkedMapOf<String, String?>()
+        for (element in document.select(
             ".spe span, .info-content .spe span, .anime-info span, .animinfo span",
-        ).mapNotNull { element ->
+        )) {
             val label = element.selectFirst("b, strong, .label")?.text()?.clean()
-                ?.trimEnd(':') ?: return@mapNotNull null
+                ?.trimEnd(':')?.takeIf { it.isNotBlank() } ?: continue
             val value = element.text().clean().removePrefix(label).trim().trimStart(':').trim()
-            label.lowercase() to value.takeIf { it.isNotBlank() }
-        }.toMap()
+            if (value.isNotBlank()) details.putIfAbsent(label.lowercase(), value)
+        }
+        for ((label, value) in detailRows(document)) {
+            details.putIfAbsent(label, value)
+        }
 
         if (title == null && description == null && rating == null && genres.isEmpty() && details.isEmpty()) {
             return null
@@ -68,6 +72,29 @@ object AnimeDetailParser {
         )
     }
 
+    /**
+     * The current Samehadaku theme renders the anime facts as a "Detail Anime"
+     * card with rows of `<span>Label</span><span>Value</span>` instead of the old
+     * `.spe` table. Read only rows directly inside that card so recommendation
+     * cards elsewhere on the page cannot leak into the metadata.
+     */
+    private fun detailRows(document: Document): Map<String, String> {
+        val heading = document.select("h2, h3, h4").firstOrNull {
+            it.text().contains("Detail Anime", ignoreCase = true)
+        } ?: return emptyMap()
+        val container = heading.parent() ?: return emptyMap()
+        val rows = linkedMapOf<String, String>()
+        for (row in container.select("div.flex")) {
+            val spans = row.children().filter { it.tagName().equals("span", ignoreCase = true) }
+            if (spans.size < 2) continue
+            val label = spans.first().text().clean().trimEnd(':').trim()
+            val value = spans.drop(1).joinToString(" ") { it.text().clean() }.trim()
+            if (label.isBlank() || value.isBlank() || value == "?") continue
+            rows.putIfAbsent(label.lowercase(), value)
+        }
+        return rows
+    }
+
     private fun Map<String, String?>.valueFor(vararg labels: String): String? =
         labels.asSequence().mapNotNull { this[it] }.firstOrNull()
 
@@ -87,7 +114,17 @@ object AnimeDetailParser {
 
     private fun String.clean(): String = replace(Regex("\\s+"), " ").trim()
 
+    /** The page heading repeats the site's "Sub Indo" suffix; keep the series name. */
+    private fun String.cleanTitle(): String = clean()
+        .replace(TITLE_NOISE_SUFFIX, "")
+        .trim()
+
     private const val MAX_DESCRIPTION_LENGTH = 1800
+
+    private val TITLE_NOISE_SUFFIX = Regex(
+        "\\s+sub(?:title)?\\s+indo(?:nesia)?\\s*$",
+        RegexOption.IGNORE_CASE,
+    )
 
     private val RATING_REGEX = Regex(
         "(?:rating|score|skor|nilai)[^0-9]{0,20}([0-9]{1,2}(?:[.,][0-9]{1,2})?)",

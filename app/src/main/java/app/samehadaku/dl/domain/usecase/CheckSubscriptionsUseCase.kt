@@ -4,6 +4,7 @@ import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SubscriptionPolicy
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.anilist.AniListMetadataRepository
+import app.samehadaku.dl.data.anilist.AniListTitleMatchPolicy
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.network.NetworkUnavailableException
 import app.samehadaku.dl.data.subscriptions.SubscriptionRepository
@@ -75,6 +76,10 @@ class CheckSubscriptionsUseCase @Inject constructor(
                             now - subscription.aniListCheckedAt >= ANI_LIST_ID_REFRESH_MILLIS)
                     // A finished title with a known total needs no further search.
                     knownFinished && knownTotal -> false
+                    // Retry entries whose last no-match came from an older matcher
+                    // (or from a failed lookup) instead of waiting a whole month.
+                    subscription.aniListMatchVersion <
+                        AniListTitleMatchPolicy.MATCH_VERSION -> true
                     else -> subscription.aniListCheckedAt <= 0L ||
                         now - subscription.aniListCheckedAt >= ANI_LIST_RECHECK_MILLIS
                 }
@@ -125,6 +130,11 @@ class CheckSubscriptionsUseCase @Inject constructor(
                     seriesFinished = completed,
                     aniListId = aniListMedia?.id,
                     aniListCheckedAt = checkedAt,
+                    aniListMatchVersion = if (lookup != null) {
+                        AniListTitleMatchPolicy.MATCH_VERSION
+                    } else {
+                        subscription.aniListMatchVersion
+                    },
                     clearAniListId = lookup != null && aniListMedia == null &&
                         subscription.aniListId != null,
                 )

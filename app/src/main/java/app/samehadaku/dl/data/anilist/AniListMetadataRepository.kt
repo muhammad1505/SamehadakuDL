@@ -72,26 +72,28 @@ class AniListMetadataRepository @Inject constructor(
         }
 
         if (titles.isEmpty()) return@withContext AniListLookupResult(null)
-        val queryTitle = AniListTitleMatchPolicy.searchQuery(titles.first())
-        when (
-            val result = query(
-                query = SEARCH_QUERY,
-                variables = JSONObject().put("search", queryTitle),
-            )
-        ) {
-            is QueryResult.Success -> {
-                val media = result.data.optJSONObject("Page")
-                    ?.optJSONArray("media")
-                    ?: return@withContext AniListLookupResult(null)
-                val match = (0 until media.length())
-                    .mapNotNull { index -> media.optJSONObject(index)?.toCandidate() }
-                    .firstOrNull { candidate ->
-                        AniListTitleMatchPolicy.isExactSeasonMatch(titles, candidate.titles)
-                    }
-                return@withContext AniListLookupResult(match?.metadata)
+        for (queryTitle in AniListTitleMatchPolicy.searchQueries(titles.first())) {
+            when (
+                val result = query(
+                    query = SEARCH_QUERY,
+                    variables = JSONObject().put("search", queryTitle),
+                )
+            ) {
+                is QueryResult.Success -> {
+                    val media = result.data.optJSONObject("Page")
+                        ?.optJSONArray("media")
+                        ?: continue
+                    val match = (0 until media.length())
+                        .mapNotNull { index -> media.optJSONObject(index)?.toCandidate() }
+                        .firstOrNull { candidate ->
+                            AniListTitleMatchPolicy.isExactSeasonMatch(titles, candidate.titles)
+                        }
+                    if (match != null) return@withContext AniListLookupResult(match.metadata)
+                }
+                QueryResult.Failed -> return@withContext null
             }
-            QueryResult.Failed -> return@withContext null
         }
+        return@withContext AniListLookupResult(null)
     }
 
     private fun query(query: String, variables: JSONObject): QueryResult {
@@ -235,6 +237,9 @@ class AniListMetadataRepository @Inject constructor(
 }
 
 internal object AniListTitleMatchPolicy {
+    /** Bump when title/search matching changes so saved no-match caches retry. */
+    const val MATCH_VERSION = 1
+
     fun isExactSeasonMatch(sourceTitles: Iterable<String>, aniListTitles: Iterable<String>): Boolean =
         sourceTitles.any { sourceTitle ->
             aniListTitles.any { aniListTitle -> Names.sameAnime(sourceTitle, aniListTitle) }
@@ -254,6 +259,29 @@ internal object AniListTitleMatchPolicy {
         .trim()
         .ifBlank { sourceTitle.trim() }
 
+    /**
+     * AniList treats a joined romanization as a different search term
+     * (`Ao Ashi Season 2` finds nothing while `AoAshi Season 2` finds the season).
+     * Try the normalized title first and a joined base fallback only when it
+     * produced no exact match.
+     */
+    fun searchQueries(sourceTitle: String): List<String> {
+        val primary = searchQuery(sourceTitle)
+        val season = SEASON_TAIL.find(primary)
+        val compact = if (season != null) {
+            val base = primary.substring(0, season.range.first).replace(WHITESPACE, "")
+            if (base.isBlank()) primary else "$base ${season.value}"
+        } else {
+            primary.replace(WHITESPACE, "")
+        }
+        return if (compact.isBlank() || compact == primary) {
+            listOf(primary)
+        } else {
+            listOf(primary, compact)
+        }
+    }
+
+    private val SEASON_TAIL = Regex("\\bSeason\\s+\\d+$", RegexOption.IGNORE_CASE)
     private val ORDINAL_SEASON =
         Regex("\\b(\\d+)(?:st|nd|rd|th)\\s*[-_.]?\\s*season\\b", RegexOption.IGNORE_CASE)
     private val SEASON_NUMBER =

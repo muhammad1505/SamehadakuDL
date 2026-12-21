@@ -68,7 +68,11 @@ object Names {
     fun sameAnime(left: String, right: String): Boolean {
         val a = normalizedAnimeKey(left)
         val b = normalizedAnimeKey(right)
-        return a.isNotBlank() && a == b
+        if (a.isBlank() || b.isBlank()) return false
+        if (a == b) return true
+        // Romanizations occasionally split or join a compound differently
+        // ("Ao Ashi" vs "Aoashi"); spaces alone must not hide the same title.
+        return a.replace(" ", "") == b.replace(" ", "")
     }
 
     /** Search cards often carry a display title while the URL only has the slug. */

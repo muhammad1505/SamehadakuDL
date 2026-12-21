@@ -27,6 +27,12 @@ class NamesTest {
     }
 
     @Test
+    fun `joined romanization matches the same title`() {
+        assertTrue(Names.sameAnime("Ao Ashi Season 2", "Aoashi 2nd Season"))
+        assertFalse(Names.sameAnime("Ao Ashi Season 2", "Aoashi"))
+    }
+
+    @Test
     fun `ordinal season spelling describes the same anime`() {
         assertTrue(
             Names.sameAnime(

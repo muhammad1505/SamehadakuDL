@@ -18,6 +18,8 @@ data class Subscription(
     val aniListId: Int? = null,
     /** Last successful AniList lookup; throttles repeated searches with no match. */
     val aniListCheckedAt: Long = 0L,
+    /** Matcher revision used for [aniListCheckedAt]; older caches retry immediately. */
+    val aniListMatchVersion: Int = 0,
     /** True only after the site reports completion or the user confirms a total. */
     val seriesFinished: Boolean = false,
     /** Episode numbers successfully downloaded, kept to avoid treating gaps as complete. */

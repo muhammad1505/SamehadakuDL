@@ -100,5 +100,6 @@ class SubscriptionPolicyTest {
         assertEquals(0, legacy.availableEpisodeCount)
         assertNull(legacy.aniListId)
         assertEquals(0L, legacy.aniListCheckedAt)
+        assertEquals(0, legacy.aniListMatchVersion)
     }
 }
