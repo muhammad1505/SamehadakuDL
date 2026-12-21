@@ -342,79 +342,79 @@ class SubscriptionRepository @Inject constructor(
         return parsed to skipped
     }
 
-    private fun serialize(items: List<Subscription>): String {
-        val array = JSONArray()
-        items.sortedBy { it.name.lowercase() }.forEach { subscription ->
-            array.put(
-                JSONObject().apply {
-                    put("name", subscription.name)
-                    put("url", subscription.animeUrl)
-                    put("slug", subscription.slug)
-                    put("last", subscription.lastEpisode)
-                    put("total", subscription.totalEpisodes)
-                    put("availableEpisodeCount", subscription.availableEpisodeCount)
-                    put("aniListId", subscription.aniListId)
-                    put("aniListCheckedAt", subscription.aniListCheckedAt)
-                    put("finished", subscription.seriesFinished)
-                    put("downloadedEpisodes", JSONArray(subscription.downloadedEpisodes.sorted()))
-                    put("added", subscription.addedAt)
-                    put("updated", subscription.updatedAt)
-                },
-            )
-        }
-        return array.toString()
-    }
+    companion object {
+        private val KEY_SUBSCRIPTIONS = stringPreferencesKey("subscriptions_v1")
 
-    private fun parseSubscriptions(raw: String?): List<Subscription> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return try {
-            val array = JSONArray(raw)
-            buildList {
-                for (index in 0 until array.length()) {
-                    val item = array.optJSONObject(index) ?: continue
-                    val url = item.optString("url")
-                    val slug = item.optString("slug").ifBlank { UrlUtils.lastPathSegment(url) }
-                    if (slug.isBlank()) continue
-                    val totalEpisodes = SubscriptionPolicy.normalizeTotalEpisodes(
-                        item.optInt("total", 0),
-                    )
-                    val availableEpisodeCount = SubscriptionPolicy.normalizeTotalEpisodes(
-                        item.optInt("availableEpisodeCount", 0),
-                    )
-                    val aniListId = item.optInt("aniListId", 0).takeIf { it > 0 }
-                    val lastEpisode = item.optInt("last", 0).coerceAtLeast(0)
-                    val downloaded = item.optJSONArray("downloadedEpisodes")?.let { saved ->
-                        List(saved.length()) { index -> saved.optInt(index, 0) }
-                    }
-                    add(
-                        Subscription(
-                            name = item.optString("name").ifBlank { Names.fromSlug(slug) },
-                            animeUrl = url,
-                            slug = slug,
-                            lastEpisode = lastEpisode,
-                            totalEpisodes = totalEpisodes,
-                            availableEpisodeCount = availableEpisodeCount,
-                            aniListId = aniListId,
-                            aniListCheckedAt = item.optLong("aniListCheckedAt", 0L),
-                            // Older saved totals were entered manually and should keep
-                            // the existing auto-unsubscribe behavior after upgrade.
-                            seriesFinished = item.optBoolean("finished", totalEpisodes > 0),
-                            downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
-                                downloaded,
-                                lastEpisode,
+        internal fun serialize(items: List<Subscription>): String {
+            val array = JSONArray()
+            items.sortedBy { it.name.lowercase() }.forEach { subscription ->
+                array.put(
+                    JSONObject().apply {
+                        put("name", subscription.name)
+                        put("url", subscription.animeUrl)
+                        put("slug", subscription.slug)
+                        put("last", subscription.lastEpisode)
+                        put("total", subscription.totalEpisodes)
+                        put("availableEpisodeCount", subscription.availableEpisodeCount)
+                        put("aniListId", subscription.aniListId)
+                        put("aniListCheckedAt", subscription.aniListCheckedAt)
+                        put("finished", subscription.seriesFinished)
+                        put("downloadedEpisodes", JSONArray(subscription.downloadedEpisodes.sorted()))
+                        put("added", subscription.addedAt)
+                        put("updated", subscription.updatedAt)
+                    },
+                )
+            }
+            return array.toString()
+        }
+
+        internal fun parseSubscriptions(raw: String?): List<Subscription> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return try {
+                val array = JSONArray(raw)
+                buildList {
+                    for (index in 0 until array.length()) {
+                        val item = array.optJSONObject(index) ?: continue
+                        val url = item.optString("url")
+                        val slug = item.optString("slug").ifBlank { UrlUtils.lastPathSegment(url) }
+                        if (slug.isBlank()) continue
+                        val totalEpisodes = SubscriptionPolicy.normalizeTotalEpisodes(
+                            item.optInt("total", 0),
+                        )
+                        val availableEpisodeCount = SubscriptionPolicy.normalizeTotalEpisodes(
+                            item.optInt("availableEpisodeCount", 0),
+                        )
+                        val aniListId = item.optInt("aniListId", 0).takeIf { it > 0 }
+                        val lastEpisode = item.optInt("last", 0).coerceAtLeast(0)
+                        val downloaded = item.optJSONArray("downloadedEpisodes")?.let { saved ->
+                            List(saved.length()) { index -> saved.optInt(index, 0) }
+                        }
+                        add(
+                            Subscription(
+                                name = item.optString("name").ifBlank { Names.fromSlug(slug) },
+                                animeUrl = url,
+                                slug = slug,
+                                lastEpisode = lastEpisode,
+                                totalEpisodes = totalEpisodes,
+                                availableEpisodeCount = availableEpisodeCount,
+                                aniListId = aniListId,
+                                aniListCheckedAt = item.optLong("aniListCheckedAt", 0L),
+                                // Older saved totals were entered manually and should keep
+                                // the existing auto-unsubscribe behavior after upgrade.
+                                seriesFinished = item.optBoolean("finished", totalEpisodes > 0),
+                                downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
+                                    downloaded,
+                                    lastEpisode,
+                                ),
+                                addedAt = item.optLong("added", 0L),
+                                updatedAt = item.optLong("updated", 0L),
                             ),
-                            addedAt = item.optLong("added", 0L),
-                            updatedAt = item.optLong("updated", 0L),
-                        ),
-                    )
-                }
-            }.sortedBy { it.name.lowercase() }
-        } catch (_: Exception) {
-            emptyList()
+                        )
+                    }
+                }.sortedBy { it.name.lowercase() }
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
-    }
-
-    private companion object {
-        val KEY_SUBSCRIPTIONS = stringPreferencesKey("subscriptions_v1")
     }
 }
