@@ -10,6 +10,7 @@ import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.core.StreamTitles
 import app.samehadaku.dl.data.download.StorageWriter
 import app.samehadaku.dl.data.network.NeedsVerificationException
+import app.samehadaku.dl.data.playback.ContinueWatchingPolicy
 import app.samehadaku.dl.data.playback.PlaybackPositionStore
 import app.samehadaku.dl.data.smartstorage.SmartStorageManager
 import app.samehadaku.dl.data.stream.StreamLinkPicker
@@ -201,8 +202,14 @@ class PlayerViewModel @Inject constructor(
             val nextIndex = entries.indexOfFirst { episodeNumber(it.fileName) > wanted }
             if (nextIndex >= 0) {
                 startIndex = nextIndex
+                runCatching { positions.clear(folderName, fileName) }
                 Timber.i("Lanjut Nonton: %s sudah dihapus, lanjut ke %s", fileName, entries[nextIndex].fileName)
             } else {
+                // No next episode exists in an otherwise readable folder, so this
+                // "Lanjut Nonton" entry is stale and must be removed.
+                runCatching {
+                    positions.clearAnime(ContinueWatchingPolicy.animeKeyForFolder(folderName))
+                }
                 _state.update {
                     it.copy(
                         loading = false,

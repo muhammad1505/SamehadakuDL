@@ -53,8 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samehadaku.dl.data.playback.ContinueWatchingItem
 import app.samehadaku.dl.presentation.components.EmptyState
@@ -87,9 +85,6 @@ fun ContinueWatchingScreen(
     val snackbar = remember { SnackbarHostState() }
     var confirmClear by remember { mutableStateOf(false) }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.refreshAvailability()
-    }
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message -> snackbar.showSnackbar(message) }
     }
@@ -218,13 +213,7 @@ fun ContinueWatchingScreen(
                         item = item,
                         cover = state.covers[item.key],
                         busy = state.busyKey == item.key,
-                        onOpen = {
-                            if (item.isStream) {
-                                onPlayStream(item.progress.episodeUrl)
-                            } else {
-                                onPlay(item.progress.folderName, item.progress.fileName)
-                            }
-                        },
+                        onOpen = { viewModel.open(item) },
                         onNext = { viewModel.playNext(item) },
                         onRemove = { viewModel.remove(item) },
                     )

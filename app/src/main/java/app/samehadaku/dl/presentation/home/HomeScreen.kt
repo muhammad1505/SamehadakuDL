@@ -47,10 +47,12 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,8 +74,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samehadaku.dl.R
 import app.samehadaku.dl.core.Names
@@ -124,17 +124,20 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.refreshContinueWatchingAvailability()
-    }
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 HomeEvent.OpenDetail -> onOpenDetail()
+                is HomeEvent.PlayFile -> onPlay(event.folderName, event.fileName)
+                is HomeEvent.PlayStream -> onPlayStream(event.episodeUrl)
                 else -> Unit
             }
         }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { message -> snackbar.showSnackbar(message) }
     }
 
     ScreenScaffold(
@@ -152,6 +155,7 @@ fun HomeScreen(
                 onTabSelected = onTabSelected,
             )
         },
+        snackbarHostState = snackbar,
     ) { padding ->
         Box(
             modifier = Modifier
@@ -194,13 +198,7 @@ fun HomeScreen(
                         ContinueWatchingSection(
                             items = state.continueWatching,
                             covers = state.continueCovers,
-                            onOpen = { item ->
-                                if (item.isStream) {
-                                    onPlayStream(item.progress.episodeUrl)
-                                } else {
-                                    onPlay(item.progress.folderName, item.progress.fileName)
-                                }
-                            },
+                            onOpen = { item -> viewModel.openContinueWatching(item) },
                             onSeeAll = onOpenContinueWatching,
                         )
                     }

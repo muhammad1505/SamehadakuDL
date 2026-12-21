@@ -5,16 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.ReleaseSchedulePolicy
 import app.samehadaku.dl.core.SessionStore
-import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.core.StreamTitles
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.calendar.ReleaseScheduleCache
 import app.samehadaku.dl.data.download.DownloadQueue
-import app.samehadaku.dl.data.playback.ContinueWatchingAvailability
 import app.samehadaku.dl.data.playback.ContinueWatchingItem
 import app.samehadaku.dl.data.playback.ContinueWatchingPolicy
 import app.samehadaku.dl.data.playback.PlaybackPositionStore
-import app.samehadaku.dl.data.playback.PlaybackProgress
 import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.notifications.NotificationRepository
@@ -29,7 +26,9 @@ import app.samehadaku.dl.domain.model.DownloadTask
 import app.samehadaku.dl.domain.model.ReleaseScheduleItem
 import app.samehadaku.dl.domain.model.SourceSite
 import app.samehadaku.dl.domain.repository.SiteRepository
+import app.samehadaku.dl.domain.usecase.ContinueWatchingPlayTarget
 import app.samehadaku.dl.domain.usecase.DetectEpisodesUseCase
+import app.samehadaku.dl.domain.usecase.ResolveContinueWatchingPlayUseCase
 import app.samehadaku.dl.presentation.util.loadContinueCover
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -67,6 +66,8 @@ sealed interface HomeEvent {
     data object OpenEpisodes : HomeEvent
     data object OpenQuality : HomeEvent
     data object OpenDetail : HomeEvent
+    data class PlayFile(val folderName: String, val fileName: String) : HomeEvent
+    data class PlayStream(val episodeUrl: String) : HomeEvent
 }
 
 @HiltViewModel
@@ -81,7 +82,7 @@ class HomeViewModel @Inject constructor(
     private val coverRepository: AnimeCoverRepository,
     private val queue: DownloadQueue,
     private val positions: PlaybackPositionStore,
-    private val continueAvailability: ContinueWatchingAvailability,
+    private val resolveContinueWatchingPlay: ResolveContinueWatchingPlayUseCase,
     private val scheduleCache: ReleaseScheduleCache,
     private val kuramanimeRepository: KuramanimeRepository,
 ) : ViewModel() {
@@ -92,11 +93,12 @@ class HomeViewModel @Inject constructor(
     private val _events = Channel<HomeEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    val messages = _messages.receiveAsFlow()
+
     private var catalogGeneration = 0
+    private var continueOpenBusy = false
     private val continueCoverRequests = mutableSetOf<String>()
-    private var continueHistory: List<PlaybackProgress> = emptyList()
-    private val missingContinueFiles = mutableSetOf<String>()
-    private val checkedContinueFiles = mutableSetOf<String>()
     private val scheduleBySite = mutableMapOf<SourceSite, List<ReleaseScheduleItem>>()
 
     init {
@@ -126,14 +128,59 @@ class HomeViewModel @Inject constructor(
                 // Older builds could only read the last URL segment, so a
                 // Kuramanime episode was stored as "24". Deriving the title
                 // again from the page URL repairs the row without a rewatch.
-                continueHistory = history.map { progress ->
+                val repaired = history.map { progress ->
                     if (progress.isStream) {
                         progress.copy(title = StreamTitles.of(progress.episodeUrl, progress.title))
                     } else {
                         progress
                     }
                 }
-                publishContinueWatching()
+                val items = ContinueWatchingPolicy.items(
+                    repaired,
+                    maxAgeMs = ContinueWatchingPolicy.MAX_HISTORY_AGE_MS,
+                )
+                val keys = items.map { it.key }.toSet()
+                _state.update { current ->
+                    current.copy(
+                        continueWatching = items,
+                        continueCovers = current.continueCovers.filterKeys { it in keys },
+                    )
+                }
+                items.forEach { item ->
+                    if (item.key in _state.value.continueCovers ||
+                        !continueCoverRequests.add(item.key)
+                    ) {
+                        return@forEach
+                    }
+                    viewModelScope.launch {
+                        runCatching { coverRepository.loadContinueCover(item.progress) }
+                            .onSuccess { cover ->
+                                _state.update { current ->
+                                    if (current.continueWatching.none { it.key == item.key }) {
+                                        current
+                                    } else {
+                                        current.copy(
+                                            continueCovers = current.continueCovers +
+                                                (item.key to cover),
+                                        )
+                                    }
+                                }
+                            }
+                            .onFailure {
+                                _state.update { current ->
+                                    if (current.continueWatching.none { it.key == item.key }) {
+                                        current
+                                    } else {
+                                        current.copy(
+                                            continueCovers = current.continueCovers +
+                                                (item.key to null),
+                                        )
+                                    }
+                                }
+                            }
+                        continueCoverRequests.remove(item.key)
+                    }
+                }
             }
         }
         refreshAnnouncement()
@@ -142,97 +189,38 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * Rebuilds the home row from the latest history and hides downloads whose file
-     * was removed. A deleted episode must not stay clickable and fail with "file
-     * tidak ditemukan".
+     * Opens a "Lanjut Nonton" card. If the downloaded episode was removed, plays
+     * the next episode in the same folder; if there is none, clears the stale
+     * history so the card disappears.
      */
-    private fun publishContinueWatching() {
-        val available = continueHistory.filterNot { progress ->
-            !progress.isStream &&
-                SmartStoragePolicy.key(progress.folderName, progress.fileName) in
-                    missingContinueFiles
+    fun openContinueWatching(item: ContinueWatchingItem) {
+        if (item.isStream) {
+            _events.trySend(HomeEvent.PlayStream(item.progress.episodeUrl))
+            return
         }
-        val items = ContinueWatchingPolicy.items(
-            available,
-            maxAgeMs = ContinueWatchingPolicy.MAX_HISTORY_AGE_MS,
-        )
-        val keys = items.map { it.key }.toSet()
-        _state.update { current ->
-            current.copy(
-                continueWatching = items,
-                continueCovers = current.continueCovers.filterKeys { it in keys },
-            )
-        }
-        items.forEach { item ->
-            if (item.key in _state.value.continueCovers ||
-                !continueCoverRequests.add(item.key)
-            ) {
-                return@forEach
-            }
-            viewModelScope.launch {
-                runCatching { coverRepository.loadContinueCover(item.progress) }
-                    .onSuccess { cover ->
-                        _state.update { current ->
-                            if (current.continueWatching.none { it.key == item.key }) {
-                                current
-                            } else {
-                                current.copy(
-                                    continueCovers = current.continueCovers +
-                                        (item.key to cover),
-                                )
-                            }
-                        }
-                    }
-                    .onFailure {
-                        _state.update { current ->
-                            if (current.continueWatching.none { it.key == item.key }) {
-                                current
-                            } else {
-                                current.copy(
-                                    continueCovers = current.continueCovers +
-                                        (item.key to null),
-                                )
-                            }
-                        }
-                    }
-                continueCoverRequests.remove(item.key)
-            }
-        }
-        checkContinueWatchingFiles(items)
-    }
-
-    /**
-     * Checks the visible downloads only. The check hides a row from the UI but
-     * keeps its stored position, so a temporarily unavailable folder does not
-     * erase watch history.
-     */
-    private fun checkContinueWatchingFiles(items: List<ContinueWatchingItem>) {
-        val targets = items.asSequence()
-            .filterNot { it.isStream }
-            .map { it.progress }
-            .filter { progress ->
-                SmartStoragePolicy.key(progress.folderName, progress.fileName) !in
-                    checkedContinueFiles
-            }
-            .toList()
-        if (targets.isEmpty()) return
-        targets.forEach { progress ->
-            checkedContinueFiles += SmartStoragePolicy.key(progress.folderName, progress.fileName)
-        }
+        if (continueOpenBusy) return
+        continueOpenBusy = true
         viewModelScope.launch {
-            val missing = runCatching { continueAvailability.missingKeys(targets) }
-                .getOrDefault(emptySet())
-            if (missing.isNotEmpty() && missingContinueFiles.addAll(missing)) {
-                publishContinueWatching()
+            val target = runCatching { resolveContinueWatchingPlay(item.progress) }
+                .getOrNull()
+            continueOpenBusy = false
+            when (target) {
+                is ContinueWatchingPlayTarget.Play -> _events.send(
+                    HomeEvent.PlayFile(target.folderName, target.fileName),
+                )
+
+                is ContinueWatchingPlayTarget.Removed -> _messages.send(
+                    "${target.title} dihapus dari Lanjut Nonton karena tidak ada episode berikutnya.",
+                )
+
+                null -> _events.send(
+                    HomeEvent.PlayFile(
+                        item.progress.folderName,
+                        item.progress.fileName,
+                    ),
+                )
             }
         }
-    }
-
-    /** Rechecks files when Beranda returns to the foreground. */
-    fun refreshContinueWatchingAvailability() {
-        checkedContinueFiles.clear()
-        missingContinueFiles.clear()
-        publishContinueWatching()
     }
 
     /**

@@ -145,6 +145,27 @@ class ContinueWatchingPolicyTest {
     }
 
     @Test
+    fun `next download file moves forward when the current episode is already deleted`() {
+        val remaining = listOf(
+            "Blue Lock Episode 5.mkv",
+            "Blue Lock Episode 7.mp4",
+        )
+        assertEquals(
+            "Blue Lock Episode 5.mkv",
+            ContinueWatchingPolicy.nextDownloadFile(remaining, "Blue Lock Episode 4.mkv"),
+        )
+        assertNull(ContinueWatchingPolicy.nextDownloadFile(remaining, "Blue Lock Episode 7.mp4"))
+    }
+
+    @Test
+    fun `anime key matches the row key for stale history cleanup`() {
+        val progress = download("Blue Lock", "Blue Lock Episode 5.mkv", updatedAt = 100L)
+        val row = ContinueWatchingPolicy.items(listOf(progress)).single()
+        assertEquals(row.key, ContinueWatchingPolicy.animeKey(progress))
+        assertEquals(row.key, ContinueWatchingPolicy.animeKeyForFolder("blue-lock"))
+    }
+
+    @Test
     fun `next stream url follows the playlist order`() {
         val episodes = listOf(
             Episode(number = 4, url = "https://samehadaku.how/blue-lock-episode-4/", slug = ""),

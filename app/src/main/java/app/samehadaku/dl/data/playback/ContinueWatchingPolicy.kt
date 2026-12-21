@@ -55,7 +55,7 @@ object ContinueWatchingPolicy {
         val rows = LinkedHashMap<String, ContinueWatchingItem>()
         for (progress in ordered) {
             val title = animeTitle(progress)
-            val key = Names.normalizedAnimeKey(title).ifBlank { Names.toSlug(title) }
+            val key = keyForTitle(title)
             if (rows.containsKey(key)) continue
             rows[key] = ContinueWatchingItem(
                 key = key,
@@ -67,6 +67,16 @@ object ContinueWatchingPolicy {
         }
         return rows.values.toList()
     }
+
+    /** Stable row key used by "Lanjut Nonton" and history cleanup. */
+    fun animeKey(progress: PlaybackProgress): String = keyForTitle(animeTitle(progress))
+
+    /** Row key for a downloaded folder, used when only the folder name is known. */
+    fun animeKeyForFolder(folderName: String): String =
+        keyForTitle(readableTitle(folderName.trim().ifBlank { "Anime" }))
+
+    private fun keyForTitle(title: String): String =
+        Names.normalizedAnimeKey(title).ifBlank { Names.toSlug(title) }
 
     /** Readable anime name for either a downloaded folder or a streamed episode URL. */
     fun animeTitle(progress: PlaybackProgress): String {
