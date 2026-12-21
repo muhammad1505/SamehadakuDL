@@ -50,5 +50,6 @@ class SubscriptionRepositoryTest {
 
         dataFile.delete()
         dataFile.parentFile?.delete()
+        Unit
     }
 }
