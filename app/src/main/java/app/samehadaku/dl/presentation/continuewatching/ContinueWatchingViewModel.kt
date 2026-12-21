@@ -4,8 +4,10 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.Names
+import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.core.StreamTitles
 import app.samehadaku.dl.data.download.StorageWriter
+import app.samehadaku.dl.data.playback.ContinueWatchingAvailability
 import app.samehadaku.dl.data.playback.ContinueWatchingItem
 import app.samehadaku.dl.data.playback.ContinueWatchingPolicy
 import app.samehadaku.dl.data.playback.PlaybackPositionStore
@@ -42,6 +44,7 @@ sealed interface ContinueWatchingEvent {
 @HiltViewModel
 class ContinueWatchingViewModel @Inject constructor(
     private val positions: PlaybackPositionStore,
+    private val continueAvailability: ContinueWatchingAvailability,
     private val coverRepository: AnimeCoverRepository,
     private val storage: StorageWriter,
     private val siteRepository: SiteRepository,
@@ -57,51 +60,102 @@ class ContinueWatchingViewModel @Inject constructor(
     val events = _events.receiveAsFlow()
 
     private val coverRequests = mutableSetOf<String>()
+    private var continueHistory: List<PlaybackProgress> = emptyList()
+    private val missingContinueFiles = mutableSetOf<String>()
+    private val checkedContinueFiles = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
             positions.recent().collect { history ->
-                val repaired = history.map { progress ->
+                continueHistory = history.map { progress ->
                     if (progress.isStream) {
                         progress.copy(title = StreamTitles.of(progress.episodeUrl, progress.title))
                     } else {
                         progress
                     }
                 }
-                val items = ContinueWatchingPolicy.items(
-                    repaired,
-                    limit = PAGE_LIMIT,
-                    maxAgeMs = ContinueWatchingPolicy.MAX_HISTORY_AGE_MS,
-                )
-                val keys = items.map { it.key }.toSet()
-                _state.update { current ->
-                    current.copy(
-                        loading = false,
-                        items = items,
-                        hasStoredHistory = history.isNotEmpty(),
-                        covers = current.covers.filterKeys { it in keys },
-                    )
-                }
-                items.forEach { item ->
-                    if (item.key in _state.value.covers || !coverRequests.add(item.key)) {
-                        return@forEach
-                    }
-                    viewModelScope.launch {
-                        val cover = runCatching {
-                            coverRepository.loadContinueCover(item.progress)
-                        }.getOrNull()
-                        _state.update { current ->
-                            if (current.items.none { it.key == item.key }) {
-                                current
-                            } else {
-                                current.copy(covers = current.covers + (item.key to cover))
-                            }
-                        }
-                        coverRequests.remove(item.key)
-                    }
-                }
+                publishContinueWatching()
             }
         }
+    }
+
+    /**
+     * Rebuilds the list from the latest history and hides downloads whose file
+     * was removed, so a deleted episode is not offered for playback.
+     */
+    private fun publishContinueWatching() {
+        val available = continueHistory.filterNot { progress ->
+            !progress.isStream &&
+                SmartStoragePolicy.key(progress.folderName, progress.fileName) in
+                    missingContinueFiles
+        }
+        val items = ContinueWatchingPolicy.items(
+            available,
+            limit = PAGE_LIMIT,
+            maxAgeMs = ContinueWatchingPolicy.MAX_HISTORY_AGE_MS,
+        )
+        val keys = items.map { it.key }.toSet()
+        _state.update { current ->
+            current.copy(
+                loading = false,
+                items = items,
+                hasStoredHistory = available.isNotEmpty(),
+                covers = current.covers.filterKeys { it in keys },
+            )
+        }
+        items.forEach { item ->
+            if (item.key in _state.value.covers || !coverRequests.add(item.key)) {
+                return@forEach
+            }
+            viewModelScope.launch {
+                val cover = runCatching {
+                    coverRepository.loadContinueCover(item.progress)
+                }.getOrNull()
+                _state.update { current ->
+                    if (current.items.none { it.key == item.key }) {
+                        current
+                    } else {
+                        current.copy(covers = current.covers + (item.key to cover))
+                    }
+                }
+                coverRequests.remove(item.key)
+            }
+        }
+        checkContinueWatchingFiles(items)
+    }
+
+    /**
+     * Checks the visible downloads only. A missing file is hidden in memory
+     * without erasing the stored position, so a temporarily unavailable folder
+     * does not destroy the watch history.
+     */
+    private fun checkContinueWatchingFiles(items: List<ContinueWatchingItem>) {
+        val targets = items.asSequence()
+            .filterNot { it.isStream }
+            .map { it.progress }
+            .filter { progress ->
+                SmartStoragePolicy.key(progress.folderName, progress.fileName) !in
+                    checkedContinueFiles
+            }
+            .toList()
+        if (targets.isEmpty()) return
+        targets.forEach { progress ->
+            checkedContinueFiles += SmartStoragePolicy.key(progress.folderName, progress.fileName)
+        }
+        viewModelScope.launch {
+            val missing = runCatching { continueAvailability.missingKeys(targets) }
+                .getOrDefault(emptySet())
+            if (missing.isNotEmpty() && missingContinueFiles.addAll(missing)) {
+                publishContinueWatching()
+            }
+        }
+    }
+
+    /** Rechecks files when the screen returns to the foreground. */
+    fun refreshAvailability() {
+        checkedContinueFiles.clear()
+        missingContinueFiles.clear()
+        publishContinueWatching()
     }
 
     /**

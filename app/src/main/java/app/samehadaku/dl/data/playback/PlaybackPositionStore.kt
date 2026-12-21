@@ -233,6 +233,24 @@ class PlaybackPositionStore @Inject constructor(
         }
     }
 
+    /** Clears every downloaded episode position inside one collection folder. */
+    suspend fun clearFolder(folderName: String) {
+        val normalized = SmartStoragePolicy.normalizeFolder(folderName)
+        dataStore.edit { preferences ->
+            val current = parse(preferences[KEY_POSITIONS])
+            val updated = current.filterNot { entry ->
+                entry.episodeUrl.isBlank() &&
+                    SmartStoragePolicy.normalizeFolder(entry.folderName) == normalized
+            }
+            if (updated.size == current.size) return@edit
+            if (updated.isEmpty()) {
+                preferences.remove(KEY_POSITIONS)
+            } else {
+                preferences[KEY_POSITIONS] = toJson(updated)
+            }
+        }
+    }
+
     /** Clears every saved episode position for one anime, across downloads and streams. */
     suspend fun clearAnime(animeKey: String) {
         if (animeKey.isBlank()) return

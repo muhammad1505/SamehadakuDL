@@ -2,6 +2,7 @@ package app.samehadaku.dl.domain.usecase
 
 import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.data.download.StorageWriter
+import app.samehadaku.dl.data.playback.PlaybackPositionStore
 import app.samehadaku.dl.data.smartstorage.SmartStorageRepository
 import app.samehadaku.dl.domain.model.CleanupIssue
 import app.samehadaku.dl.domain.model.CleanupIssueReason
@@ -32,6 +33,7 @@ data class SmartStorageCleanupResult(
 class CleanWatchedFilesUseCase @Inject constructor(
     private val repository: SmartStorageRepository,
     private val storage: StorageWriter,
+    private val positions: PlaybackPositionStore,
 ) {
 
     suspend operator fun invoke(
@@ -105,6 +107,9 @@ class CleanWatchedFilesUseCase @Inject constructor(
                 // and any folder that was left behind empty.
                 repository.removeWatched(entry.folderName, entry.fileName)
                 repository.forgetDownloadedFile(entry.folderName, entry.fileName)
+                // No delete call runs in this branch, so clear the resume entry here
+                // as well; otherwise it would still open a file that is gone.
+                runCatching { positions.clear(entry.folderName, entry.fileName) }
                 runCatching { storage.removeEmptyFolder(entry.folderName) }
                 continue
             }

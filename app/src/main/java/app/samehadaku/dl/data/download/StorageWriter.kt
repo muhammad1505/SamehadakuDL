@@ -472,7 +472,15 @@ class StorageWriter @Inject constructor(
                 DeleteOutcome.DENIED -> denied++
             }
 
-            DeletionResult(deleted, absent, denied, confirmation)
+            val result = DeletionResult(deleted, absent, denied, confirmation)
+            if (result.confirmation == null && result.denied == 0 &&
+                (result.deleted > 0 || result.absent > 0)
+            ) {
+                // The folder is gone, so its resume entries must not keep pointing
+                // at deleted episodes in "Lanjut Nonton".
+                runCatching { positions.clearFolder(folderName) }
+            }
+            result
         }
 
     /** Deletes one stored file from every location that holds it. */
@@ -544,10 +552,17 @@ class StorageWriter @Inject constructor(
                     )
                 }
                 removeEmptyFolderHere(folderName)
+                runCatching { positions.clear(folderName, fileName) }
                 return@withContext DeletionResult(deleted = deleted, absent = absent)
             }
 
-            DeletionResult(deleted, absent, denied, confirmation)
+            val result = DeletionResult(deleted, absent, denied, confirmation)
+            if (result.confirmation == null && result.denied == 0 && result.absent > 0) {
+                // The episode is already gone from every location. Drop its resume
+                // entry so "Lanjut Nonton" does not open a missing file.
+                runCatching { positions.clear(folderName, fileName) }
+            }
+            result
         }
 
     /**

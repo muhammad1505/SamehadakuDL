@@ -3,6 +3,7 @@ package app.samehadaku.dl.domain.usecase
 import android.content.IntentSender
 import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.data.download.StorageWriter
+import app.samehadaku.dl.data.playback.PlaybackPositionStore
 import app.samehadaku.dl.data.smartstorage.SmartStorageRepository
 import javax.inject.Inject
 import timber.log.Timber
@@ -30,6 +31,7 @@ sealed interface DeleteWatchedFileResult {
 class DeleteWatchedFileUseCase @Inject constructor(
     private val repository: SmartStorageRepository,
     private val storage: StorageWriter,
+    private val positions: PlaybackPositionStore,
 ) {
 
     suspend operator fun invoke(folderName: String, fileName: String): DeleteWatchedFileResult {
@@ -53,6 +55,7 @@ class DeleteWatchedFileUseCase @Inject constructor(
             repository.removeWatched(entry.folderName, entry.fileName)
             repository.forgetDownloadedFile(entry.folderName, entry.fileName)
             repository.removeIssue(entry.folderName, entry.fileName)
+            runCatching { positions.clear(entry.folderName, entry.fileName) }
             return DeleteWatchedFileResult.AlreadyGone(fileName)
         }
 
