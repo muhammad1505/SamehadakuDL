@@ -1574,6 +1574,20 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - **Tampilan menu lebih ringkas**: jarak dan padding kartu di Langganan, Lanjut
   Nonton, Kalender Rilis, dan layar daftar lain dirapikan.
 
+## Rilis 2.7.85
+
+- **Lanjut Nonton tidak macet saat episode sudah dihapus**: bila file yang
+  tersimpan sudah hilang, mengetuk kartu akan memutar episode berikutnya di
+  folder yang sama. Jika tidak ada episode lanjutan, entrinya dihapus dari
+  Lanjut Nonton; file video tidak disentuh.
+- **Riwayat basi bersih otomatis**: saat Beranda atau halaman Lanjut Nonton
+  dibuka, entri yang filenya sudah tidak ada dan tidak punya episode lanjutan
+  langsung hilang tanpa perlu diketuk. Pembersihan hanya berjalan bila
+  pemindaian penyimpanan berhasil lengkap.
+- **Smart Storage lebih akurat**: episode tidak lagi ditandai tonton terlalu
+  cepat, dan menghapus file atau folder ikut membersihkan posisi serta riwayat
+  Lanjut Nontonnya.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
