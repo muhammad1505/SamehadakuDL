@@ -1,7 +1,9 @@
 package app.samehadaku.dl.core
 
+import app.samehadaku.dl.domain.model.Subscription
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,5 +72,21 @@ class SubscriptionPolicyTest {
     fun `progress label shows the total only when known`() {
         assertEquals("Ep 7", SubscriptionPolicy.progressLabel(lastEpisode = 7, totalEpisodes = 0))
         assertEquals("Ep 7/12", SubscriptionPolicy.progressLabel(lastEpisode = 7, totalEpisodes = 12))
+    }
+
+    @Test
+    fun `legacy subscription keeps working with new metadata defaults`() {
+        val legacy = Subscription(
+            name = "One Piece",
+            animeUrl = "https://example.test/anime/one-piece/",
+            slug = "one-piece",
+            lastEpisode = 4,
+            totalEpisodes = 12,
+        )
+
+        assertEquals(12, legacy.totalEpisodes)
+        assertEquals(0, legacy.availableEpisodeCount)
+        assertNull(legacy.aniListId)
+        assertEquals(0L, legacy.aniListCheckedAt)
     }
 }
