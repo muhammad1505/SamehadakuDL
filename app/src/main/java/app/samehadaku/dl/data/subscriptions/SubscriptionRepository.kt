@@ -69,8 +69,11 @@ class SubscriptionRepository @Inject constructor(
                     name = subscription.name.ifBlank { existing.name },
                     animeUrl = subscription.animeUrl.ifBlank { existing.animeUrl },
                     lastEpisode = maxOf(existing.lastEpisode, subscription.lastEpisode),
-                    totalEpisodes = subscription.totalEpisodes.takeIf { it > 0 }
-                        ?: existing.totalEpisodes,
+                    totalEpisodes = if (existing.seriesFinished) {
+                        existing.totalEpisodes
+                    } else {
+                        subscription.totalEpisodes.takeIf { it > 0 } ?: existing.totalEpisodes
+                    },
                     seriesFinished = subscription.seriesFinished || existing.seriesFinished,
                     downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
                         existing.downloadedEpisodes + SubscriptionPolicy.normalizeDownloadedEpisodes(
@@ -163,7 +166,7 @@ class SubscriptionRepository @Inject constructor(
             if (index >= 0) {
                 val existing = current[index]
                 val updated = existing.copy(
-                    totalEpisodes = total,
+                    totalEpisodes = if (existing.seriesFinished) existing.totalEpisodes else total,
                     seriesFinished = existing.seriesFinished || seriesFinished,
                     updatedAt = System.currentTimeMillis(),
                 )
@@ -227,8 +230,11 @@ class SubscriptionRepository @Inject constructor(
                         name = subscription.name.ifBlank { existing.name },
                         animeUrl = subscription.animeUrl.ifBlank { existing.animeUrl },
                         lastEpisode = maxOf(existing.lastEpisode, subscription.lastEpisode),
-                        totalEpisodes = subscription.totalEpisodes.takeIf { it > 0 }
-                            ?: existing.totalEpisodes,
+                        totalEpisodes = if (existing.seriesFinished) {
+                            existing.totalEpisodes
+                        } else {
+                            subscription.totalEpisodes.takeIf { it > 0 } ?: existing.totalEpisodes
+                        },
                         seriesFinished = subscription.seriesFinished || existing.seriesFinished,
                         downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
                             existing.downloadedEpisodes + subscription.downloadedEpisodes,

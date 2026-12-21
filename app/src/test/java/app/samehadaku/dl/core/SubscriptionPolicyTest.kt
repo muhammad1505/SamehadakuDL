@@ -57,6 +57,13 @@ class SubscriptionPolicyTest {
     }
 
     @Test
+    fun `available episode list supplies total when site metadata is missing`() {
+        assertEquals(12, SubscriptionPolicy.detectedTotalEpisodes(null, listOf(1, 8, 12)))
+        assertEquals(24, SubscriptionPolicy.detectedTotalEpisodes("24 episode", listOf(1, 12)))
+        assertEquals(0, SubscriptionPolicy.detectedTotalEpisodes("?", emptyList()))
+    }
+
+    @Test
     fun `progress label shows the total only when known`() {
         assertEquals("Ep 7", SubscriptionPolicy.progressLabel(lastEpisode = 7, totalEpisodes = 0))
         assertEquals("Ep 7/12", SubscriptionPolicy.progressLabel(lastEpisode = 7, totalEpisodes = 12))

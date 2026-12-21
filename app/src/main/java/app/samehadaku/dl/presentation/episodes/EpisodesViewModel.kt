@@ -135,12 +135,13 @@ class EpisodesViewModel @Inject constructor(
             val lastEpisode = downloadedEpisodes.maxOrNull() ?: 0
             val url = if (detection.isListPage) detection.finalUrl else detection.sourceUrl
             val seriesFinished = SubscriptionPolicy.isCompletedStatus(detection.animeDetail?.status)
-            val totalEpisodes = SubscriptionPolicy.parseTotalEpisodes(
-                detection.animeDetail?.totalEpisodes,
-            ).takeIf { it > 0 }
-                ?: detection.episodes.maxOfOrNull { it.number }
-                    ?.takeIf { seriesFinished }
-                ?: 0
+            val totalEpisodes = SubscriptionPolicy.detectedTotalEpisodes(
+                siteTotal = detection.animeDetail?.totalEpisodes,
+                availableEpisodeNumbers = detection.episodes
+                    .takeIf { detection.isListPage }
+                    .orEmpty()
+                    .map { it.number },
+            )
             subscriptions.addOrUpdate(
                 Subscription(
                     name = Names.fromSlug(slug),

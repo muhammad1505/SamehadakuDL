@@ -19,6 +19,16 @@ object SubscriptionPolicy {
         ?.let(::normalizeTotalEpisodes)
         ?: 0
 
+    /** Uses the site's declared total, or the highest episode available in its list. */
+    fun detectedTotalEpisodes(siteTotal: String?, availableEpisodeNumbers: Iterable<Int>): Int {
+        parseTotalEpisodes(siteTotal).takeIf { it > 0 }?.let { return it }
+        return availableEpisodeNumbers.asSequence()
+            .filter { it > 0 }
+            .maxOrNull()
+            ?.let(::normalizeTotalEpisodes)
+            ?: 0
+    }
+
     /** Only a clear terminal status may enable automatic unsubscribe from site metadata. */
     fun isCompletedStatus(status: String?): Boolean {
         val value = status.orEmpty().trim().lowercase()

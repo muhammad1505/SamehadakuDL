@@ -33,11 +33,10 @@ class AddSubscriptionUseCase @Inject constructor(
             throw FetchFailureException("Slug anime tidak bisa dibaca dari URL ini.")
         }
         val completed = SubscriptionPolicy.isCompletedStatus(detection.animeDetail?.status)
-        val siteTotal = SubscriptionPolicy.parseTotalEpisodes(detection.animeDetail?.totalEpisodes)
-        val totalEpisodes = siteTotal.takeIf { it > 0 }
-            ?: detection.episodes.maxOfOrNull { it.number }
-                ?.takeIf { completed }
-            ?: 0
+        val totalEpisodes = SubscriptionPolicy.detectedTotalEpisodes(
+            siteTotal = detection.animeDetail?.totalEpisodes,
+            availableEpisodeNumbers = detection.episodes.map { it.number },
+        )
         val subscription = Subscription(
             // The card title is already human readable; the slug of a Kuramanime page
             // (`one-piece-OreGjicNb0Fh`) would end up in Langganan as gibberish.

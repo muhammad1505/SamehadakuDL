@@ -52,12 +52,13 @@ class CheckSubscriptionsUseCase @Inject constructor(
             try {
                 val detection = detectEpisodes(subscription.animeUrl)
                 val completed = SubscriptionPolicy.isCompletedStatus(detection.animeDetail?.status)
-                val detectedTotal = SubscriptionPolicy.parseTotalEpisodes(
-                    detection.animeDetail?.totalEpisodes,
-                ).takeIf { it > 0 }
-                    ?: detection.episodes.maxOfOrNull { it.number }
-                        ?.takeIf { completed }
-                    ?: 0
+                val detectedTotal = SubscriptionPolicy.detectedTotalEpisodes(
+                    siteTotal = detection.animeDetail?.totalEpisodes,
+                    availableEpisodeNumbers = detection.episodes
+                        .takeIf { detection.isListPage }
+                        .orEmpty()
+                        .map { it.number },
+                )
                 if (detectedTotal > 0) {
                     repository.updateDetectedMetadata(
                         slug = subscription.slug,
