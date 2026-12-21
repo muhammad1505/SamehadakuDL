@@ -57,10 +57,13 @@ class SubscriptionPolicyTest {
     }
 
     @Test
-    fun `available episode list supplies total when site metadata is missing`() {
-        assertEquals(12, SubscriptionPolicy.detectedTotalEpisodes(null, listOf(1, 8, 12)))
-        assertEquals(24, SubscriptionPolicy.detectedTotalEpisodes("24 episode", listOf(1, 12)))
-        assertEquals(0, SubscriptionPolicy.detectedTotalEpisodes("?", emptyList()))
+    fun `official totals take priority and available episodes are separate`() {
+        assertEquals(0, SubscriptionPolicy.detectedTotalEpisodes(null, null, false, listOf(1, 8, 12)))
+        assertEquals(12, SubscriptionPolicy.detectedTotalEpisodes(null, 12, false, listOf(1, 8)))
+        assertEquals(24, SubscriptionPolicy.detectedTotalEpisodes("24 episode", 12, false, listOf(1, 8)))
+        assertEquals(12, SubscriptionPolicy.detectedTotalEpisodes(null, null, true, listOf(1, 8, 12)))
+        assertEquals(3, SubscriptionPolicy.availableEpisodeCount(listOf(1, 8, 12, 12, 0)))
+        assertEquals(0, SubscriptionPolicy.detectedTotalEpisodes("?", null, false, emptyList()))
     }
 
     @Test

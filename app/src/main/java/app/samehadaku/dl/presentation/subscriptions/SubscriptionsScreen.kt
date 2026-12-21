@@ -98,7 +98,6 @@ import app.samehadaku.dl.presentation.theme.TextMuted
 import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
 import app.samehadaku.dl.presentation.theme.Warning
-import app.samehadaku.dl.presentation.util.shortDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -358,9 +357,10 @@ fun SubscriptionsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Aplikasi mengambil jumlah episode dan status tamat dari situs " +
-                            "saat menambah atau memeriksa langganan. Isi manual hanya " +
-                            "jika metadata situs tidak tersedia; total manual dianggap " +
+                        "Jumlah yang sudah tersedia di situs ditampilkan terpisah dari " +
+                            "total akhir season. Total episode diambil dari situs atau " +
+                            "AniList bila judul season cocok. Isi manual hanya " +
+                            "jika metadata tidak tersedia; total manual dianggap " +
                             "jumlah akhir. Langganan berhenti setelah semua episodenya tercatat " +
                             "diunduh, dan file tersisa sudah dibersihkan.",
                         style = MaterialTheme.typography.bodySmall,
@@ -891,9 +891,10 @@ private fun SubscriptionRow(
                                     totalEpisodes = subscription.totalEpisodes,
                                 ),
                             )
-                            if (subscription.updatedAt > 0L) {
+                            if (subscription.availableEpisodeCount > 0) {
                                 append(" • ")
-                                append(shortDate(subscription.updatedAt))
+                                append(subscription.availableEpisodeCount)
+                                append(" tersedia")
                             }
                             if (subscription.seriesFinished) append(" • Tamat")
                         },

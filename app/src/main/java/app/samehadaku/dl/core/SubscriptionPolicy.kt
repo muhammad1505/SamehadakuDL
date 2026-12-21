@@ -19,15 +19,29 @@ object SubscriptionPolicy {
         ?.let(::normalizeTotalEpisodes)
         ?: 0
 
-    /** Uses the site's declared total, or the highest episode available in its list. */
-    fun detectedTotalEpisodes(siteTotal: String?, availableEpisodeNumbers: Iterable<Int>): Int {
+    /** Uses a declared season total; an available-list maximum is a total only after completion. */
+    fun detectedTotalEpisodes(
+        siteTotal: String?,
+        aniListTotal: Int?,
+        seriesFinished: Boolean,
+        availableEpisodeNumbers: Iterable<Int>,
+    ): Int {
         parseTotalEpisodes(siteTotal).takeIf { it > 0 }?.let { return it }
+        normalizeTotalEpisodes(aniListTotal ?: 0).takeIf { it > 0 }?.let { return it }
+        if (!seriesFinished) return 0
         return availableEpisodeNumbers.asSequence()
             .filter { it > 0 }
             .maxOrNull()
             ?.let(::normalizeTotalEpisodes)
             ?: 0
     }
+
+    /** Counts the distinct numbered episodes the source currently lists. */
+    fun availableEpisodeCount(episodeNumbers: Iterable<Int>): Int = episodeNumbers.asSequence()
+        .filter { it > 0 }
+        .distinct()
+        .count()
+        .let(::normalizeTotalEpisodes)
 
     /** Only a clear terminal status may enable automatic unsubscribe from site metadata. */
     fun isCompletedStatus(status: String?): Boolean {

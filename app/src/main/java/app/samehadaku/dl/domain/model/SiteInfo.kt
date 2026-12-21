@@ -1,6 +1,7 @@
 package app.samehadaku.dl.domain.model
 
 data class AnimeDetail(
+    val title: String? = null,
     val description: String? = null,
     val rating: String? = null,
     val genres: List<String> = emptyList(),

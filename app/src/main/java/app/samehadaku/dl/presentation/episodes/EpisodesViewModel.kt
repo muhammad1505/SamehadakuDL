@@ -2,17 +2,14 @@ package app.samehadaku.dl.presentation.episodes
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.RangeParser
 import app.samehadaku.dl.core.SessionStore
-import app.samehadaku.dl.core.SubscriptionPolicy
-import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.download.DownloadQueue
 import app.samehadaku.dl.data.subscriptions.SubscriptionRepository
 import app.samehadaku.dl.domain.model.DownloadState
 import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.model.SourceSite
-import app.samehadaku.dl.domain.model.Subscription
+import app.samehadaku.dl.domain.usecase.AddSubscriptionUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
@@ -43,6 +40,7 @@ class EpisodesViewModel @Inject constructor(
     private val sessionStore: SessionStore,
     private val subscriptions: SubscriptionRepository,
     private val queue: DownloadQueue,
+    private val addSubscription: AddSubscriptionUseCase,
 ) : ViewModel() {
 
     private val detection = sessionStore.detection
@@ -131,27 +129,12 @@ class EpisodesViewModel @Inject constructor(
             val alreadyDownloaded = queue.tasks.value
                 .filter { it.animeSlug.equals(slug, ignoreCase = true) }
                 .filter { it.state == DownloadState.DONE }
-            val downloadedEpisodes = alreadyDownloaded.map { it.episodeNumber }.toSet()
-            val lastEpisode = downloadedEpisodes.maxOrNull() ?: 0
-            val url = if (detection.isListPage) detection.finalUrl else detection.sourceUrl
-            val seriesFinished = SubscriptionPolicy.isCompletedStatus(detection.animeDetail?.status)
-            val totalEpisodes = SubscriptionPolicy.detectedTotalEpisodes(
-                siteTotal = detection.animeDetail?.totalEpisodes,
-                availableEpisodeNumbers = detection.episodes
-                    .takeIf { detection.isListPage }
-                    .orEmpty()
-                    .map { it.number },
-            )
-            subscriptions.addOrUpdate(
-                Subscription(
-                    name = Names.fromSlug(slug),
-                    animeUrl = UrlUtils.normalizeUrl(url),
-                    slug = slug,
-                    lastEpisode = lastEpisode,
-                    totalEpisodes = totalEpisodes,
-                    seriesFinished = seriesFinished,
-                    downloadedEpisodes = downloadedEpisodes,
-                ),
+            val lastEpisode = alreadyDownloaded.maxOfOrNull { it.episodeNumber } ?: 0
+            addSubscription.fromDetection(
+                detection = detection,
+                lastEpisode = lastEpisode,
+                name = detection.animeDetail?.title,
+                downloadedEpisodes = alreadyDownloaded.map { it.episodeNumber }.toSet(),
             )
             _state.update {
                 it.copy(

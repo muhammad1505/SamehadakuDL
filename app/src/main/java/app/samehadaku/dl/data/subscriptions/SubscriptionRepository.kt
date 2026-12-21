@@ -44,6 +44,9 @@ class SubscriptionRepository @Inject constructor(
                     put("last", subscription.lastEpisode)
                     put("url", subscription.animeUrl)
                     put("total", subscription.totalEpisodes)
+                    put("availableEpisodeCount", subscription.availableEpisodeCount)
+                    put("aniListId", subscription.aniListId)
+                    put("aniListCheckedAt", subscription.aniListCheckedAt)
                     put("finished", subscription.seriesFinished)
                     put("downloadedEpisodes", JSONArray(subscription.downloadedEpisodes.sorted()))
                 },
@@ -72,8 +75,12 @@ class SubscriptionRepository @Inject constructor(
                     totalEpisodes = if (existing.seriesFinished) {
                         existing.totalEpisodes
                     } else {
-                        subscription.totalEpisodes.takeIf { it > 0 } ?: existing.totalEpisodes
+                        subscription.totalEpisodes
                     },
+                    availableEpisodeCount = subscription.availableEpisodeCount
+                        .takeIf { it > 0 } ?: existing.availableEpisodeCount,
+                    aniListId = subscription.aniListId ?: existing.aniListId,
+                    aniListCheckedAt = maxOf(existing.aniListCheckedAt, subscription.aniListCheckedAt),
                     seriesFinished = subscription.seriesFinished || existing.seriesFinished,
                     downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
                         existing.downloadedEpisodes + SubscriptionPolicy.normalizeDownloadedEpisodes(
@@ -156,10 +163,13 @@ class SubscriptionRepository @Inject constructor(
     suspend fun updateDetectedMetadata(
         slug: String,
         totalEpisodes: Int,
+        availableEpisodeCount: Int,
         seriesFinished: Boolean,
+        aniListId: Int? = null,
+        aniListCheckedAt: Long = 0L,
     ) {
         val total = SubscriptionPolicy.normalizeTotalEpisodes(totalEpisodes)
-        if (total <= 0) return
+        val available = SubscriptionPolicy.normalizeTotalEpisodes(availableEpisodeCount)
         dataStore.edit { preferences ->
             val current = parseSubscriptions(preferences[KEY_SUBSCRIPTIONS]).toMutableList()
             val index = current.indexOfFirst { it.slug.equals(slug, ignoreCase = true) }
@@ -167,6 +177,9 @@ class SubscriptionRepository @Inject constructor(
                 val existing = current[index]
                 val updated = existing.copy(
                     totalEpisodes = if (existing.seriesFinished) existing.totalEpisodes else total,
+                    availableEpisodeCount = available,
+                    aniListId = aniListId ?: existing.aniListId,
+                    aniListCheckedAt = maxOf(existing.aniListCheckedAt, aniListCheckedAt),
                     seriesFinished = existing.seriesFinished || seriesFinished,
                     updatedAt = System.currentTimeMillis(),
                 )
@@ -233,8 +246,12 @@ class SubscriptionRepository @Inject constructor(
                         totalEpisodes = if (existing.seriesFinished) {
                             existing.totalEpisodes
                         } else {
-                            subscription.totalEpisodes.takeIf { it > 0 } ?: existing.totalEpisodes
+                            subscription.totalEpisodes
                         },
+                        availableEpisodeCount = subscription.availableEpisodeCount
+                            .takeIf { it > 0 } ?: existing.availableEpisodeCount,
+                        aniListId = subscription.aniListId ?: existing.aniListId,
+                        aniListCheckedAt = maxOf(existing.aniListCheckedAt, subscription.aniListCheckedAt),
                         seriesFinished = subscription.seriesFinished || existing.seriesFinished,
                         downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
                             existing.downloadedEpisodes + subscription.downloadedEpisodes,
@@ -281,6 +298,11 @@ class SubscriptionRepository @Inject constructor(
             val totalEpisodes = SubscriptionPolicy.normalizeTotalEpisodes(
                 entry?.optInt("total", 0) ?: 0,
             )
+            val availableEpisodeCount = SubscriptionPolicy.normalizeTotalEpisodes(
+                entry?.optInt("availableEpisodeCount", 0) ?: 0,
+            )
+            val aniListId = entry?.optInt("aniListId", 0)?.takeIf { it > 0 }
+            val aniListCheckedAt = entry?.optLong("aniListCheckedAt", 0L) ?: 0L
             val downloaded = entry?.optJSONArray("downloadedEpisodes")?.let { saved ->
                 List(saved.length()) { index -> saved.optInt(index, 0) }
             }
@@ -306,6 +328,9 @@ class SubscriptionRepository @Inject constructor(
                     slug = slug,
                     lastEpisode = last.coerceAtLeast(0),
                     totalEpisodes = totalEpisodes,
+                    availableEpisodeCount = availableEpisodeCount,
+                    aniListId = aniListId,
+                    aniListCheckedAt = aniListCheckedAt,
                     seriesFinished = entry?.optBoolean("finished", totalEpisodes > 0) ?: false,
                     downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
                         downloaded,
@@ -327,6 +352,9 @@ class SubscriptionRepository @Inject constructor(
                     put("slug", subscription.slug)
                     put("last", subscription.lastEpisode)
                     put("total", subscription.totalEpisodes)
+                    put("availableEpisodeCount", subscription.availableEpisodeCount)
+                    put("aniListId", subscription.aniListId)
+                    put("aniListCheckedAt", subscription.aniListCheckedAt)
                     put("finished", subscription.seriesFinished)
                     put("downloadedEpisodes", JSONArray(subscription.downloadedEpisodes.sorted()))
                     put("added", subscription.addedAt)
@@ -350,6 +378,10 @@ class SubscriptionRepository @Inject constructor(
                     val totalEpisodes = SubscriptionPolicy.normalizeTotalEpisodes(
                         item.optInt("total", 0),
                     )
+                    val availableEpisodeCount = SubscriptionPolicy.normalizeTotalEpisodes(
+                        item.optInt("availableEpisodeCount", 0),
+                    )
+                    val aniListId = item.optInt("aniListId", 0).takeIf { it > 0 }
                     val lastEpisode = item.optInt("last", 0).coerceAtLeast(0)
                     val downloaded = item.optJSONArray("downloadedEpisodes")?.let { saved ->
                         List(saved.length()) { index -> saved.optInt(index, 0) }
@@ -361,6 +393,9 @@ class SubscriptionRepository @Inject constructor(
                             slug = slug,
                             lastEpisode = lastEpisode,
                             totalEpisodes = totalEpisodes,
+                            availableEpisodeCount = availableEpisodeCount,
+                            aniListId = aniListId,
+                            aniListCheckedAt = item.optLong("aniListCheckedAt", 0L),
                             // Older saved totals were entered manually and should keep
                             // the existing auto-unsubscribe behavior after upgrade.
                             seriesFinished = item.optBoolean("finished", totalEpisodes > 0),

@@ -3,6 +3,7 @@ package app.samehadaku.dl.domain.usecase
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SubscriptionPolicy
 import app.samehadaku.dl.core.UrlUtils
+import app.samehadaku.dl.data.anilist.AniListMetadataRepository
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.network.NetworkUnavailableException
 import app.samehadaku.dl.data.subscriptions.SubscriptionRepository
@@ -37,6 +38,7 @@ data class SubscriptionCheckResult(
 class CheckSubscriptionsUseCase @Inject constructor(
     private val repository: SubscriptionRepository,
     private val detectEpisodes: DetectEpisodesUseCase,
+    private val aniList: AniListMetadataRepository,
 ) {
 
     suspend operator fun invoke(
@@ -52,20 +54,59 @@ class CheckSubscriptionsUseCase @Inject constructor(
             try {
                 val detection = detectEpisodes(subscription.animeUrl)
                 val completed = SubscriptionPolicy.isCompletedStatus(detection.animeDetail?.status)
-                val detectedTotal = SubscriptionPolicy.detectedTotalEpisodes(
-                    siteTotal = detection.animeDetail?.totalEpisodes,
-                    availableEpisodeNumbers = detection.episodes
-                        .takeIf { detection.isListPage }
-                        .orEmpty()
-                        .map { it.number },
-                )
-                if (detectedTotal > 0) {
-                    repository.updateDetectedMetadata(
-                        slug = subscription.slug,
-                        totalEpisodes = detectedTotal,
-                        seriesFinished = completed,
-                    )
+                val siteTotal = detection.animeDetail?.totalEpisodes
+                val availableNumbers = detection.episodes
+                    .takeIf { detection.isListPage }
+                    .orEmpty()
+                    .map { it.number }
+                val now = System.currentTimeMillis()
+                val hasSiteTotal = SubscriptionPolicy.parseTotalEpisodes(siteTotal) > 0
+                val shouldLookupAniList = !hasSiteTotal &&
+                    (subscription.aniListCheckedAt <= 0L ||
+                        now - subscription.aniListCheckedAt >= ANI_LIST_RECHECK_MILLIS)
+                val lookup = if (shouldLookupAniList) {
+                    try {
+                        aniList.findSeason(
+                            sourceTitles = listOfNotNull(
+                                detection.animeDetail?.title,
+                                subscription.name,
+                                Names.fromSlug(subscription.slug),
+                            ),
+                            savedAniListId = subscription.aniListId,
+                        )
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else {
+                    null
                 }
+                val resolvedAniListTotal = when {
+                    lookup != null -> lookup.media?.totalEpisodes
+                    subscription.aniListCheckedAt > 0L -> subscription.totalEpisodes
+                    else -> null
+                }
+                val detectedTotal = if (lookup != null || hasSiteTotal || completed) {
+                    SubscriptionPolicy.detectedTotalEpisodes(
+                        siteTotal = siteTotal,
+                        aniListTotal = resolvedAniListTotal,
+                        seriesFinished = completed,
+                        availableEpisodeNumbers = availableNumbers,
+                    )
+                } else {
+                    // A failed AniList request should not discard a previously known total.
+                    subscription.totalEpisodes
+                }
+                val checkedAt = if (lookup != null) now else subscription.aniListCheckedAt
+                repository.updateDetectedMetadata(
+                    slug = subscription.slug,
+                    totalEpisodes = detectedTotal,
+                    availableEpisodeCount = SubscriptionPolicy.availableEpisodeCount(availableNumbers),
+                    seriesFinished = completed,
+                    aniListId = lookup?.media?.id,
+                    aniListCheckedAt = checkedAt,
+                )
                 val newEpisodes = detection.episodes
                     .filter { it.number !in subscription.downloadedEpisodes }
                     .distinctBy { it.url }
@@ -103,6 +144,8 @@ class CheckSubscriptionsUseCase @Inject constructor(
         )
     }
 }
+
+private const val ANI_LIST_RECHECK_MILLIS = 30L * 24L * 60L * 60L * 1000L
 
 /** Display name for a subscription; used by screens and import summaries. */
 internal fun Subscription.displayName(): String =

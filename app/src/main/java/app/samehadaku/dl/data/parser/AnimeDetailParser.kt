@@ -22,6 +22,11 @@ object AnimeDetailParser {
             ).mapNotNull { it?.clean() }.firstOrNull { it.length >= 18 })
             ?.limitDescription()
 
+        val title = sequenceOf(
+            document.selectFirst(".infox h1, .entry-title, .anime-title")?.text(),
+            document.selectFirst("h1")?.text(),
+        ).mapNotNull { it?.clean() }.firstOrNull { it.isNotBlank() }
+
         val rating = sequenceOf(
             document.selectFirst(".rating, .score, .rating strong, .infox .rating")?.text(),
             document.body()?.text()?.let(::ratingFromText),
@@ -43,8 +48,11 @@ object AnimeDetailParser {
             label.lowercase() to value.takeIf { it.isNotBlank() }
         }.toMap()
 
-        if (description == null && rating == null && genres.isEmpty() && details.isEmpty()) return null
+        if (title == null && description == null && rating == null && genres.isEmpty() && details.isEmpty()) {
+            return null
+        }
         return AnimeDetail(
+            title = title,
             description = description,
             rating = rating,
             genres = genres,

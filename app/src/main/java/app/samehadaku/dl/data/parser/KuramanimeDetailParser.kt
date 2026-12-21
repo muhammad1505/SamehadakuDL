@@ -25,6 +25,11 @@ object KuramanimeDetailParser {
         ).map { it.clean() }
             .firstOrNull { it.length >= MIN_DESCRIPTION_LENGTH }
 
+        val title = sequenceOf(
+            document.selectFirst(".anime__details__title h3, .anime__details__title h2")?.text(),
+            document.selectFirst("h1, .entry-title")?.text(),
+        ).mapNotNull { it?.clean() }.firstOrNull { it.isNotBlank() }
+
         val rating = listOfNotNull(
             document.selectFirst(".anime__details__pic .ep")?.text(),
             document.selectFirst(".anime__details__pic__mobile .ep")?.text(),
@@ -39,8 +44,11 @@ object KuramanimeDetailParser {
                 .filter { it.isNotBlank() }
         }
 
-        if (description == null && rating == null && rows.isEmpty() && genres.isEmpty()) return null
+        if (title == null && description == null && rating == null && rows.isEmpty() && genres.isEmpty()) {
+            return null
+        }
         return AnimeDetail(
+            title = title,
             description = description,
             rating = rating,
             genres = genres.distinct().take(MAX_GENRES),

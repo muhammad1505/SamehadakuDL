@@ -59,6 +59,7 @@ class KuramanimeDetailParserTest {
     fun `reads synopsis, score and info table`() {
         val detail = KuramanimeDetailParser.parse(fixture, pageUrl)!!
 
+        assertEquals("One Piece", detail.title)
         assertTrue(detail.description!!.startsWith("Gol D. Roger"))
         assertEquals("8.67", detail.rating)
         assertEquals("TV", detail.type)

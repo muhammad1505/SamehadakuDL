@@ -10,8 +10,14 @@ data class Subscription(
     val animeUrl: String,
     val slug: String,
     val lastEpisode: Int,
-    /** Site-reported or manually entered episode total. 0 means unknown. */
+    /** Site/AniList-reported or manually entered season total. 0 means unknown. */
     val totalEpisodes: Int = 0,
+    /** Number of distinct episodes currently listed by the source site. */
+    val availableEpisodeCount: Int = 0,
+    /** Exact AniList media id, saved after an exact title match. */
+    val aniListId: Int? = null,
+    /** Last successful AniList lookup; throttles repeated searches with no match. */
+    val aniListCheckedAt: Long = 0L,
     /** True only after the site reports completion or the user confirms a total. */
     val seriesFinished: Boolean = false,
     /** Episode numbers successfully downloaded, kept to avoid treating gaps as complete. */
