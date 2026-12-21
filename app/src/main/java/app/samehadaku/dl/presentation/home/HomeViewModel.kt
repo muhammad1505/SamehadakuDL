@@ -189,6 +189,17 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
+     * Cleans up "Lanjut Nonton" rows whose downloaded episode is gone and has no
+     * next episode. Runs whenever Beranda becomes visible, so stale cards vanish
+     * without a tap.
+     */
+    fun pruneStale() {
+        viewModelScope.launch {
+            runCatching { resolveContinueWatchingPlay.pruneStale() }
+        }
+    }
+
+    /**
      * Opens a "Lanjut Nonton" card. If the downloaded episode was removed, plays
      * the next episode in the same folder; if there is none, clears the stale
      * history so the card disappears.

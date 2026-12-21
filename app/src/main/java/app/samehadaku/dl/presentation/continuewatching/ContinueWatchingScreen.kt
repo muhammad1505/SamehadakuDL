@@ -53,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samehadaku.dl.data.playback.ContinueWatchingItem
 import app.samehadaku.dl.presentation.components.EmptyState
@@ -84,6 +86,8 @@ fun ContinueWatchingScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var confirmClear by remember { mutableStateOf(false) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.pruneStale() }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message -> snackbar.showSnackbar(message) }

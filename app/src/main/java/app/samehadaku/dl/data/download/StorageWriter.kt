@@ -82,6 +82,16 @@ data class StoredFolder(
 }
 
 /**
+ * Result of a collection scan. [complete] is false when a configured storage
+ * source could not be read, so callers that clear watch history based on a
+ * missing file can wait for a reliable answer instead of trusting an empty list.
+ */
+data class CollectionScan(
+    val folders: List<StoredFolder>,
+    val complete: Boolean,
+)
+
+/**
  * Result of checking a file that has no provenance registry entry. Legacy
  * downloads are accepted only when the location, generated name pattern and
  * byte size all agree; everything else keeps the previous "not app-owned" rule.
@@ -293,11 +303,23 @@ class StorageWriter @Inject constructor(
      * never comes back empty just because one storage backend is unavailable
      * (expired SAF permission, MediaStore quirks, missing legacy folder, ...).
      */
-    suspend fun scanCollections(): List<StoredFolder> =
+    suspend fun scanCollections(): List<StoredFolder> = scanCollectionsChecked().folders
+
+    /**
+     * Same scan as [scanCollections], plus whether every configured storage
+     * source answered. Use this before deleting history for "missing" files:
+     * an unavailable provider must not look like an empty download folder.
+     */
+    suspend fun scanCollectionsChecked(): CollectionScan =
         withContext(Dispatchers.IO) {
             val merged = LinkedHashMap<String, LinkedHashMap<String, StoredFile>>()
+            var complete = true
 
-            fun absorb(folders: List<StoredFolder>) {
+            fun absorb(folders: List<StoredFolder>?) {
+                if (folders == null) {
+                    complete = false
+                    return
+                }
                 for (folder in folders) {
                     val target = merged.getOrPut(folder.name) { LinkedHashMap() }
                     for (file in folder.files) {
@@ -306,25 +328,34 @@ class StorageWriter @Inject constructor(
                 }
             }
 
-            val treeUri = runCatching { settings.currentDownloadTreeUri() }.getOrNull()
+            val treeSetting = runCatching { settings.currentDownloadTreeUri() }
+            if (treeSetting.isFailure) complete = false
+            val treeUri = treeSetting.getOrNull()
             if (!treeUri.isNullOrBlank()) {
-                absorb(
-                    runCatching { scanTreeCollections(Uri.parse(treeUri)) }
-                        .onFailure { Log.w(TAG, "tree scan failed", it) }
-                        .getOrDefault(emptyList()),
-                )
+                val uri = runCatching { Uri.parse(treeUri) }.getOrNull()
+                if (uri == null ||
+                    !runCatching { hasFolderAccess() }.getOrDefault(false)
+                ) {
+                    complete = false
+                } else {
+                    absorb(
+                        runCatching { scanTreeCollections(uri) }
+                            .onFailure { Log.w(TAG, "tree scan failed", it) }
+                            .getOrNull(),
+                    )
+                }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 absorb(
                     runCatching { scanMediaStoreCollections() }
                         .onFailure { Log.w(TAG, "mediastore scan failed", it) }
-                        .getOrDefault(emptyList()),
+                        .getOrNull(),
                 )
             }
             absorb(
                 runCatching { scanLegacyCollections() }
                     .onFailure { Log.w(TAG, "legacy scan failed", it) }
-                    .getOrDefault(emptyList()),
+                    .getOrNull(),
             )
 
             val result = merged.map { (name, files) ->
@@ -334,8 +365,8 @@ class StorageWriter @Inject constructor(
                 )
             }.filter { it.files.isNotEmpty() }
                 .sortedBy { it.name.lowercase() }
-            Log.d(TAG, "scanCollections -> ${result.size} folders, tree=$treeUri")
-            result
+            Log.d(TAG, "scanCollections -> ${result.size} folders, tree=$treeUri, complete=$complete")
+            CollectionScan(result, complete)
         }
 
     /** Human readable description of the active download location. */
@@ -622,8 +653,8 @@ class StorageWriter @Inject constructor(
      * the app folder inside it. Only folders that actually hold episode files become
      * collections, so unrelated folders in a shared download location stay hidden.
      */
-    private fun scanTreeCollections(treeUri: Uri): List<StoredFolder> {
-        val tree = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
+    private fun scanTreeCollections(treeUri: Uri): List<StoredFolder>? {
+        val tree = DocumentFile.fromTreeUri(context, treeUri) ?: return null
         val folders = mutableListOf<StoredFolder>()
         folders += treeCollectionFolders(tree)
         for (appFolder in APP_FOLDERS) {
@@ -680,7 +711,7 @@ class StorageWriter @Inject constructor(
      * own folder instead of turning it into a gallery browser.
      */
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun scanMediaStoreCollections(): List<StoredFolder> {
+    private fun scanMediaStoreCollections(): List<StoredFolder>? {
         val projection = arrayOf(
             MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.DISPLAY_NAME,
@@ -701,7 +732,7 @@ class StorageWriter @Inject constructor(
         )
         if (cursor == null) {
             Log.w(TAG, "media query returned null cursor")
-            return emptyList()
+            return null
         }
         cursor.use {
             Log.d(TAG, "media cursor rows=${it.count}")
@@ -774,29 +805,33 @@ class StorageWriter @Inject constructor(
             true
         }
 
-    private fun scanLegacyCollections(): List<StoredFolder> =
-        APP_FOLDERS.flatMap { appFolder ->
+    private fun scanLegacyCollections(): List<StoredFolder>? {
+        val folders = mutableListOf<StoredFolder>()
+        for (appFolder in APP_FOLDERS) {
             val root = File(legacyBase(), appFolder)
-            if (!root.isDirectory) return@flatMap emptyList()
-            root.listFiles()
-                ?.filter { it.isDirectory }
-                ?.mapNotNull { directory ->
-                    val files = directory.listFiles()
-                        ?.filter { it.isFile && EpisodeFiles.isEpisode(it.name) }
-                        ?.map { file ->
-                            StoredFile(
-                                name = file.name,
-                                size = file.length(),
-                                modifiedAt = file.lastModified(),
-                                uri = null,
-                                path = file.absolutePath,
-                            )
-                        }
-                        .orEmpty()
-                    if (files.isEmpty()) null else StoredFolder(directory.name, files)
+            if (!root.isDirectory) continue
+            val entries = root.listFiles() ?: return null
+            for (directory in entries) {
+                if (!directory.isDirectory) continue
+                val files = directory.listFiles() ?: return null
+                val videos = files
+                    .filter { it.isFile && EpisodeFiles.isEpisode(it.name) }
+                    .map { file ->
+                        StoredFile(
+                            name = file.name,
+                            size = file.length(),
+                            modifiedAt = file.lastModified(),
+                            uri = null,
+                            path = file.absolutePath,
+                        )
+                    }
+                if (videos.isNotEmpty()) {
+                    folders += StoredFolder(directory.name, videos)
                 }
-                .orEmpty()
+            }
         }
+        return folders
+    }
 
     /**
      * Deletes every entry inside one SAF folder, then the folder itself. Anything the

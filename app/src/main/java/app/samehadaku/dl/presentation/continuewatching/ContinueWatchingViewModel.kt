@@ -105,6 +105,16 @@ class ContinueWatchingViewModel @Inject constructor(
     }
 
     /**
+     * Cleans up rows whose downloaded episode is gone and has no next episode.
+     * Runs whenever the page becomes visible, so stale cards vanish without a tap.
+     */
+    fun pruneStale() {
+        viewModelScope.launch {
+            runCatching { resolveContinueWatchingPlay.pruneStale() }
+        }
+    }
+
+    /**
      * Opens an entry from "Lanjut Nonton". If the downloaded file was already
      * removed, the next episode is played when one exists; otherwise the stale
      * entry is deleted.
