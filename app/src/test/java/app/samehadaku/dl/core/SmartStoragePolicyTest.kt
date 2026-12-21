@@ -150,6 +150,36 @@ class SmartStoragePolicyTest {
     }
 
     @Test
+    fun `internal player marks watched only at ninety percent`() {
+        val duration = 24L * 60L * 1000L
+
+        assertFalse(SmartStoragePolicy.countsAsInternalWatched(0L, duration))
+        assertFalse(SmartStoragePolicy.countsAsInternalWatched(duration / 2, duration))
+        assertFalse(SmartStoragePolicy.countsAsInternalWatched(duration * 89 / 100, duration))
+        assertTrue(SmartStoragePolicy.countsAsInternalWatched(duration * 90 / 100, duration))
+        assertTrue(SmartStoragePolicy.countsAsInternalWatched(duration, duration))
+        assertFalse(SmartStoragePolicy.countsAsInternalWatched(duration, 0L))
+    }
+
+    @Test
+    fun `resume position near or past the end is rejected`() {
+        val duration = 1_440_000L
+
+        assertEquals(0L, SmartStoragePolicy.resumablePositionMs(0L, duration))
+        assertEquals(360_000L, SmartStoragePolicy.resumablePositionMs(360_000L, duration))
+        assertEquals(
+            duration * 89 / 100,
+            SmartStoragePolicy.resumablePositionMs(duration * 89 / 100, duration),
+        )
+        assertEquals(0L, SmartStoragePolicy.resumablePositionMs(duration * 90 / 100, duration))
+        assertEquals(0L, SmartStoragePolicy.resumablePositionMs(duration, duration))
+        assertEquals(0L, SmartStoragePolicy.resumablePositionMs(duration + 1, duration))
+        assertEquals(0L, SmartStoragePolicy.resumablePositionMs(-5L, duration))
+        // Without a known duration the raw position is kept until the player can verify it.
+        assertEquals(360_000L, SmartStoragePolicy.resumablePositionMs(360_000L, 0L))
+    }
+
+    @Test
     fun `a single sitting longer than three times the duration is discarded`() {
         val duration = 24L * 60L * 1000L
 

@@ -22,6 +22,7 @@ import app.samehadaku.dl.core.EpisodeFiles
 import app.samehadaku.dl.core.MimeTypes
 import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.core.UrlUtils
+import app.samehadaku.dl.data.playback.PlaybackPositionStore
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.smartstorage.SmartStorageRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -95,6 +96,7 @@ class StorageWriter @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: SettingsRepository,
     private val smartStorage: SmartStorageRepository,
+    private val positions: PlaybackPositionStore,
 ) {
 
     suspend fun save(partFile: File, animeSlug: String, fileName: String): Boolean =
@@ -114,8 +116,15 @@ class StorageWriter @Inject constructor(
             }
             if (saved) {
                 // Provenance for Smart Storage: only files written here may be
-                // marked watched automatically or removed by the cleaner.
+                // marked watched automatically or removed by the cleaner. A new
+                // download replaces any earlier file with the same name, so old
+                // watched markers, cleanup issues and resume positions must not
+                // carry over and delete or skip the fresh file.
                 runCatching {
+                    smartStorage.removeWatched(safeSlug, fileName)
+                    smartStorage.removePending(safeSlug, fileName)
+                    smartStorage.removeIssue(safeSlug, fileName)
+                    positions.clear(safeSlug, fileName)
                     smartStorage.rememberDownloadedFile(safeSlug, fileName, partFile.length())
                 }
             }

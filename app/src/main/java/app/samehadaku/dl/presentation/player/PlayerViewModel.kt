@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.core.StreamTitles
 import app.samehadaku.dl.data.download.StorageWriter
 import app.samehadaku.dl.data.network.NeedsVerificationException
@@ -87,6 +88,16 @@ data class PlayerUiState(
     val title: String get() = current?.title ?: folderLabel
     val resumeMs: Long get() = current?.resumeMs ?: 0L
     val size: Long get() = current?.size ?: 0L
+
+    /**
+     * Identity of the media currently selected. Player events carry the identity
+     * they were loaded for, so a late event from the previous episode can never
+     * save its position under, or mark watched, the episode that replaced it.
+     */
+    val mediaIdentity: String?
+        get() = current?.let { entry ->
+            "${entry.fileName}\u0000${entry.uri}\u0000$playbackId"
+        }
     val hasPrevious: Boolean
         get() = if (isStream && streamEpisodes.isNotEmpty()) streamIndex > 0 else index > 0
     val hasNext: Boolean
@@ -144,6 +155,9 @@ class PlayerViewModel @Inject constructor(
 
     private var lastSavedPosition = 0L
     private var completed = false
+
+    /** Last identity that reported a real position; guards end events without playback. */
+    private var observedPositionIdentity: String? = null
 
     /** Current stream attempt; a new pick cancels the previous resolve. */
     private var streamJob: Job? = null
@@ -614,17 +628,18 @@ class PlayerViewModel @Inject constructor(
     }
 
     /** Called by the player every few seconds while playing. */
-    fun onPosition(positionMs: Long, durationMs: Long) {
-        if (positionMs <= 0L) return
+    fun onPosition(positionMs: Long, durationMs: Long, mediaIdentity: String?) {
+        if (positionMs <= 0L || !isCurrentMedia(mediaIdentity)) return
         val entry = _state.value.current ?: return
+        observedPositionIdentity = mediaIdentity
         knownPositions[entry.fileName.lowercase()] = positionMs
         val firstPosition = lastSavedPosition == 0L
         if (firstPosition || abs(positionMs - lastSavedPosition) >= POSITION_SAVE_INTERVAL_MS) {
             lastSavedPosition = positionMs
             if (streamSource) {
                 positions.saveStreamInBackground(
-                    streamUrl,
-                    StreamTitles.of(streamUrl),
+                    entry.fileName,
+                    StreamTitles.of(entry.fileName),
                     positionMs,
                     durationMs,
                 )
@@ -632,25 +647,29 @@ class PlayerViewModel @Inject constructor(
                 positions.saveInBackground(folderName, entry.fileName, positionMs, durationMs)
             }
         }
-        if (!completed && durationMs > 0L && positionMs >= durationMs * WATCHED_RATIO) {
-            markCompleted()
+        if (!completed && SmartStoragePolicy.countsAsInternalWatched(positionMs, durationMs)) {
+            markCompleted(mediaIdentity)
         }
     }
 
     /** Playback reached the end of the file. */
-    fun onPlaybackEnded() {
-        markCompleted()
+    fun onPlaybackEnded(mediaIdentity: String?) {
+        // A state change can deliver ENDED from the previous media item. Only an
+        // end event for the loaded episode that already reported a position may
+        // create a watched marker; an immediate end from a stale resume may not.
+        if (!isCurrentMedia(mediaIdentity) || observedPositionIdentity != mediaIdentity) return
+        markCompleted(mediaIdentity)
     }
 
     /** Saves the current position when the app stops or the screen closes. */
-    fun onStop(positionMs: Long, durationMs: Long = 0L) {
-        if (positionMs <= 0L || completed) return
+    fun onStop(positionMs: Long, durationMs: Long = 0L, mediaIdentity: String?) {
+        if (positionMs <= 0L || completed || !isCurrentMedia(mediaIdentity)) return
         val entry = _state.value.current ?: return
         knownPositions[entry.fileName.lowercase()] = positionMs
         if (streamSource) {
             positions.saveStreamInBackground(
-                streamUrl,
-                StreamTitles.of(streamUrl),
+                entry.fileName,
+                StreamTitles.of(entry.fileName),
                 positionMs,
                 durationMs,
             )
@@ -659,14 +678,18 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    private fun markCompleted() {
-        if (completed) return
+    /** True only when an event belongs to the episode the state currently shows. */
+    private fun isCurrentMedia(mediaIdentity: String?): Boolean =
+        mediaIdentity != null && mediaIdentity == _state.value.mediaIdentity
+
+    private fun markCompleted(mediaIdentity: String?) {
+        if (completed || !isCurrentMedia(mediaIdentity)) return
         val entry = _state.value.current ?: return
         completed = true
         knownPositions[entry.fileName.lowercase()] = 0L
         if (streamSource) {
             // A finished stream leaves "Lanjut Nonton" instead of resuming at the end.
-            positions.clearStreamInBackground(streamUrl)
+            positions.clearStreamInBackground(entry.fileName)
             Timber.d("Streaming: %s selesai diputar", entry.title)
             return
         }
@@ -702,7 +725,6 @@ class PlayerViewModel @Inject constructor(
 
     private companion object {
         const val POSITION_SAVE_INTERVAL_MS = 10_000L
-        const val WATCHED_RATIO = 0.9
         const val AUTO_ATTEMPTS = 3
         const val RESOLVE_TIMEOUT_MS = 15_000L
 

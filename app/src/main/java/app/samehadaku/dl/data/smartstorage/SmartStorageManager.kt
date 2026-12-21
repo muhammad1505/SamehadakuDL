@@ -31,11 +31,11 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /**
- * Coordinates watched markers and playback detection. Phase 1 has no internal
- * player: the app records when an external player was launched and, when it
- * becomes visible again, credits the time spent away from the app. Time is
- * accumulated across sittings, so pausing an episode and continuing it later
- * still reaches the watched threshold. Only one playback is tracked at a time.
+ * Coordinates watched markers and playback detection. The internal player
+ * reports real positions and can create a watched marker on its own. An external
+ * player only gives the app wall-clock time, which cannot tell playback from a
+ * pause or an abandoned screen, so that session is kept only as an estimate for
+ * manual confirmation and never becomes a deletion marker by itself.
  */
 @Singleton
 class SmartStorageManager @Inject constructor(
@@ -113,6 +113,7 @@ class SmartStorageManager @Inject constructor(
                 manual = manual,
             ),
         )
+        repository.removePending(normalizedFolder, fileName)
         if (!SmartStoragePolicy.hasUsableSize(size)) {
             Timber.w(
                 "Smart Storage menandai %s/%s tanpa ukuran file; " +
@@ -172,7 +173,7 @@ class SmartStorageManager @Inject constructor(
     /**
      * Called after a video URI was handed to an external player. The episode
      * becomes the only pending playback; reopening the same file keeps the time
-     * already credited, so two sittings add up.
+     * already credited, so two sittings add up as an estimate only.
      */
     suspend fun recordPlaybackStarted(folderName: String, fileName: String, uri: Uri) {
         val normalizedFolder = SmartStoragePolicy.normalizeFolder(folderName)
@@ -242,10 +243,41 @@ class SmartStorageManager @Inject constructor(
     }
 
     /**
-     * Called when the app becomes visible again. The sitting that started at the
-     * player launch is credited to the pending playback; once the accumulated
-     * time covers 80% of the duration the episode becomes a watched marker.
-     * Missing files are dropped without deleting anything.
+     * Explicit user confirmation for an external-player estimate. The wall-clock
+     * heuristic never deletes a file by itself; only this action (or manual
+     * marking from Koleksi) turns a tracked external playback into a watched
+     * marker.
+     */
+    suspend fun confirmPendingPlayback(
+        folderName: String,
+        fileName: String,
+        size: Long,
+    ): Boolean {
+        val normalizedFolder = SmartStoragePolicy.normalizeFolder(folderName)
+        val key = SmartStoragePolicy.key(normalizedFolder, fileName)
+        val pending = repository.currentPending().firstOrNull { entry ->
+            SmartStoragePolicy.key(entry.folderName, entry.fileName) == key
+        }
+        val effectiveSize = pending?.size?.takeIf { it > 0L }
+            ?: size.takeIf { it > 0L }
+            ?: 0L
+        val marked = markWatched(
+            folderName = normalizedFolder,
+            fileName = fileName,
+            size = effectiveSize,
+            manual = true,
+        )
+        if (marked) repository.removePending(normalizedFolder, fileName)
+        return marked
+    }
+
+    /**
+     * Called when the app becomes visible again. Credits wall-clock time spent
+     * outside the app to the pending playback as an estimate only: it never
+     * creates a watched marker, because a paused or abandoned external player
+     * looks identical to real watching. The user confirms the estimate from
+     * Kelola episode or marks the file from Koleksi. Missing or already watched
+     * files are dropped without deleting anything.
      */
     suspend fun evaluatePendingPlayback(now: Long = System.currentTimeMillis()): Int =
         playbackMutex.withLock {
@@ -258,11 +290,22 @@ class SmartStorageManager @Inject constructor(
             val watchedKeys = repository.currentWatched()
                 .map { entry -> SmartStoragePolicy.key(entry.folderName, entry.fileName) }
                 .toSet()
-            var marked = 0
 
             for (pending in repository.currentPending()) {
                 val key = SmartStoragePolicy.key(pending.folderName, pending.fileName)
                 if (key in watchedKeys || !SmartStoragePolicy.hasUsableSize(pending.size)) {
+                    repository.removePending(pending.folderName, pending.fileName)
+                    continue
+                }
+
+                val stillThere = runCatching {
+                    storage.existsWithSize(
+                        pending.folderName,
+                        pending.fileName,
+                        pending.size,
+                    )
+                }.getOrDefault(false)
+                if (!stillThere) {
                     repository.removePending(pending.folderName, pending.fileName)
                     continue
                 }
@@ -279,32 +322,6 @@ class SmartStorageManager @Inject constructor(
                 val watchedMs = pending.watchedMs + creditedMs
 
                 when {
-                    SmartStoragePolicy.countsAsWatched(
-                        watchedMs = watchedMs,
-                        durationMs = pending.durationMs,
-                    ) -> {
-                        val stillThere = runCatching {
-                            storage.existsWithSize(
-                                pending.folderName,
-                                pending.fileName,
-                                pending.size,
-                            )
-                        }.getOrDefault(false)
-                        if (stillThere) {
-                            repository.addWatched(
-                                WatchedEpisode(
-                                    folderName = pending.folderName,
-                                    fileName = pending.fileName,
-                                    size = pending.size,
-                                    watchedAt = now,
-                                    manual = false,
-                                ),
-                            )
-                            marked++
-                        }
-                        repository.removePending(pending.folderName, pending.fileName)
-                    }
-
                     // The player was left open or paused far longer than the video; this
                     // sitting says nothing about watching, but earlier sittings still do.
                     sessionMs > 0L && creditedMs == 0L -> {
@@ -333,7 +350,7 @@ class SmartStorageManager @Inject constructor(
                     }
 
                     else -> {
-                        val accumulated = watchedMs.coerceAtMost(pending.durationMs)
+                        val accumulated = watchedMs.coerceIn(0L, pending.durationMs)
                         if (pending.sessionStartedAt != 0L || accumulated != pending.watchedMs) {
                             repository.upsertPending(
                                 pending.copy(
@@ -345,8 +362,8 @@ class SmartStorageManager @Inject constructor(
                     }
                 }
             }
-            if (marked > 0) Timber.d("Smart Storage marked %d episode(s) watched", marked)
-            marked
+            // External playback is a manual-confirmation candidate only.
+            0
         }
 
     private suspend fun isWatched(folderName: String, fileName: String): Boolean {

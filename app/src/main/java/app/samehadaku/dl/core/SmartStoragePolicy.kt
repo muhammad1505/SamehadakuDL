@@ -19,13 +19,16 @@ object SmartStoragePolicy {
     const val defaultStorageLimitGb = 0
 
     /**
-     * A playback is treated as finished when the accumulated time spent outside
-     * the app while the video was open covers at least 80% of the duration. One
-     * sitting longer than 300% of the duration is discarded as unreliable (the
-     * player was probably left open or paused), so it can never become a marker.
+     * External players only give us wall-clock time, so a sitting that covers at
+     * least 80% of the duration is treated as an estimate for manual
+     * confirmation. One sitting longer than 300% of the duration is discarded
+     * as unreliable (the player was probably left open or paused).
      */
     const val minWatchRatio = 0.8
     const val maxWatchRatio = 3.0
+
+    /** Completion threshold reported by the internal Media3 player. */
+    const val internalWatchRatio = 0.9
 
     private const val minuteMillis = 60L * 1000L
 
@@ -94,10 +97,29 @@ object SmartStoragePolicy {
         return if (sessionMs > ceiling) 0L else sessionMs
     }
 
-    /** Accumulated sitting time, not one wall-clock span, decides a marker. */
+    /** Accumulated estimate, not one wall-clock span, reaches the external target. */
     fun countsAsWatched(watchedMs: Long, durationMs: Long): Boolean {
         if (watchedMs <= 0L || durationMs <= 0L) return false
         return watchedMs >= durationMs * minWatchRatio
+    }
+
+    /** True when the internal player reached the real completion threshold. */
+    fun countsAsInternalWatched(positionMs: Long, durationMs: Long): Boolean {
+        if (positionMs <= 0L || durationMs <= 0L) return false
+        return positionMs >= durationMs * internalWatchRatio
+    }
+
+    /**
+     * Position that is safe to resume from. When the duration is known, positions
+     * at or beyond the completion threshold (or past the end) are rejected so a
+     * stale or mismatched save can never mark a freshly opened file watched.
+     */
+    fun resumablePositionMs(positionMs: Long, durationMs: Long): Long {
+        if (positionMs <= 0L) return 0L
+        if (durationMs <= 0L) return positionMs
+        if (positionMs >= durationMs) return 0L
+        if (countsAsInternalWatched(positionMs, durationMs)) return 0L
+        return positionMs
     }
 
     /** Timestamp at which a watched marker becomes eligible for cleanup. */

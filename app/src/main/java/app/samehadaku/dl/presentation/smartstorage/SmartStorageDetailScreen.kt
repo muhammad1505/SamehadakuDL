@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.domain.model.CleanupIssueReason
 import app.samehadaku.dl.domain.model.PendingPlayback
 import app.samehadaku.dl.presentation.components.EmptyState
@@ -185,7 +186,10 @@ fun SmartStorageDetailScreen(
             if (state.pending.isNotEmpty()) {
                 item { SectionHeader("Sedang dilacak", icon = Icons.Rounded.PlayCircle) }
                 items(state.pending, key = { "${it.folderName}/${it.fileName}" }) { pending ->
-                    PendingPlaybackCard(pending)
+                    PendingPlaybackCard(
+                        pending = pending,
+                        onConfirm = { viewModel.confirmPending(pending) },
+                    )
                 }
             }
 
@@ -194,8 +198,9 @@ fun SmartStorageDetailScreen(
                     EmptyState(
                         icon = Icons.Rounded.Visibility,
                         title = "Belum ada episode ditandai",
-                        message = "Tandai episode tonton dari Koleksi, atau putar video lewat " +
-                            "aplikasi lalu kembali ke sini setelah selesai menonton.",
+                        message = "Tandai episode tonton dari Koleksi, atau putar video di " +
+                            "pemutar internal hingga 90%. Pemutar eksternal hanya mencatat " +
+                            "perkiraan yang perlu dikonfirmasi di sini.",
                     )
                 }
             }
@@ -287,7 +292,20 @@ private fun WatchedEntryCard(
 }
 
 @Composable
-private fun PendingPlaybackCard(pending: PendingPlayback) {
+private fun PendingPlaybackCard(
+    pending: PendingPlayback,
+    onConfirm: () -> Unit,
+) {
+    val estimateReady = SmartStoragePolicy.countsAsWatched(
+        watchedMs = pending.watchedMs,
+        durationMs = pending.durationMs,
+    )
+    val estimateNote = if (estimateReady) {
+        "mencapai 80%. Pemutar eksternal tidak bisa memastikan jeda; " +
+            "konfirmasi manual untuk menandai tonton."
+    } else {
+        "belum mencapai 80%. Pemutar eksternal tidak menandai tonton otomatis."
+    }
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -309,10 +327,19 @@ private fun PendingPlaybackCard(pending: PendingPlayback) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Terhitung ${minutes(pending.watchedMs)} dari " +
-                "${minutes(pending.durationMs)} • tanda tonton setelah 80%.",
+            text = "Perkiraan tonton ${minutes(pending.watchedMs)} dari " +
+                "${minutes(pending.durationMs)} • $estimateNote",
             color = TextMuted,
             style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        GlassButton(
+            text = "Tandai sudah ditonton",
+            onClick = onConfirm,
+            icon = Icons.Rounded.Visibility,
+            tint = BrandMint,
+            height = 42.dp,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

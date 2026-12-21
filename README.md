@@ -1646,19 +1646,24 @@ Pengaturan. Fitur ini hanya mengelola video yang diunduh aplikasi ke folder
 `SaKura/<judul anime>/` atau folder pilihan; arsip `.rar`/`.zip`, file
 pengguna lain, dan video di luar folder unduhan tidak pernah disentuh.
 
-- Episode ditandai tonton secara manual dari Koleksi, otomatis oleh pemutar
-  internal setelah 90% video benar-benar diputar, atau lewat pemutar eksternal
-  lalu aplikasi kembali visible. Durasi pemutar eksternal dibaca dengan
-  `MediaMetadataRetriever`.
+- Episode ditandai tonton secara manual dari Koleksi, atau otomatis oleh pemutar
+  internal setelah 90% video benar-benar diputar dengan durasi dan identitas file
+  yang valid. Pemutar eksternal hanya mencatat perkiraan waktu (durasi dibaca
+  dengan `MediaMetadataRetriever`) dan tidak pernah menandai tonton otomatis.
 - Video bisa diputar di dalam aplikasi dengan pemutar Media3: posisi tonton
   disimpan dan ditawarkan lagi saat episode dibuka berikutnya, sehingga sinyal
-  selesai berasal dari posisi nyata, bukan perkiraan waktu. Menu folder di
-  Koleksi tetap menyediakan “Putar dengan aplikasi lain”.
-- Untuk pemutar eksternal, waktu tonton dihitung per sesi dan diakumulasi: jeda
-  panjang atau menonton dalam dua kesempatan tidak lagi menghapus progres, dan
-  hanya episode yang terakhir dibuka yang dilacak. Satu sesi yang jauh lebih lama
-  dari durasi video (misalnya pemutar ditinggal atau di-pause) diabaikan agar
-  tidak menjadi tanda tonton palsu. Ambangnya 80% durasi.
+  selesai berasal dari posisi nyata, bukan perkiraan waktu. Posisi resume yang
+  berada di dekat/melewati akhir ditolak agar file tidak langsung dianggap
+  selesai saat baru dibuka. Menu folder di Koleksi tetap menyediakan “Putar
+  dengan aplikasi lain”.
+- Untuk pemutar eksternal, waktu tonton dihitung per sesi dan diakumulasi
+  sebagai perkiraan saja di layar “Kelola episode”; hanya episode terakhir yang
+  dilacak dan sesi yang jauh lebih lama dari durasi video (lebih dari 3x)
+  diabaikan. Karena jeda atau layar yang ditinggal tidak bisa dibedakan dari
+  menonton sungguhan, perkiraan ini baru menjadi tanda tonton setelah pengguna
+  menekan “Tandai sudah ditonton” atau menandai file secara manual dari Koleksi.
+- Mengunduh ulang file dengan nama yang sama membersihkan tanda tonton, riwayat
+  resume, dan masalah pembersihan lama sehingga file baru tidak ikut terhapus.
 - File baru dihapus setelah masa tenggang 1, 3, 7, atau 14 hari (default 3 hari),
   bukan langsung setelah ditonton. Pemeriksaan berjalan harian lewat WorkManager
   dan bisa dipicu manual dengan “Bersihkan sekarang”.

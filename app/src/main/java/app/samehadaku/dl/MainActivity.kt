@@ -96,9 +96,9 @@ class MainActivity : ComponentActivity() {
                     // throttles this to one lookup every few hours.
                     if (!showSplash) updateCoordinator.checkForUpdateOnLaunch()
                     // The external player takes the app to the background. On the
-                    // way back, credit that sitting to the recorded playback and
-                    // re-arm the cleanup timer (a newly watched episode gets its
-                    // own deadline, and a frozen WorkManager is caught up).
+                    // way back, credit that sitting to the pending estimate only;
+                    // it never creates a watched marker by itself. A manual
+                    // confirmation re-arms the cleanup timer on its own.
                     storageScope.launch {
                         val marked = runCatching {
                             smartStorageManager.evaluatePendingPlayback()

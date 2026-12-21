@@ -500,10 +500,12 @@ fun SettingsScreen(
                             "Terakhir diperiksa: $lastCleanup • ${state.smartDeletedCount} episode " +
                                 "sudah dihapus. Tombol di atas menghapus episode tonton sekarang " +
                                 "tanpa menunggu masa tenggang; masa tenggang hanya berlaku untuk " +
-                                "pembersihan otomatis. Episode yang diputar lewat pemutar eksternal " +
-                                "ditandai tonton saat kembali ke aplikasi setelah sekitar 80% durasi. " +
-                                "Tanda tonton juga bisa diatur manual dari Koleksi. File yang " +
-                                "ukurannya berubah atau ditolak penyimpanan tidak akan dihapus.",
+                                "pembersihan otomatis. Pemutar internal menandai tonton setelah " +
+                                "90% video diputar. Pemutar eksternal hanya mencatat perkiraan di " +
+                                "Kelola episode dan tidak menandai tonton otomatis; konfirmasi " +
+                                "manual atau tanda dari Koleksi diperlukan. " +
+                                "File yang ukurannya berubah atau ditolak penyimpanan tidak akan " +
+                                "dihapus.",
                         )
                     } else {
                         Caption(

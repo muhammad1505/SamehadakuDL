@@ -129,6 +129,25 @@ class SmartStorageDetailViewModel @Inject constructor(
         }
     }
 
+    /** Turns an external-player estimate into a marker only on explicit user action. */
+    fun confirmPending(pending: PendingPlayback) {
+        viewModelScope.launch {
+            val marked = smartStorage.confirmPendingPlayback(
+                folderName = pending.folderName,
+                fileName = pending.fileName,
+                size = pending.size,
+            )
+            _messages.send(
+                if (marked) {
+                    "${pending.fileName} ditandai sudah ditonton."
+                } else {
+                    "File tidak bisa ditandai; ukuran atau asal file tidak cocok dengan " +
+                        "catatan unduhan."
+                },
+            )
+        }
+    }
+
     fun deleteNow(entry: SmartStorageEntry) {
         lastDelete = entry.folderName to entry.fileName
         viewModelScope.launch { performDelete(entry.folderName, entry.fileName) }

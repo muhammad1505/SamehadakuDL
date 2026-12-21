@@ -87,7 +87,8 @@ class PlaybackPositionStore @Inject constructor(
     suspend fun positionFor(folderName: String, fileName: String): Long {
         val key = SmartStoragePolicy.key(folderName, fileName)
         val raw = runCatching { dataStore.data.first()[KEY_POSITIONS] }.getOrNull()
-        return parse(raw).firstOrNull { it.key == key }?.positionMs ?: 0L
+        val saved = parse(raw).firstOrNull { it.key == key } ?: return 0L
+        return SmartStoragePolicy.resumablePositionMs(saved.positionMs, saved.durationMs)
     }
 
     /** Where the streamed episode stopped, so "Lanjut Nonton" can resume it too. */
@@ -95,7 +96,8 @@ class PlaybackPositionStore @Inject constructor(
         if (episodeUrl.isBlank()) return 0L
         val key = SmartStoragePolicy.key(STREAM_FOLDER, episodeUrl)
         val raw = runCatching { dataStore.data.first()[KEY_POSITIONS] }.getOrNull()
-        return parse(raw).firstOrNull { it.key == key }?.positionMs ?: 0L
+        val saved = parse(raw).firstOrNull { it.key == key } ?: return 0L
+        return SmartStoragePolicy.resumablePositionMs(saved.positionMs, saved.durationMs)
     }
 
     /**
@@ -120,7 +122,10 @@ class PlaybackPositionStore @Inject constructor(
                     Position(
                         folderName = STREAM_FOLDER,
                         fileName = episodeUrl,
-                        positionMs = positionMs.coerceAtLeast(0L),
+                        positionMs = SmartStoragePolicy.resumablePositionMs(
+                            positionMs,
+                            knownDuration,
+                        ),
                         durationMs = knownDuration.coerceAtLeast(0L),
                         updatedAt = System.currentTimeMillis(),
                         title = title,
@@ -166,7 +171,10 @@ class PlaybackPositionStore @Inject constructor(
                     Position(
                         folderName = normalized,
                         fileName = fileName,
-                        positionMs = positionMs.coerceAtLeast(0L),
+                        positionMs = SmartStoragePolicy.resumablePositionMs(
+                            positionMs,
+                            knownDuration,
+                        ),
                         durationMs = knownDuration.coerceAtLeast(0L),
                         updatedAt = System.currentTimeMillis(),
                     )

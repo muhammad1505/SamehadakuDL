@@ -162,6 +162,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.samehadaku.dl.R
+import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.domain.model.StreamHostLink
 import app.samehadaku.dl.presentation.components.GlassButton
 import app.samehadaku.dl.presentation.components.GlassIconButton
@@ -357,6 +358,9 @@ fun PlayerScreen(
     var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
     var loadedUri by remember { mutableStateOf<Uri?>(null) }
     var loadedPlaybackId by remember { mutableIntStateOf(-1) }
+    var loadedIdentity by remember { mutableStateOf<String?>(null) }
+    var pendingResumeCheckMs by remember { mutableLongStateOf(-1L) }
+    var pendingResumePlayWhenReady by remember { mutableStateOf(true) }
     var pendingResumeMs by remember { mutableLongStateOf(-1L) }
     var pendingPlayWhenReady by remember { mutableStateOf<Boolean?>(null) }
 
@@ -743,7 +747,11 @@ fun PlayerScreen(
     }
 
     fun leave() {
-        viewModel.onStop(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+        viewModel.onStop(
+            exoPlayer.currentPosition,
+            exoPlayer.duration.coerceAtLeast(0L),
+            loadedIdentity,
+        )
         onBack()
     }
 
@@ -916,20 +924,30 @@ fun PlayerScreen(
 
     // Rebuild the media item when the episode changes or the decoder was
     // re-created; a decoder switch keeps the exact position.
-    LaunchedEffect(exoPlayer, state.uri, state.playbackId) {
+    LaunchedEffect(exoPlayer, state.uri, state.playbackId, state.current?.fileName, state.index) {
         val videoUri = state.uri ?: return@LaunchedEffect
+        val targetIdentity = state.mediaIdentity
         // A server switch always rebuilds the item: the same URL can come back with
         // different headers, and the pick must never leave the previous video on
         // screen. Only a decoder rebuild keeps the exact item.
         val sameItem = state.playbackId == loadedPlaybackId &&
             loadedUri == videoUri &&
             exoPlayer.mediaItemCount > 0
+        val resumeFromPending = pendingResumeMs >= 0L
         val resume = when {
             sameItem -> exoPlayer.currentPosition
-            pendingResumeMs >= 0L -> pendingResumeMs
+            resumeFromPending -> pendingResumeMs
             else -> state.resumeMs
         }
         pendingResumeMs = -1L
+        val playAfterSetup = pendingPlayWhenReady ?: true
+        pendingPlayWhenReady = null
+        // A saved resume position is validated against the real media duration
+        // once the player is ready. Deferring it avoids seeking past the end of a
+        // replaced/shorter file, which would fire ENDED and mark it watched.
+        val deferResume = !sameItem && !resumeFromPending && resume > 0L
+        pendingResumePlayWhenReady = playAfterSetup
+        pendingResumeCheckMs = if (deferResume) resume else -1L
         playerError = null
         decoderFallbackTried = false
         ended = false
@@ -939,6 +957,12 @@ fun PlayerScreen(
         // heights would keep advertising the old resolution until ExoPlayer
         // reports the new ones.
         if (!sameItem) videoHeights = emptyList()
+        // Stay paused while the new item prepares so a deferred resume cannot
+        // start playback from the beginning (or the end) before it is validated.
+        exoPlayer.playWhenReady = false
+        loadedUri = videoUri
+        loadedPlaybackId = state.playbackId
+        loadedIdentity = targetIdentity
         if (state.isStream) {
             exoPlayer.setStreamMediaItem(videoUri.toString(), state.streamHeaders)
         } else {
@@ -953,12 +977,11 @@ fun PlayerScreen(
                 .setMaxVideoSize(Int.MAX_VALUE, qualityHeight)
                 .build()
         }
-        if (resume > 0L) exoPlayer.seekTo(resume)
-        // Switching decoder while paused must not start the video again.
-        exoPlayer.playWhenReady = pendingPlayWhenReady ?: true
-        pendingPlayWhenReady = null
-        loadedUri = videoUri
-        loadedPlaybackId = state.playbackId
+        if (resume > 0L && !deferResume) exoPlayer.seekTo(resume)
+        if (!deferResume) {
+            // Switching decoder while paused must not start the video again.
+            exoPlayer.playWhenReady = playAfterSetup
+        }
     }
 
     // Embedded tracks are rendered by Media3; external files are rendered by
@@ -1052,6 +1075,7 @@ fun PlayerScreen(
                 viewModel.onPosition(
                     positionMs = exoPlayer.currentPosition,
                     durationMs = exoPlayer.duration.coerceAtLeast(0L),
+                    mediaIdentity = loadedIdentity,
                 )
             }
             // Subtitles need a finer clock while the video is on screen; nothing
@@ -1076,12 +1100,32 @@ fun PlayerScreen(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 buffering = playbackState == Player.STATE_BUFFERING
                 ended = playbackState == Player.STATE_ENDED
-                // The audio session exists once playback is ready; attaching here
-                // covers devices whose session-id callback arrives too early.
+                // Apply a saved resume only after the real duration is known, so
+                // an out-of-range or near-end position is rejected safely.
                 if (playbackState == Player.STATE_READY) {
+                    val pendingResume = pendingResumeCheckMs
+                    if (pendingResume > 0L) {
+                        pendingResumeCheckMs = -1L
+                        val actualDuration = exoPlayer.duration
+                        val safeResume = when {
+                            actualDuration > 0L -> SmartStoragePolicy.resumablePositionMs(
+                                pendingResume,
+                                actualDuration,
+                            )
+                            // A stream may not report a duration yet; resuming it is
+                            // harmless because streams never create file markers.
+                            state.isStream -> pendingResume
+                            else -> 0L
+                        }
+                        if (safeResume > 0L) exoPlayer.seekTo(safeResume)
+                        ended = false
+                        exoPlayer.playWhenReady = pendingResumePlayWhenReady
+                    }
+                    // The audio session exists once playback is ready; attaching here
+                    // covers devices whose session-id callback arrives too early.
                     audioEffects.attach(exoPlayer.audioSessionId)
                 }
-                if (ended) viewModel.onPlaybackEnded()
+                if (ended) viewModel.onPlaybackEnded(loadedIdentity)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -1186,9 +1230,13 @@ fun PlayerScreen(
         }
         exoPlayer.addListener(listener)
         onDispose {
-            // A rebuilt player for the next episode must not save the previous
-            // file's position under the new one.
-            if (loadedUri == state.uri) viewModel.onStop(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+            // A rebuilt player or a switched episode must not save the previous
+            // file's position under the new one; the view model checks identity.
+            viewModel.onStop(
+                exoPlayer.currentPosition,
+                exoPlayer.duration.coerceAtLeast(0L),
+                loadedIdentity,
+            )
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
@@ -1305,7 +1353,11 @@ fun PlayerScreen(
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        viewModel.onStop(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+        viewModel.onStop(
+            exoPlayer.currentPosition,
+            exoPlayer.duration.coerceAtLeast(0L),
+            loadedIdentity,
+        )
         // Background play keeps audio running; without it the video pauses as
         // soon as the app leaves the foreground. Picture-in-Picture also reports
         // ON_STOP on some ROMs while its window is still visible, so keep playing
