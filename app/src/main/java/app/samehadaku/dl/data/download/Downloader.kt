@@ -1,6 +1,7 @@
 package app.samehadaku.dl.data.download
 
 import android.content.Context
+import android.text.format.Formatter
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.host.HostResolverRegistry
@@ -72,6 +73,9 @@ class Downloader @Inject constructor(
     private val turbo: TurboDownloader,
 ) {
 
+    @Volatile
+    private var legacyMigrationDone = false
+
     suspend fun download(
         task: DownloadTask,
         links: DownloadLinks,
@@ -122,7 +126,7 @@ class Downloader @Inject constructor(
             )
         }
 
-        val downloadDir = File(context.cacheDir, "downloads").apply { mkdirs() }
+        val downloadDir = partialDirectory()
         if (!downloadDir.isDirectory) {
             return@withContext DownloadOutcome.Failed(
                 listOf("Folder sementara tidak dapat dibuat"),
@@ -213,15 +217,19 @@ class Downloader @Inject constructor(
         DownloadOutcome.Failed(reasons.toList())
     }
 
-    /** Deletes the resumable cache files of one task, e.g. after an explicit cancel. */
+    /** Deletes the resumable files of one task, e.g. after an explicit cancel. */
     fun discardPartial(taskId: String) {
-        val dir = File(context.cacheDir, "downloads")
+        val dir = partialDirectory()
         PartialDownloads.delete(File(dir, partFileName(taskId)))
     }
 
-    /** Removes partial files no queued, paused or failed task can resume. */
+    /**
+     * Removes partial files no queued, paused or failed task can resume. Callers
+     * pass every unfinished task, so a paused download keeps its `.part` here in
+     * app storage where the system never clears it as cache.
+     */
     fun cleanupOrphanPartials(keepTaskIds: Set<String>) {
-        val dir = File(context.cacheDir, "downloads")
+        val dir = partialDirectory()
         val files = dir.listFiles() ?: return
         val keepNames = keepTaskIds.mapTo(HashSet()) { partFileName(it) }
         for (file in files) {
@@ -234,6 +242,50 @@ class Downloader @Inject constructor(
             if (partName in keepNames) continue
             runCatching { file.delete() }
         }
+    }
+
+    /**
+     * `.part` files live in app files storage, not the cache directory: Android may
+     * delete cache files when storage runs low, which erased the progress of paused
+     * downloads. Parts written by older versions in cacheDir are moved here first so
+     * updates do not lose them either.
+     */
+    private fun partialDirectory(): File {
+        val dir = File(context.filesDir, PARTIAL_DIR).apply { mkdirs() }
+        migrateLegacyPartials(dir)
+        return dir
+    }
+
+    private fun migrateLegacyPartials(target: File) {
+        if (legacyMigrationDone) return
+        legacyMigrationDone = true
+        val legacy = File(context.cacheDir, PARTIAL_DIR)
+        val files = legacy.listFiles() ?: return
+        for (file in files) {
+            val destination = File(target, file.name)
+            if (destination.exists()) {
+                runCatching { file.delete() }
+                continue
+            }
+            if (!runCatching { file.renameTo(destination) }.getOrDefault(false)) {
+                Timber.w("Gagal memindahkan file sementara lama: %s", file.name)
+            }
+        }
+        if (legacy.listFiles().isNullOrEmpty()) runCatching { legacy.delete() }
+    }
+
+    private fun checkFreeSpace(
+        partFile: File,
+        totalBytes: Long,
+        partialBytes: Long,
+    ): String? {
+        if (totalBytes <= 0L) return null
+        val available = partFile.parentFile?.usableSpace ?: Long.MAX_VALUE
+        if (DownloadSpacePolicy.hasEnoughSpace(available, totalBytes, partialBytes)) return null
+        val required = DownloadSpacePolicy.requiredFreeBytes(totalBytes, partialBytes)
+        return "Ruang penyimpanan tidak cukup: butuh sekitar " +
+            Formatter.formatShortFileSize(context, required) +
+            ", tersisa " + Formatter.formatShortFileSize(context, available)
     }
 
     private suspend fun downloadSingle(
@@ -272,6 +324,10 @@ class Downloader @Inject constructor(
                 PartialDownloads.delete(partFile)
                 meta = null
             } else {
+                val existing = if (partFile.isFile) partFile.length() else 0L
+                checkFreeSpace(partFile, meta.totalBytes, existing)?.let { reason ->
+                    return SingleOutcome.LocalFailure(reason)
+                }
                 val resumed = turbo.download(
                     url = directUrl,
                     headers = headers,
@@ -299,6 +355,10 @@ class Downloader @Inject constructor(
                 if (storageWriter.existsWithSize(animeSlug, fileName, probe.totalBytes)) {
                     PartialDownloads.delete(partFile)
                     return SingleOutcome.Success(alreadyExisted = true)
+                }
+                val existing = if (partFile.isFile) partFile.length() else 0L
+                checkFreeSpace(partFile, probe.totalBytes, existing)?.let { reason ->
+                    return SingleOutcome.LocalFailure(reason)
                 }
                 val freshMeta = PartialDownloadMeta(
                     sourceId = sourceId,
@@ -349,23 +409,26 @@ class Downloader @Inject constructor(
 
         while (attempt < MAX_ATTEMPTS) {
             attempt++
-            if (aesCtr != null) PartialDownloads.delete(partFile)
-            var currentMeta = PartialDownloads.load(partFile)
-            val resumable = aesCtr == null && partFile.isFile && currentMeta != null &&
-                !currentMeta.encrypted && !currentMeta.turbo &&
-                currentMeta.sourceId == sourceId && currentMeta.totalBytes > 0L
-            if (partFile.exists() && !resumable) {
-                PartialDownloads.delete(partFile)
-                currentMeta = null
+            val previousMeta = PartialDownloads.load(partFile)
+            val partSize = if (partFile.isFile) partFile.length() else 0L
+            val plan = if (aesCtr != null) {
+                PartialPlan.Fresh
+            } else {
+                PartialResume.plan(partSize, previousMeta, sourceId, encrypted = false)
             }
-            var resumeFrom = if (resumable) partFile.length() else 0L
-            if (resumable && resumeFrom > currentMeta!!.totalBytes) {
-                PartialDownloads.delete(partFile)
-                currentMeta = null
-                resumeFrom = 0L
-            }
-            if (currentMeta != null && resumable && resumeFrom == currentMeta.totalBytes) {
-                return saveCompleted(partFile, animeSlug, fileName)
+            val currentMeta: PartialDownloadMeta?
+            val resumeFrom: Long
+            when (plan) {
+                is PartialPlan.ReadyToSave -> return saveCompleted(partFile, animeSlug, fileName)
+                is PartialPlan.Resume -> {
+                    currentMeta = plan.meta
+                    resumeFrom = plan.offset
+                }
+                PartialPlan.Fresh -> {
+                    if (partFile.exists() || previousMeta != null) PartialDownloads.delete(partFile)
+                    currentMeta = null
+                    resumeFrom = 0L
+                }
             }
             val request = Request.Builder()
                 .url(directUrl)
@@ -538,6 +601,14 @@ class Downloader @Inject constructor(
 
         val append = partial && resumeFrom > 0L && resumeMeta != null && aesCtr == null
         val startBytes = if (append) resumeFrom else 0L
+        val existingBytes = when {
+            append -> resumeFrom
+            partFile.isFile -> partFile.length()
+            else -> 0L
+        }
+        checkFreeSpace(partFile, totalBytes, existingBytes)?.let { reason ->
+            return ResponseOutcome.Complete(SingleOutcome.LocalFailure(reason))
+        }
         if (!append) runCatching { partFile.delete() }
 
         if (totalBytes > 0L) {
@@ -702,6 +773,7 @@ class Downloader @Inject constructor(
     }
 
     private companion object {
+        const val PARTIAL_DIR = "downloads"
         const val MAX_ATTEMPTS = 3
         const val RETRY_DELAY_MS = 500L
         const val BUFFER_SIZE = 64 * 1024

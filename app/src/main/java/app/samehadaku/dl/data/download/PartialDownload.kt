@@ -168,6 +168,60 @@ object PartialDownloads {
     }
 }
 
+/** What to do with the `.part` left by an earlier attempt. */
+sealed interface PartialPlan {
+    /** Download from the first byte; any existing part must be discarded. */
+    data object Fresh : PartialPlan
+
+    /** Append the missing bytes after [offset] of the verified part. */
+    data class Resume(val offset: Long, val meta: PartialDownloadMeta) : PartialPlan
+
+    /** The part already holds every byte; copy it to storage without downloading again. */
+    data class ReadyToSave(val meta: PartialDownloadMeta) : PartialPlan
+}
+
+/**
+ * Decides whether a leftover `.part` can resume a single-connection download.
+ * A part is only trusted when the sidecar names the same source and size, it is
+ * not encrypted or turbo, and the file length lies inside the expected size.
+ */
+object PartialResume {
+    fun plan(
+        partSize: Long,
+        meta: PartialDownloadMeta?,
+        sourceId: String,
+        encrypted: Boolean,
+    ): PartialPlan {
+        if (encrypted || meta == null) return PartialPlan.Fresh
+        if (meta.encrypted || meta.turbo) return PartialPlan.Fresh
+        if (meta.totalBytes <= 0L || meta.sourceId != sourceId) return PartialPlan.Fresh
+        if (partSize <= 0L || partSize > meta.totalBytes) return PartialPlan.Fresh
+        if (partSize == meta.totalBytes) return PartialPlan.ReadyToSave(meta)
+        return PartialPlan.Resume(partSize, meta)
+    }
+}
+
+/**
+ * Free-space rule for downloads. The `.part` file takes one full copy of the
+ * episode and the final save copies it again into the download folder, so the
+ * device needs room for both at the same time.
+ */
+object DownloadSpacePolicy {
+    const val COPY_FACTOR: Long = 2L
+
+    fun requiredFreeBytes(totalBytes: Long, partialBytesOnDisk: Long): Long {
+        if (totalBytes <= 0L) return 0L
+        val existing = partialBytesOnDisk.coerceIn(0L, totalBytes)
+        return totalBytes * COPY_FACTOR - existing
+    }
+
+    fun hasEnoughSpace(
+        availableBytes: Long,
+        totalBytes: Long,
+        partialBytesOnDisk: Long,
+    ): Boolean = availableBytes >= requiredFreeBytes(totalBytes, partialBytesOnDisk)
+}
+
 data class ContentRange(
     val start: Long,
     val endInclusive: Long,

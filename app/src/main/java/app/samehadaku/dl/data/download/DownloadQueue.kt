@@ -501,9 +501,8 @@ class DownloadQueue @Inject constructor(
             schedulerMutex.withLock {
                 if (!serviceActive.get()) return@withLock
                 while (activeJobs.size < concurrency) {
-                    val next = _tasks.value.firstOrNull { task ->
-                        task.state == DownloadState.QUEUED && !activeJobs.containsKey(task.id)
-                    } ?: break
+                    val next = DownloadQueuePolicy.nextQueued(_tasks.value, activeJobs.keys)
+                        ?: break
                     if (!startTask(next)) break
                 }
             }

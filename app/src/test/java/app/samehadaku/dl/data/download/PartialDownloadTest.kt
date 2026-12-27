@@ -180,4 +180,77 @@ class PartialDownloadTest {
         assertNull(parseContentRange("bytes 0-1000/1000"))
         assertNull(parseContentRange("bytes 0-9/abc"))
     }
+
+    @Test
+    fun `matching partial resumes from the bytes already on disk`() {
+        val meta = PartialDownloadMeta(
+            sourceId = "PIXELDRAIN|/api/file/abc",
+            totalBytes = 1000L,
+            encrypted = false,
+            turbo = false,
+        )
+
+        val plan = PartialResume.plan(
+            partSize = 400L,
+            meta = meta,
+            sourceId = "PIXELDRAIN|/api/file/abc",
+            encrypted = false,
+        )
+
+        assertEquals(PartialPlan.Resume(400L, meta), plan)
+    }
+
+    @Test
+    fun `complete partial is saved without downloading again`() {
+        val meta = PartialDownloadMeta(
+            sourceId = "PIXELDRAIN|/api/file/abc",
+            totalBytes = 1000L,
+            encrypted = false,
+            turbo = false,
+        )
+
+        val plan = PartialResume.plan(1000L, meta, meta.sourceId, encrypted = false)
+
+        assertEquals(PartialPlan.ReadyToSave(meta), plan)
+    }
+
+    @Test
+    fun `partial from another source, size, or encrypted task starts fresh`() {
+        val meta = PartialDownloadMeta(
+            sourceId = "PIXELDRAIN|/api/file/abc",
+            totalBytes = 1000L,
+            encrypted = false,
+            turbo = false,
+        )
+        val source = meta.sourceId
+
+        assertEquals(PartialPlan.Fresh, PartialResume.plan(400L, meta, "GOFILE|/x", false))
+        assertEquals(PartialPlan.Fresh, PartialResume.plan(400L, meta, source, true))
+        assertEquals(PartialPlan.Fresh, PartialResume.plan(1200L, meta, source, false))
+        assertEquals(PartialPlan.Fresh, PartialResume.plan(0L, meta, source, false))
+        assertEquals(
+            PartialPlan.Fresh,
+            PartialResume.plan(400L, meta.copy(turbo = true), source, false),
+        )
+        assertEquals(
+            PartialPlan.Fresh,
+            PartialResume.plan(400L, meta.copy(encrypted = true), source, false),
+        )
+        assertEquals(PartialPlan.Fresh, PartialResume.plan(400L, null, source, false))
+    }
+
+    @Test
+    fun `free space rule reserves room for the part and the final copy`() {
+        assertEquals(2000L, DownloadSpacePolicy.requiredFreeBytes(1000L, 0L))
+        assertEquals(1600L, DownloadSpacePolicy.requiredFreeBytes(1000L, 400L))
+        // Existing part never lowers the requirement below one full copy.
+        assertEquals(1000L, DownloadSpacePolicy.requiredFreeBytes(1000L, 1500L))
+        assertEquals(0L, DownloadSpacePolicy.requiredFreeBytes(0L, 0L))
+
+        assertTrue(DownloadSpacePolicy.hasEnoughSpace(2000L, 1000L, 0L))
+        assertFalse(DownloadSpacePolicy.hasEnoughSpace(1999L, 1000L, 0L))
+        assertTrue(DownloadSpacePolicy.hasEnoughSpace(1000L, 1000L, 1000L))
+        assertFalse(DownloadSpacePolicy.hasEnoughSpace(999L, 1000L, 1000L))
+        assertTrue(DownloadSpacePolicy.hasEnoughSpace(0L, 0L, 0L))
+    }
 }

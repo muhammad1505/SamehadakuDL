@@ -8,8 +8,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -48,6 +50,9 @@ class DownloadService : Service() {
     private var collectJob: Job? = null
     private var finishedPosted = false
     private var stopping = false
+    private var lastStartId = 0
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     /**
      * Tasks that belong to this service run. The queue deliberately keeps finished
@@ -64,6 +69,7 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         stopping = false
+        lastStartId = startId
         // A new download session starts clean: the previous session's result
         // notification and the boot resume prompt must not stay next to the new
         // progress notification.
@@ -88,6 +94,7 @@ class DownloadService : Service() {
 
                 else -> emptyNotification()
             },
+            startId,
         )
         if (!started) return START_NOT_STICKY
         running = true
@@ -116,6 +123,7 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        releaseLocks()
         running = false
         queue.setServiceActive(false)
         collectJob?.cancel()
@@ -137,12 +145,15 @@ class DownloadService : Service() {
         val paused = relevant.any { it.state == DownloadState.PAUSED }
 
         if (active) {
+            acquireLocks()
             finishedPosted = false
             updateNotification(buildProgressNotification(relevant))
         } else if (paused) {
+            releaseLocks()
             finishedPosted = false
             updateNotification(buildPausedNotification(relevant))
         } else if (!finishedPosted) {
+            releaseLocks()
             finishedPosted = true
             finishSession(relevant)
         }
@@ -166,7 +177,45 @@ class DownloadService : Service() {
     private fun sessionTasks(tasks: List<DownloadTask>): List<DownloadTask> =
         tasks.filter { it.id in sessionTaskIds }
 
-    private fun startAsForeground(notification: Notification): Boolean {
+    /**
+     * Keeps the CPU and Wi-Fi radio awake only while downloads are active, so a
+     * locked screen does not stall a transfer. Both locks are released as soon as
+     * every task is paused, finished, or the service goes away.
+     */
+    private fun acquireLocks() {
+        if (wakeLock == null) {
+            wakeLock = runCatching {
+                getSystemService(PowerManager::class.java)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:downloads")
+                    .apply { setReferenceCounted(false) }
+            }.getOrNull()
+        }
+        runCatching {
+            if (wakeLock?.isHeld != true) wakeLock?.acquire()
+        }
+        if (wifiLock == null) {
+            wifiLock = runCatching {
+                @Suppress("DEPRECATION")
+                getSystemService(WifiManager::class.java)
+                    ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "$packageName:downloads")
+                    ?.apply { setReferenceCounted(false) }
+            }.getOrNull()
+        }
+        runCatching {
+            if (wifiLock?.isHeld != true) wifiLock?.acquire()
+        }
+    }
+
+    private fun releaseLocks() {
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+        runCatching {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        }
+    }
+
+    private fun startAsForeground(notification: Notification, startId: Int): Boolean {
         return try {
             ServiceCompat.startForeground(
                 this,
@@ -183,7 +232,8 @@ class DownloadService : Service() {
             Timber.w(error, "startForeground failed")
             running = false
             queue.setServiceActive(false)
-            stopSelf()
+            releaseLocks()
+            stopSelf(startId)
             false
         }
     }
@@ -261,12 +311,16 @@ class DownloadService : Service() {
         // Remove the progress notification first, then post the result under its
         // own id. This is the transition the user sees: the downloading card
         // disappears and the completion card takes its place, never both at once.
+        releaseLocks()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         NotificationManagerCompat.from(this).cancel(PROGRESS_NOTIFICATION_ID)
         notify(RESULT_NOTIFICATION_ID, notification)
         stopping = true
         running = false
         queue.setServiceActive(false)
+        // Only stop this session: a newer start command (a new download or a
+        // notification action) keeps the service and its foreground notification alive.
+        val stopStartId = lastStartId
         scope.launch {
             runCatching {
                 inbox.add(
@@ -276,7 +330,7 @@ class DownloadService : Service() {
                     route = MainActivity.ROUTE_QUEUE,
                 )
             }
-            stopSelf()
+            stopSelf(stopStartId)
         }
     }
 
@@ -479,8 +533,9 @@ class DownloadService : Service() {
         stopping = true
         running = false
         queue.setServiceActive(false)
+        releaseLocks()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(lastStartId)
     }
 
     private fun createNotificationChannel() {
