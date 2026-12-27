@@ -1611,6 +1611,21 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   tidak lagi dianggap episode `12`, sementara riwayat, antrean, dan langganan
   lama tetap terbaca.
 
+## Rilis 2.7.87
+
+- **Unduhan latar lebih tahan putus**: layanan unduhan menahan proses dan Wi-Fi
+  tetap hidup selama ada unduhan aktif, lalu melepasnya saat dijeda atau selesai.
+- **File sementara aman dari pembersihan cache**: file `.part` disimpan di folder
+  aplikasi, bukan folder cache, dan unduhan yang dijeda tidak kehilangan
+  kemajuannya. File `.part` lama di folder cache dipindahkan otomatis.
+- **Cek ruang sebelum mengunduh**: aplikasi menolak memulai unduhan bila ruang
+  kosong kurang dari kebutuhan (sekitar dua kali ukuran video) dan menyimpan
+  file sementara agar bisa dilanjutkan nanti.
+- **File sementara tidak lagi hilang saat penyimpanan gagal**: percobaan ulang
+  cukup menyalin file yang sudah diunduh.
+- **Layanan berhenti dengan aman**: perintah berhenti memakai `stopSelf(startId)`
+  sehingga perintah unduhan baru tidak ikut terhenti.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
