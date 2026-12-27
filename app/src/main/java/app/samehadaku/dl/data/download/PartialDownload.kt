@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import okhttp3.Call
 
@@ -199,11 +200,13 @@ fun parseContentRange(value: String?): ContentRange? {
  * Calls [Call.cancel] as soon as the coroutine is cancelled instead of waiting for
  * the blocking read to return on its own (which could take the 60s read timeout).
  */
-internal fun CoroutineScope.cancelCallOnCancellation(call: Call): Job =
-    launch(start = CoroutineStart.UNDISPATCHED) {
+internal suspend fun cancelCallOnCancellation(call: Call): Job {
+    val context = currentCoroutineContext()
+    return CoroutineScope(context).launch(start = CoroutineStart.UNDISPATCHED) {
         try {
             awaitCancellation()
         } finally {
             call.cancel()
         }
     }
+}
