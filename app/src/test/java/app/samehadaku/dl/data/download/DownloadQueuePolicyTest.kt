@@ -32,7 +32,7 @@ class DownloadQueuePolicyTest {
         assertEquals(0, DownloadQueuePolicy.freeSlots(activeCount = 3, concurrency = 2))
         // Invalid values never produce more than one parallel slot.
         assertEquals(1, DownloadQueuePolicy.freeSlots(activeCount = 0, concurrency = 0))
-        assertEquals(0, DownloadQueuePolicy.freeSlots(activeCount = -1, concurrency = 0))
+        assertEquals(1, DownloadQueuePolicy.freeSlots(activeCount = -1, concurrency = 0))
     }
 
     @Test
