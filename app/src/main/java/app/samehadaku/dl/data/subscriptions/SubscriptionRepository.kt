@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.samehadaku.dl.core.EpisodeNumbers
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SubscriptionPolicy
 import app.samehadaku.dl.core.UrlUtils
@@ -13,6 +14,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlin.math.floor
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -41,7 +43,7 @@ class SubscriptionRepository @Inject constructor(
             progress.put(
                 subscription.name,
                 JSONObject().apply {
-                    put("last", subscription.lastEpisode)
+                    put("last", episodeJsonValue(subscription.lastEpisode))
                     put("url", subscription.animeUrl)
                     put("total", subscription.totalEpisodes)
                     put("availableEpisodeCount", subscription.availableEpisodeCount)
@@ -49,7 +51,10 @@ class SubscriptionRepository @Inject constructor(
                     put("aniListCheckedAt", subscription.aniListCheckedAt)
                     put("aniListMatchVersion", subscription.aniListMatchVersion)
                     put("finished", subscription.seriesFinished)
-                    put("downloadedEpisodes", JSONArray(subscription.downloadedEpisodes.sorted()))
+                    put(
+                        "downloadedEpisodes",
+                        JSONArray(subscription.downloadedEpisodes.sorted().map(::episodeJsonValue)),
+                    )
                 },
             )
         }
@@ -130,13 +135,13 @@ class SubscriptionRepository @Inject constructor(
     }
 
     /** Manual correction, like "menu subscribe > atur episode terakhir" in the script. */
-    suspend fun setLastEpisode(slug: String, episodeNumber: Int) {
+    suspend fun setLastEpisode(slug: String, episodeNumber: Double) {
         dataStore.edit { preferences ->
             val current = parseSubscriptions(preferences[KEY_SUBSCRIPTIONS]).toMutableList()
             val index = current.indexOfFirst { it.slug.equals(slug, ignoreCase = true) }
             if (index >= 0) {
                 current[index] = current[index].copy(
-                    lastEpisode = episodeNumber.coerceAtLeast(0),
+                    lastEpisode = episodeNumber.coerceAtLeast(0.0),
                     downloadedEpisodes = SubscriptionPolicy.normalizeDownloadedEpisodes(
                         episodes = null,
                         lastEpisode = episodeNumber,
@@ -211,8 +216,8 @@ class SubscriptionRepository @Inject constructor(
     }
 
     /** Called whenever a download finishes, so "Lanjutkan" never repeats an episode. */
-    suspend fun recordDownloadedEpisode(slug: String, episodeNumber: Int) {
-        if (episodeNumber <= 0) return
+    suspend fun recordDownloadedEpisode(slug: String, episodeNumber: Double) {
+        if (!episodeNumber.isFinite() || episodeNumber <= 0.0) return
         dataStore.edit { preferences ->
             val current = parseSubscriptions(preferences[KEY_SUBSCRIPTIONS]).toMutableList()
             val index = current.indexOfFirst { it.slug.equals(slug, ignoreCase = true) }
@@ -317,7 +322,7 @@ class SubscriptionRepository @Inject constructor(
                 continue
             }
             val entry = progress.optJSONObject(name)
-            val last = entry?.optInt("last", 0) ?: 0
+            val last = entry?.optNonNegativeDouble("last") ?: 0.0
             val totalEpisodes = SubscriptionPolicy.normalizeTotalEpisodes(
                 entry?.optInt("total", 0) ?: 0,
             )
@@ -328,7 +333,8 @@ class SubscriptionRepository @Inject constructor(
             val aniListCheckedAt = entry?.optLong("aniListCheckedAt", 0L) ?: 0L
             val aniListMatchVersion = entry?.optInt("aniListMatchVersion", 0) ?: 0
             val downloaded = entry?.optJSONArray("downloadedEpisodes")?.let { saved ->
-                List(saved.length()) { index -> saved.optInt(index, 0) }
+                List(saved.length()) { index -> saved.optDouble(index, 0.0) }
+                    .filter { it.isFinite() }
             }
             val rawUrl = entry?.optString("url").orEmpty().trim()
             val url = when {
@@ -350,7 +356,7 @@ class SubscriptionRepository @Inject constructor(
                     name = name,
                     animeUrl = url,
                     slug = slug,
-                    lastEpisode = last.coerceAtLeast(0),
+                    lastEpisode = last.coerceAtLeast(0.0),
                     totalEpisodes = totalEpisodes,
                     availableEpisodeCount = availableEpisodeCount,
                     aniListId = aniListId,
@@ -367,6 +373,18 @@ class SubscriptionRepository @Inject constructor(
         return parsed to skipped
     }
 
+    private fun episodeJsonValue(number: Double): Any =
+        if (number.isFinite() && number == floor(number) &&
+            kotlin.math.abs(number) <= Int.MAX_VALUE.toDouble()
+        ) {
+            number.toInt()
+        } else {
+            number
+        }
+
+    private fun JSONObject.optNonNegativeDouble(key: String): Double? =
+        optDouble(key, 0.0).takeIf { it.isFinite() && it > 0.0 }
+
     private fun serialize(items: List<Subscription>): String {
         val array = JSONArray()
         items.sortedBy { it.name.lowercase() }.forEach { subscription ->
@@ -375,14 +393,17 @@ class SubscriptionRepository @Inject constructor(
                     put("name", subscription.name)
                     put("url", subscription.animeUrl)
                     put("slug", subscription.slug)
-                    put("last", subscription.lastEpisode)
+                    put("last", episodeJsonValue(subscription.lastEpisode))
                     put("total", subscription.totalEpisodes)
                     put("availableEpisodeCount", subscription.availableEpisodeCount)
                     put("aniListId", subscription.aniListId)
                     put("aniListCheckedAt", subscription.aniListCheckedAt)
                     put("aniListMatchVersion", subscription.aniListMatchVersion)
                     put("finished", subscription.seriesFinished)
-                    put("downloadedEpisodes", JSONArray(subscription.downloadedEpisodes.sorted()))
+                    put(
+                        "downloadedEpisodes",
+                        JSONArray(subscription.downloadedEpisodes.sorted().map(::episodeJsonValue)),
+                    )
                     put("added", subscription.addedAt)
                     put("updated", subscription.updatedAt)
                 },
@@ -408,9 +429,10 @@ class SubscriptionRepository @Inject constructor(
                         item.optInt("availableEpisodeCount", 0),
                     )
                     val aniListId = item.optInt("aniListId", 0).takeIf { it > 0 }
-                    val lastEpisode = item.optInt("last", 0).coerceAtLeast(0)
+                    val lastEpisode = item.optNonNegativeDouble("last") ?: 0.0
                     val downloaded = item.optJSONArray("downloadedEpisodes")?.let { saved ->
-                        List(saved.length()) { index -> saved.optInt(index, 0) }
+                        List(saved.length()) { index -> saved.optDouble(index, 0.0) }
+                            .filter { it.isFinite() }
                     }
                     add(
                         Subscription(

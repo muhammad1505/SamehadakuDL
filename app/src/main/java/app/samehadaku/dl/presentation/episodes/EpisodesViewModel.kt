@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import app.samehadaku.dl.core.EpisodeNumbers
 
 data class EpisodesUiState(
     val animeSlug: String = "",
@@ -129,7 +130,7 @@ class EpisodesViewModel @Inject constructor(
             val alreadyDownloaded = queue.tasks.value
                 .filter { it.animeSlug.equals(slug, ignoreCase = true) }
                 .filter { it.state == DownloadState.DONE }
-            val lastEpisode = alreadyDownloaded.maxOfOrNull { it.episodeNumber } ?: 0
+            val lastEpisode = alreadyDownloaded.maxOfOrNull { it.episodeNumber } ?: 0.0
             addSubscription.fromDetection(
                 detection = detection,
                 lastEpisode = lastEpisode,
@@ -138,8 +139,9 @@ class EpisodesViewModel @Inject constructor(
             )
             _state.update {
                 it.copy(
-                    notice = if (lastEpisode > 0) {
-                        "Anime diikuti (terakhir Ep $lastEpisode). Cek episode baru di menu Langganan."
+                    notice = if (lastEpisode > 0.0) {
+                        "Anime diikuti (terakhir Ep ${EpisodeNumbers.format(lastEpisode)}). " +
+                            "Cek episode baru di menu Langganan."
                     } else {
                         "Anime diikuti. Cek episode baru lewat menu Langganan di Beranda."
                     },

@@ -73,6 +73,7 @@ import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
 import app.samehadaku.dl.presentation.theme.titleAccent
 import app.samehadaku.dl.presentation.util.prettyName
+import app.samehadaku.dl.core.EpisodeNumbers
 
 @Composable
 fun EpisodesScreen(
@@ -249,12 +250,14 @@ private const val EPISODE_PAGE_SIZE = 24
 private fun EpisodePager(
     page: Int,
     pageCount: Int,
-    from: Int?,
-    to: Int?,
+    from: Double?,
+    to: Double?,
     onPage: (Int) -> Unit,
 ) {
     val range = if (from != null && to != null) {
-        if (from == to) "Episode $from" else "Episode $from\u2013$to"
+        val start = EpisodeNumbers.format(from)
+        val end = EpisodeNumbers.format(to)
+        if (from == to) "Episode $start" else "Episode $start\u2013$end"
     } else {
         ""
     }
@@ -500,7 +503,7 @@ private fun EpisodeRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = episode.number.toString(),
+                    text = EpisodeNumbers.format(episode.number),
                     color = if (checked) BrandPrimary else TextSecondary,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
@@ -509,7 +512,7 @@ private fun EpisodeRow(
             Spacer(Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Episode ${episode.number}",
+                    text = "Episode ${EpisodeNumbers.format(episode.number)}",
                     color = TextPrimary,
                     style = MaterialTheme.typography.titleSmall,
                 )

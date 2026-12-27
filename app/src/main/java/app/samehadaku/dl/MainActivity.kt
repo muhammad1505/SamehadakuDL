@@ -24,7 +24,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import app.samehadaku.dl.data.autocheck.AutoCheckScheduler
+import app.samehadaku.dl.data.download.DownloadQueue
+import app.samehadaku.dl.data.download.DownloadService
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.smartstorage.SmartStorageManager
 import app.samehadaku.dl.data.smartstorage.SmartStorageScheduler
@@ -42,14 +46,20 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var autoCheckScheduler: AutoCheckScheduler
+
+    @Inject
+    lateinit var downloadQueue: DownloadQueue
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
@@ -80,6 +90,20 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                downloadQueue.tasks
+                    .map { tasks -> tasks.any { task -> task.state.isActive } }
+                    .distinctUntilChanged()
+                    .collect { hasActive ->
+                        if (!hasActive || DownloadService.isRunning()) return@collect
+                        runCatching { DownloadService.start(this@MainActivity) }
+                            .onFailure { error ->
+                                Timber.w(error, "Gagal memulai layanan unduhan")
+                            }
+                    }
+            }
+        }
         setContent {
             SamehadakuTheme {
                 // WorkManager runs are inexact and OEMs may freeze them; catch up when
@@ -89,6 +113,8 @@ class MainActivity : ComponentActivity() {
                 val updateScope = rememberCoroutineScope()
                 val storageScope = rememberCoroutineScope()
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                    // Downloads are started by the lifecycle collector above once
+                    // the activity is resumed and the queue flow has emitted.
                     checkScope.launch {
                         runCatching { autoCheckScheduler.runNowIfDue() }
                     }

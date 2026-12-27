@@ -1,5 +1,6 @@
 package app.samehadaku.dl.data.parser
 
+import app.samehadaku.dl.core.EpisodeNumbers
 import app.samehadaku.dl.core.Similarity
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.domain.model.Episode
@@ -13,9 +14,9 @@ import org.jsoup.nodes.Document
  */
 object EpisodeListParser {
 
-    private val EPISODE_REGEX = Regex("episode[-_/]?(\\d+)", RegexOption.IGNORE_CASE)
+    private val EPISODE_REGEX = Regex("episode[-_/]?(\\d+(?:[.,]\\d+)?)", RegexOption.IGNORE_CASE)
     private val EPISODE_TEXT_REGEX = Regex(
-        "(?:episode|eps?)[\\s#:_-]*(\\d+)",
+        "(?:episode|eps?)[\\s#:_-]*(\\d+(?:[.,]\\d+)?)",
         RegexOption.IGNORE_CASE,
     )
 
@@ -28,7 +29,7 @@ object EpisodeListParser {
         ".episodelist a[href]",
     )
 
-    private data class Candidate(val url: String, val number: Int, val prefix: String)
+    private data class Candidate(val url: String, val number: Double, val prefix: String)
 
     fun parse(html: String, pageUrl: String): List<Episode> {
         val document = Jsoup.parse(html, pageUrl)
@@ -48,7 +49,7 @@ object EpisodeListParser {
         fun candidate(
             href: String?,
             label: String = "",
-            fallbackNumber: Int? = null,
+            fallbackNumber: Double? = null,
         ): Candidate? {
             if (href.isNullOrBlank()) return null
             val full = UrlUtils.resolve(pageUrl, href) ?: return null
@@ -69,20 +70,20 @@ object EpisodeListParser {
             val slug = UrlUtils.lastPathSegment(path)
             val match = EPISODE_REGEX.find(path)
             val textMatch = EPISODE_TEXT_REGEX.find(label)
-            val number: Int
+            val number: Double
             val prefix: String
             if (match != null) {
-                number = match.groupValues[1].toIntOrNull() ?: return null
+                number = EpisodeNumbers.parse(match.groupValues[1]) ?: return null
                 prefix = episodePrefix(slug)
             } else if (textMatch != null && baseSlug.isNotEmpty()) {
                 // The redesigned site puts the episode number in the visible title
                 // (for example, "Ao Ashi S2 Episode 2") while the href may be a
                 // generic permalink. The List Episode block gives us enough context
                 // to safely associate that link with the current anime.
-                number = textMatch.groupValues[1].toIntOrNull() ?: return null
+                number = EpisodeNumbers.parse(textMatch.groupValues[1]) ?: return null
                 prefix = baseSlug
             } else if (baseSlug.isNotEmpty() && slug == baseSlug) {
-                number = 1
+                number = 1.0
                 prefix = baseSlug
             } else if (fallbackNumber != null && baseSlug.isNotEmpty()) {
                 // Movie pages commonly use a clean permalink such as
@@ -93,9 +94,9 @@ object EpisodeListParser {
             } else {
                 if (baseSlug.isEmpty()) return null
                 val slugMatch = Regex(
-                    Regex.escape(baseSlug) + "-(\\d+)",
+                    Regex.escape(baseSlug) + "-(\\d+(?:[.,]\\d+)?)",
                 ).matchEntire(slug) ?: return null
-                number = slugMatch.groupValues[1].toIntOrNull() ?: return null
+                number = EpisodeNumbers.parse(slugMatch.groupValues[1]) ?: return null
                 prefix = baseSlug
             }
 
@@ -104,7 +105,7 @@ object EpisodeListParser {
             return Candidate(normalized, number, prefix)
         }
 
-        val found = linkedMapOf<String, Int>()
+        val found = linkedMapOf<String, Double>()
 
         // Since the redesign, the episode list is a semantic block headed by
         // "List Episode" and its links are nested under h4 elements. Read this
@@ -115,7 +116,7 @@ object EpisodeListParser {
             val item = candidate(
                 href = anchor.attr("href"),
                 label = anchor.text(),
-                fallbackNumber = index + 1,
+                fallbackNumber = (index + 1).toDouble(),
             ) ?: return@forEachIndexed
             found.putIfAbsent(item.url, item.number)
         }
@@ -131,14 +132,14 @@ object EpisodeListParser {
         }
 
         if (found.isEmpty()) {
-            val groups = linkedMapOf<String, LinkedHashMap<String, Int>>()
+            val groups = linkedMapOf<String, LinkedHashMap<String, Double>>()
             for (anchor in document.select("a[href]")) {
                 val item = candidate(anchor.attr("href"), anchor.text()) ?: continue
                 groups.getOrPut(item.prefix) { linkedMapOf() }
                     .putIfAbsent(item.url, item.number)
             }
 
-            var bestGroup: LinkedHashMap<String, Int>? = null
+            var bestGroup: LinkedHashMap<String, Double>? = null
             var bestSimilarity = Double.NEGATIVE_INFINITY
             var bestSize = -1
             for ((prefix, group) in groups) {

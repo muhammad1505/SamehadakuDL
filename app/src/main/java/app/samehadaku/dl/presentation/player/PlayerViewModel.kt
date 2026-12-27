@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.SmartStoragePolicy
 import app.samehadaku.dl.core.StreamTitles
+import app.samehadaku.dl.core.EpisodeNumbers
 import app.samehadaku.dl.data.download.StorageWriter
 import app.samehadaku.dl.data.network.NeedsVerificationException
 import app.samehadaku.dl.data.playback.ContinueWatchingPolicy
@@ -35,7 +36,7 @@ import timber.log.Timber
 
 /** One episode of the streamed series, used by the streaming playlist. */
 data class StreamEpisode(
-    val number: Int,
+    val number: Double,
     val url: String,
 )
 
@@ -736,10 +737,11 @@ class PlayerViewModel @Inject constructor(
         const val RESOLVE_TIMEOUT_MS = 15_000L
 
         /** Downloads are named `<episode-slug>_<format>_<resolution>.ext`. */
-        val EPISODE_PATTERN = Regex("(?i)(?:episode|eps?)[-_ ]?(\\d{1,4})")
+        val EPISODE_PATTERN = Regex("(?i)(?:episode|eps?)[-_ ]?(\\d{1,4}(?:[.,]\\d+)?)")
 
-        fun episodeNumber(fileName: String): Int =
-            EPISODE_PATTERN.find(fileName)?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
+        fun episodeNumber(fileName: String): Double =
+            EPISODE_PATTERN.find(fileName)?.groupValues?.get(1)?.let(EpisodeNumbers::parse)
+                ?: Double.MAX_VALUE
 
         fun episodeTitle(fileName: String): String {
             val base = fileName.substringBeforeLast('.')

@@ -143,7 +143,7 @@ object SiteMirrors {
     }
 
     /** Anime slug and episode number recovered from a canonical or `.li` episode URL. */
-    data class EpisodeRef(val animeSlug: String, val number: Int)
+    data class EpisodeRef(val animeSlug: String, val number: Double)
 
     fun episodeRef(url: String): EpisodeRef? {
         val path = try {
@@ -155,18 +155,18 @@ object SiteMirrors {
         if (segment.isBlank()) return null
         val match = EPISODE_SLUG.find(segment) ?: return null
         val slug = match.groupValues[1].trim('-')
-        val number = match.groupValues[2].toIntOrNull() ?: return null
+        val number = EpisodeNumbers.parse(match.groupValues[2]) ?: return null
         if (slug.isBlank()) return null
         return EpisodeRef(slug, number)
     }
 
     /** Canonical `/slug-episode-N/` path for a primary host, or null. */
-    fun canonicalEpisodePath(slug: String, number: Int): String =
-        "/${slug.trim('/')}-episode-$number/"
+    fun canonicalEpisodePath(slug: String, number: Double): String =
+        "/${slug.trim('/')}-episode-${EpisodeNumbers.format(number)}/"
 
     /** `.li` `/slug-episode-N-subtitle-indonesia/` path, or null when invalid. */
-    fun wordpressEpisodePath(slug: String, number: Int): String =
-        "/${slug.trim('/')}-episode-$number-subtitle-indonesia/"
+    fun wordpressEpisodePath(slug: String, number: Double): String =
+        "/${slug.trim('/')}-episode-${EpisodeNumbers.format(number)}-subtitle-indonesia/"
 
     private fun canonicalEpisodePath(path: String): String? {
         val withoutSuffix = path.trimEnd('/').removeSuffix("-subtitle-indonesia")
@@ -193,12 +193,12 @@ object SiteMirrors {
     private fun queryOf(uri: URI): String = uri.rawQuery?.let { "?$it" }.orEmpty()
 
     private val EPISODE_SLUG = Regex(
-        "^(.+?)-(?:episode|ep)-(\\d+)(?:-.*)?$",
+        "^(.+?)-(?:episode|ep)-(\\d+(?:[.,]\\d+)?)(?:-.*)?$",
         RegexOption.IGNORE_CASE,
     )
 
     private val EPISODE_PATH = Regex(
-        "^[^/]+-(?:episode|ep)-\\d+(?:-[^/]+)*/$",
+        "^[^/]+-(?:episode|ep)-\\d+(?:[.,]\\d+)?(?:-[^/]+)*/$",
         RegexOption.IGNORE_CASE,
     )
 }

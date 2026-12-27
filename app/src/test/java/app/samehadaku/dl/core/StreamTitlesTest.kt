@@ -26,6 +26,22 @@ class StreamTitlesTest {
     }
 
     @Test
+    fun `fractional specials keep their decimal in stream titles`() {
+        assertEquals(
+            "Blue Lock Episode 12.5",
+            StreamTitles.of(
+                "https://v20.kuramanime.ing/episode/25161/blue-lock-episode-12.5",
+            ),
+        )
+        assertEquals(
+            "Blue Lock Episode 12.5",
+            StreamTitles.of(
+                "https://samehadaku.li/blue-lock-episode-12.5-subtitle-indonesia/",
+            ),
+        )
+    }
+
+    @Test
     fun `samehadaku episode drops the subtitle suffix`() {
         assertEquals(
             "Kikansha No Mahou Wa Tokubetsu Desu 2nd Season Episode 10",

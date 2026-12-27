@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import app.samehadaku.dl.core.EpisodeNumbers
 
 /** Shown as a modal when a check finds nothing new (or only failures). */
 data class CheckReport(
@@ -168,7 +169,7 @@ class SubscriptionsViewModel @Inject constructor(
             _state.update { it.copy(addError = "Tempel URL halaman anime dulu.") }
             return
         }
-        val lastEpisode = lastEpisodeText.trim().toIntOrNull()
+        val lastEpisode = EpisodeNumbers.parse(lastEpisodeText)
         if (lastEpisode == null) {
             _state.update {
                 it.copy(addError = "Masukkan episode terakhir. Gunakan 0 jika belum ada.")
@@ -178,7 +179,7 @@ class SubscriptionsViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(addInProgress = true, addError = null) }
             try {
-                val subscription = addSubscriptionUseCase(trimmedUrl, lastEpisode.coerceAtLeast(0))
+                val subscription = addSubscriptionUseCase(trimmedUrl, lastEpisode.coerceAtLeast(0.0))
                 _state.update {
                     it.copy(
                         addInProgress = false,
@@ -476,13 +477,13 @@ class SubscriptionsViewModel @Inject constructor(
         }
     }
 
-    fun setLastEpisode(subscription: Subscription, episodeNumber: Int) {
+    fun setLastEpisode(subscription: Subscription, episodeNumber: Double) {
         viewModelScope.launch {
             runCatching { repository.setLastEpisode(subscription.slug, episodeNumber) }
                 .onSuccess {
                     _state.update {
                         it.copy(
-                            message = "${subscription.name} sekarang di Ep $episodeNumber.",
+                            message = "${subscription.name} sekarang di Ep ${EpisodeNumbers.format(episodeNumber)}.",
                         )
                     }
                 }

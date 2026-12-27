@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import app.samehadaku.dl.core.EpisodeNumbers
 
 data class QualityUiState(
     val animeSlug: String = "",
@@ -219,7 +220,8 @@ class QualityViewModel @Inject constructor(
 
     private fun deadLinkNotice(result: EnqueueResult): String? {
         if (result.deadEpisodes.isEmpty()) return null
-        val listed = result.deadEpisodes.take(6).joinToString(", ") { "Ep $it" }
+        val listed = result.deadEpisodes.take(6)
+            .joinToString(", ") { "Ep ${EpisodeNumbers.format(it)}" }
         val extra = if (result.deadEpisodes.size > 6) {
             " +${result.deadEpisodes.size - 6} lain"
         } else {

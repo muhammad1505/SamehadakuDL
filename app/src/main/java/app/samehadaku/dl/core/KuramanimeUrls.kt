@@ -27,10 +27,10 @@ object KuramanimeUrls {
 
     private val EPISODE_PATH = Regex("/episode/(\\d+)", RegexOption.IGNORE_CASE)
     private val ANIME_PATH = Regex("/anime/(\\d+)(?:/([^/?#]+))?", RegexOption.IGNORE_CASE)
-    private val EPISODE_NUMBER = Regex("-episode-(\\d+)", RegexOption.IGNORE_CASE)
+    private val EPISODE_NUMBER = Regex("-episode-(\\d+(?:[.,]\\d+)?)", RegexOption.IGNORE_CASE)
 
     /** Newer episode pages end in `/episode/24` instead of `-episode-24`. */
-    private val EPISODE_NUMBER_SEGMENT = Regex("/(?:episode|ep)/(\\d+)(?:[/?#]|$)", RegexOption.IGNORE_CASE)
+    private val EPISODE_NUMBER_SEGMENT = Regex("/(?:episode|ep)/(\\d+(?:[.,]\\d+)?)(?:[/?#]|$)", RegexOption.IGNORE_CASE)
 
     /** True for every domain the site served from so far, including old `v20.` hosts. */
     fun isKuramanimeHost(host: String?): Boolean =
@@ -42,12 +42,12 @@ object KuramanimeUrls {
     fun episodeId(url: String): String? = EPISODE_PATH.find(pathOf(url))?.groupValues?.get(1)
 
     /** Episode number read from the slug; Kuramanime episode ids are not numbers of episodes. */
-    fun episodeNumber(url: String): Int? {
+    fun episodeNumber(url: String): Double? {
         val path = pathOf(url)
         EPISODE_NUMBER.find(path)?.let { match ->
-            match.groupValues[1].toIntOrNull()?.let { return it }
+            EpisodeNumbers.parse(match.groupValues[1])?.let { return it }
         }
-        return EPISODE_NUMBER_SEGMENT.find(path)?.groupValues?.get(1)?.toIntOrNull()
+        return EpisodeNumbers.parse(EPISODE_NUMBER_SEGMENT.find(path)?.groupValues?.get(1))
     }
 
     data class AnimeRef(val id: String, val slug: String)

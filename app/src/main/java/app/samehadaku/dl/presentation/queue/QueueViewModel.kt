@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import app.samehadaku.dl.core.EpisodeNumbers
 
 enum class QueueTab(val label: String) {
     ALL("Semua"),
@@ -123,7 +124,7 @@ class QueueViewModel @Inject constructor(
                 }.forEach { task ->
                         if (duplicateNotified.add(task.id)) {
                             _messages.send(
-                                "Episode ${task.episodeNumber} sudah ada di penyimpanan, " +
+                                "Episode ${EpisodeNumbers.format(task.episodeNumber)} sudah ada di penyimpanan, " +
                                     "tidak diunduh ulang.",
                             )
                         }
@@ -189,7 +190,7 @@ class QueueViewModel @Inject constructor(
             append(' ')
             append(task.episodeSlug)
             append(' ')
-            append(task.episodeNumber)
+            append(EpisodeNumbers.format(task.episodeNumber))
             append(' ')
             append(task.format.label)
             append(' ')
@@ -277,17 +278,17 @@ class QueueViewModel @Inject constructor(
             result.confirmation != null -> {
                 _confirmationRequests.trySend(result.confirmation)
                 _messages.send(
-                    "Butuh konfirmasi sistem untuk menghapus file episode ${task.episodeNumber}.",
+                    "Butuh konfirmasi sistem untuk menghapus file episode ${EpisodeNumbers.format(task.episodeNumber)}.",
                 )
             }
             result.denied > 0 -> _messages.send(
-                "File episode ${task.episodeNumber} tidak bisa dihapus. " +
+                "File episode ${EpisodeNumbers.format(task.episodeNumber)} tidak bisa dihapus. " +
                     "Penyimpanan menolak izin tulis.",
             )
             else -> {
                 pendingDelete = null
                 control.remove(task.id)
-                _messages.send("File episode ${task.episodeNumber} dihapus.")
+                _messages.send("File episode ${EpisodeNumbers.format(task.episodeNumber)} dihapus.")
             }
         }
     }

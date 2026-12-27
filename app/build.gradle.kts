@@ -159,4 +159,6 @@ dependencies {
     implementation(libs.timber)
 
     testImplementation(libs.junit)
+    // Real org.json implementation for JVM tests; android.jar only ships stubs.
+    testImplementation(libs.json)
 }

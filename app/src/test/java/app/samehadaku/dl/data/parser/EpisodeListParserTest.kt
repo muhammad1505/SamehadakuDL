@@ -24,7 +24,7 @@ class EpisodeListParserTest {
             "https://v2.samehadaku.how/anime/the-first-slam-dunk/",
         )
 
-        assertEquals(listOf(1), episodes.map { it.number })
+        assertEquals(listOf(1.0), episodes.map { it.number })
         assertEquals(
             "https://v2.samehadaku.how/the-first-slam-dunk-movie/",
             episodes.single().url,
@@ -53,7 +53,7 @@ class EpisodeListParserTest {
             "https://v2.samehadaku.how/anime/ao-ashi-s2/",
         )
 
-        assertEquals(listOf(1, 2), episodes.map { it.number })
+        assertEquals(listOf(1.0, 2.0), episodes.map { it.number })
         assertEquals(
             listOf(
                 "https://v2.samehadaku.how/ao-ashi-s2-episode-1/",
@@ -86,7 +86,7 @@ class EpisodeListParserTest {
         val episodes = EpisodeListParser.parse(html, pageUrl)
 
         assertEquals(4, episodes.size)
-        assertEquals(listOf(1, 2, 3, 4), episodes.map { it.number })
+        assertEquals(listOf(1.0, 2.0, 3.0, 4.0), episodes.map { it.number })
         assertEquals(
             listOf(
                 "https://v2.samehadaku.how/diamond-no-ace-act-ii-season-2-cour-2/",
@@ -116,7 +116,7 @@ class EpisodeListParserTest {
         val episodes = EpisodeListParser.parse(html, pageUrl)
 
         assertEquals(2, episodes.size)
-        assertEquals(listOf(1, 2), episodes.map { it.number })
+        assertEquals(listOf(1.0, 2.0), episodes.map { it.number })
         assertEquals(
             "https://samehadaku.how/ao-ashi-s2-episode-1/",
             episodes[0].url,
@@ -124,6 +124,35 @@ class EpisodeListParserTest {
         assertEquals(
             "https://samehadaku.how/ao-ashi-s2-episode-2/",
             episodes[1].url,
+        )
+    }
+
+    @Test
+    fun `keeps episode 12 and 12_5 as separate entries`() {
+        val html = """
+            <html><body>
+              <section>
+                <h3>List Episode Blue Lock Subtitle Indonesia</h3>
+                <div>
+                  <h4><a href="/blue-lock-episode-12.5/">Blue Lock Episode 12.5</a></h4>
+                  <h4><a href="/blue-lock-episode-12/">Blue Lock Episode 12</a></h4>
+                </div>
+              </section>
+            </body></html>
+        """.trimIndent()
+
+        val episodes = EpisodeListParser.parse(
+            html,
+            "https://v2.samehadaku.how/anime/blue-lock/",
+        )
+
+        assertEquals(listOf(12.0, 12.5), episodes.map { it.number })
+        assertEquals(
+            listOf(
+                "https://v2.samehadaku.how/blue-lock-episode-12/",
+                "https://v2.samehadaku.how/blue-lock-episode-12.5/",
+            ),
+            episodes.map { it.url },
         )
     }
 

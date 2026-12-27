@@ -1,5 +1,6 @@
 package app.samehadaku.dl.data.repository
 
+import app.samehadaku.dl.core.EpisodeNumbers
 import app.samehadaku.dl.core.KuramanimeUrls
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.kuramanime.KuramanimeClient
@@ -407,11 +408,16 @@ class KuramanimeRepository @Inject constructor(
         val result = episodes.values.sortedBy { it.number }
         val known = result.map { it.number }.toSet()
         val first = result.firstOrNull()?.number ?: return result
-        val missing = (first..result.last().number).filterNot { it in known }
+        val missing = EpisodeNumbers.missingWholeNumbers(
+            first = first,
+            last = result.last().number,
+            known = known,
+            limit = MAX_LOGGED_MISSING,
+        )
         if (missing.isNotEmpty()) {
             Timber.w(
                 "Kuramanime: daftar episode %s masih bolong di %s",
-                missing.take(MAX_LOGGED_MISSING),
+                missing.map(EpisodeNumbers::format),
                 pageUrl,
             )
         }
@@ -518,7 +524,7 @@ class KuramanimeRepository @Inject constructor(
         }
         val number = KuramanimeUrls.episodeNumber(finalUrl)
             ?: KuramanimeUrls.episodeNumber(url)
-            ?: 1
+            ?: 1.0
         return EpisodePreview(
             listOf(Episode(number = number, url = finalUrl, slug = UrlUtils.lastPathSegment(finalUrl))),
             hasMore = false,
@@ -533,7 +539,7 @@ class KuramanimeRepository @Inject constructor(
     private fun listPageEpisodes(parsed: List<Episode>): List<Episode> {
         if (parsed.size < 2) return parsed
         val sorted = parsed.sortedBy { it.number }
-        var largestGap = 0
+        var largestGap = 0.0
         var gapIndex = 0
         for (index in 1 until sorted.size) {
             val gap = sorted[index].number - sorted[index - 1].number
@@ -553,7 +559,7 @@ class KuramanimeRepository @Inject constructor(
         val oldest = pageOne.minOf { it.number }
         val newest = pageOne.maxOf { it.number }
         val perPage = (pageOne.size - 1).coerceAtLeast(1)
-        return ((newest - oldest) / perPage + 1).coerceAtLeast(1)
+        return ((newest - oldest) / perPage + 1.0).toInt().coerceAtLeast(1)
     }
 
     /** One episode list page, retried so a transient failure does not skip 12 episodes. */
@@ -598,7 +604,7 @@ class KuramanimeRepository @Inject constructor(
 
         val number = KuramanimeUrls.episodeNumber(finalUrl)
             ?: KuramanimeUrls.episodeNumber(url)
-            ?: 1
+            ?: 1.0
         return DetectionResult(
             sourceUrl = UrlUtils.normalizeInput(url),
             finalUrl = finalUrl,
@@ -620,7 +626,7 @@ class KuramanimeRepository @Inject constructor(
         /** Reads spent finding the last list page before the preview gives up adjusting. */
         const val MAX_PAGE_PROBES = 4
         /** A gap bigger than this separates a quick link from the page's own episodes. */
-        const val QUICK_LINK_GAP = 3
+        const val QUICK_LINK_GAP = 3.0
         const val LIST_PAGE_ATTEMPTS = 3
         const val LIST_PAGE_RETRY_DELAY_MS = 350L
         const val MAX_LOGGED_MISSING = 20

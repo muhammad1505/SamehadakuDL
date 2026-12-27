@@ -23,7 +23,7 @@ enum class SourceSite(val label: String) {
 }
 
 data class Episode(
-    val number: Int,
+    val number: Double,
     val url: String,
     val slug: String,
 )
@@ -150,7 +150,7 @@ data class TargetLink(
 data class DownloadTask(
     val id: String,
     val episodeUrl: String,
-    val episodeNumber: Int,
+    val episodeNumber: Double,
     val animeSlug: String,
     val format: VideoFormat,
     val resolution: String,
@@ -248,7 +248,7 @@ sealed interface HostResolveResult {
 data class EnqueueResult(
     val total: Int,
     val queued: Int,
-    val deadEpisodes: List<Int>,
+    val deadEpisodes: List<Double>,
 ) {
     val deadCount: Int get() = deadEpisodes.size
 }

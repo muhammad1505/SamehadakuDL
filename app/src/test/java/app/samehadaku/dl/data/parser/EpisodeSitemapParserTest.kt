@@ -19,7 +19,7 @@ class EpisodeSitemapParserTest {
 
         val episodes = EpisodeSitemapParser.episodes(xml, "one-piece")
 
-        assertEquals(listOf(1, 1180), episodes.map { it.number })
+        assertEquals(listOf(1.0, 1180.0), episodes.map { it.number })
         assertEquals(
             "https://v2.samehadaku.how/one-piece-episode-1/",
             episodes.first().url,
@@ -36,7 +36,21 @@ class EpisodeSitemapParserTest {
 
         val episodes = EpisodeSitemapParser.episodes(xml, "ao-ashi-s2")
 
-        assertEquals(listOf(5), episodes.map { it.number })
+        assertEquals(listOf(5.0), episodes.map { it.number })
+    }
+
+    @Test
+    fun `keeps fractional specials in sitemap episode lists`() {
+        val xml = """
+            <urlset>
+              <url><loc>https://v2.samehadaku.how/blue-lock-episode-12.5/</loc></url>
+              <url><loc>https://v2.samehadaku.how/blue-lock-episode-12/</loc></url>
+            </urlset>
+        """.trimIndent()
+
+        val episodes = EpisodeSitemapParser.episodes(xml, "blue-lock")
+
+        assertEquals(listOf(12.0, 12.5), episodes.map { it.number })
     }
 
     @Test

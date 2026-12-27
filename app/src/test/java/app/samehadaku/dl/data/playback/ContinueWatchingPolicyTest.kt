@@ -168,8 +168,8 @@ class ContinueWatchingPolicyTest {
     @Test
     fun `next stream url follows the playlist order`() {
         val episodes = listOf(
-            Episode(number = 4, url = "https://samehadaku.how/blue-lock-episode-4/", slug = ""),
-            Episode(number = 5, url = "https://samehadaku.how/blue-lock-episode-5/", slug = ""),
+            Episode(number = 4.0, url = "https://samehadaku.how/blue-lock-episode-4/", slug = ""),
+            Episode(number = 5.0, url = "https://samehadaku.how/blue-lock-episode-5/", slug = ""),
         )
         assertEquals(
             "https://samehadaku.how/blue-lock-episode-5/",
@@ -189,7 +189,7 @@ class ContinueWatchingPolicyTest {
     @Test
     fun `next stream url falls back to the episode number`() {
         val episodes = listOf(
-            Episode(number = 11, url = "https://samehadaku.how/slug-episode-11/", slug = ""),
+            Episode(number = 11.0, url = "https://samehadaku.how/slug-episode-11/", slug = ""),
         )
         assertEquals(
             "https://samehadaku.how/slug-episode-11/",

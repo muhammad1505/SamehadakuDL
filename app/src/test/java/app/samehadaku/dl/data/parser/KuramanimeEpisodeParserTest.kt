@@ -25,7 +25,7 @@ class KuramanimeEpisodeParserTest {
     fun `reads episodes from popovers, anchors and pagination`() {
         val episodes = KuramanimeEpisodeParser.parse(fixture, animeUrl)
 
-        assertEquals(listOf(3, 4, 5), episodes.map { it.number })
+        assertEquals(listOf(3.0, 4.0, 5.0), episodes.map { it.number })
         assertEquals(
             "https://v20.kuramanime.ing/episode/25161/blue-lock-episode-5",
             episodes.last().url,
@@ -66,7 +66,7 @@ class KuramanimeEpisodeParserTest {
     fun `skips the check-episode endpoint and keeps one row per episode`() {
         val episodes = KuramanimeEpisodeParser.parse(episodePageFixture, animeUrl)
 
-        assertEquals(listOf(989, 990), episodes.map { it.number })
+        assertEquals(listOf(989.0, 990.0), episodes.map { it.number })
         assertEquals(
             listOf(
                 "https://v20.kuramanime.ing/anime/50/one-piece-OreGjicNb0Fh/episode/989",
@@ -93,8 +93,26 @@ class KuramanimeEpisodeParserTest {
     }
 
     @Test
+    fun `parses fractional episode numbers from both url forms`() {
+        assertEquals(
+            12.5,
+            KuramanimeUrls.episodeNumber("$animeUrl-episode-12.5"),
+        )
+        assertEquals(
+            12.5,
+            KuramanimeUrls.episodeNumber(
+                "https://v20.kuramanime.ing/anime/1351/blue-lock/episode/12.5",
+            ),
+        )
+        assertEquals(
+            12.0,
+            KuramanimeUrls.episodeNumber("$animeUrl-episode-12"),
+        )
+    }
+
+    @Test
     fun `parses episode numbers and anime references from urls`() {
-        assertEquals(5, KuramanimeUrls.episodeNumber("$animeUrl-episode-5"))
+        assertEquals(5.0, KuramanimeUrls.episodeNumber("$animeUrl-episode-5"))
         assertEquals(
             "25161",
             KuramanimeUrls.episodeId("https://v20.kuramanime.ing/episode/25161/blue-lock-episode-5"),

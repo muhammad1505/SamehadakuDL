@@ -10,6 +10,7 @@ import app.samehadaku.dl.domain.model.Host
 import app.samehadaku.dl.domain.model.VideoFormat
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.floor
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,7 +28,7 @@ class QueueStore @Inject constructor(
                     JSONObject().apply {
                         put("id", task.id)
                         put("episodeUrl", task.episodeUrl)
-                        put("episodeNumber", task.episodeNumber)
+                        put("episodeNumber", episodeJsonValue(task.episodeNumber))
                         put("animeSlug", task.animeSlug)
                         put("format", task.format.label)
                         put("resolution", task.resolution)
@@ -97,7 +98,8 @@ class QueueStore @Inject constructor(
         return DownloadTask(
             id = id,
             episodeUrl = episodeUrl,
-            episodeNumber = item.optInt("episodeNumber", 1),
+            episodeNumber = item.optDouble("episodeNumber", 1.0)
+                .takeIf { it.isFinite() && it > 0.0 } ?: 1.0,
             animeSlug = item.optString("animeSlug"),
             format = format,
             resolution = item.optString("resolution"),
@@ -124,6 +126,16 @@ class QueueStore @Inject constructor(
     /** Saved tasks use the enum name; fall back to URL/label matching for old rows. */
     private fun parseHost(raw: String): Host? =
         Host.entries.firstOrNull { it.name == raw } ?: Host.fromLink(raw)
+
+    /** Whole episode numbers stay plain integers in JSON; fractional ones keep decimals. */
+    private fun episodeJsonValue(number: Double): Any =
+        if (number.isFinite() && number == floor(number) &&
+            kotlin.math.abs(number) <= Int.MAX_VALUE.toDouble()
+        ) {
+            number.toInt()
+        } else {
+            number
+        }
 
     private companion object {
         val KEY_QUEUE = stringPreferencesKey("download_queue")

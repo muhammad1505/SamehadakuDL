@@ -1,5 +1,6 @@
 package app.samehadaku.dl.data.repository
 
+import app.samehadaku.dl.core.EpisodeNumbers
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SiteMirrors
 import app.samehadaku.dl.core.UrlUtils
@@ -73,7 +74,7 @@ class SiteRepositoryImpl @Inject constructor(
                 sourceUrl = input,
                 finalUrl = input,
                 animeSlug = slug,
-                episodes = listOf(Episode(number = 1, url = input, slug = slug)),
+                episodes = listOf(Episode(number = 1.0, url = input, slug = slug)),
                 isListPage = false,
             )
         }
@@ -203,7 +204,7 @@ class SiteRepositoryImpl @Inject constructor(
         if (!UrlUtils.isListUrl(input)) {
             val slug = UrlUtils.lastPathSegment(input)
             return EpisodePreview(
-                listOf(Episode(number = 1, url = input, slug = slug)),
+                listOf(Episode(number = 1.0, url = input, slug = slug)),
                 hasMore = false,
             )
         }
@@ -274,7 +275,7 @@ class SiteRepositoryImpl @Inject constructor(
             // are used; older posts are the reason this fallback runs.
             val newest = merged.maxOf { it.number }
             val sitemap = sitemapEpisodes(pageUrl, animeSlug)
-                .filter { it.number in 1..newest }
+                .filter { it.number >= 1.0 && it.number <= newest }
             if (sitemap.isNotEmpty()) {
                 val before = merged.size
                 merged = mergeEpisodes(merged, sitemap)
@@ -351,7 +352,7 @@ class SiteRepositoryImpl @Inject constructor(
         val known = episodes.map { it.number }.toSet()
         val first = episodes.minOf { it.number }
         val last = episodes.maxOf { it.number }
-        return first > 1 || known.size < last - first + 1
+        return first > 1.0 || known.size.toDouble() < last - first + 1.0
     }
 
     private fun mergeEpisodes(
@@ -385,7 +386,7 @@ class SiteRepositoryImpl @Inject constructor(
             val postSitemaps = postSitemaps(sitemapHost)
             if (postSitemaps.isEmpty()) continue
 
-            val found = linkedMapOf<Int, Episode>()
+            val found = linkedMapOf<Double, Episode>()
             var readablePages = 0
             for (sitemapUrl in postSitemaps) {
                 val page = try {
@@ -871,9 +872,9 @@ class SiteRepositoryImpl @Inject constructor(
             }
             if (match == null) {
                 Timber.w(
-                    "%s has no episode %d for %s; refusing to use another anime",
+                    "%s has no episode %s for %s; refusing to use another anime",
                     animePage.finalUrl,
-                    ref.number,
+                    EpisodeNumbers.format(ref.number),
                     ref.animeSlug,
                 )
                 continue

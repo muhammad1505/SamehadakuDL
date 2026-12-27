@@ -242,18 +242,19 @@ private fun StreamWebView(
     )
 }
 
-/** Keeps in-page navigation, hands odd schemes (`intent://`, `market://`) to Android. */
+/**
+ * Keeps in-page navigation on the streaming page itself. Custom schemes
+ * (`intent://`, `market://`, ...) are common ad redirects, so they are blocked
+ * instead of launching another app behind the user's back.
+ */
 private class PlayerWebViewClient(private val context: Context) : WebViewClient() {
 
     override fun shouldOverrideUrlLoading(
         view: WebView,
         request: android.webkit.WebResourceRequest,
     ): Boolean {
-        val target = request.url.toString()
-        if (target.startsWith("http://", true) || target.startsWith("https://", true)) {
-            return false
-        }
-        openInBrowser(context, target)
+        val scheme = request.url.scheme?.lowercase()
+        if (scheme == "http" || scheme == "https") return false
         return true
     }
 }
@@ -289,7 +290,10 @@ private class FullscreenChromeClient(private val activity: Activity?) : WebChrom
 }
 
 private fun openInBrowser(context: Context, url: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
+    val scheme = uri.scheme?.lowercase()
+    if (scheme != "http" && scheme != "https") return
+    val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
 }
 

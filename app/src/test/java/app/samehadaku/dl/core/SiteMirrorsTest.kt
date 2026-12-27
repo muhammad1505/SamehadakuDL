@@ -93,14 +93,35 @@ class SiteMirrorsTest {
     @Test
     fun `episode reference is recovered from both url shapes`() {
         assertEquals(
-            SiteMirrors.EpisodeRef("ao-ashi-s2", 5),
+            SiteMirrors.EpisodeRef("ao-ashi-s2", 5.0),
             SiteMirrors.episodeRef("https://v2.samehadaku.how/ao-ashi-s2-episode-5/"),
         )
         assertEquals(
-            SiteMirrors.EpisodeRef("ao-ashi-season-2", 5),
+            SiteMirrors.EpisodeRef("ao-ashi-season-2", 5.0),
             SiteMirrors.episodeRef(
                 "https://samehadaku.li/ao-ashi-season-2-episode-5-subtitle-indonesia/",
             ),
+        )
+    }
+
+    @Test
+    fun `fractional episode references and paths keep their decimal`() {
+        assertEquals(
+            SiteMirrors.EpisodeRef("blue-lock", 12.5),
+            SiteMirrors.episodeRef("https://v2.samehadaku.how/blue-lock-episode-12.5/"),
+        )
+        assertEquals(
+            "/blue-lock-episode-12.5/",
+            SiteMirrors.canonicalEpisodePath("blue-lock", 12.5),
+        )
+        assertEquals(
+            "/blue-lock-episode-12-subtitle-indonesia/",
+            SiteMirrors.wordpressEpisodePath("blue-lock", 12.0),
+        )
+        assertTrue(
+            SiteMirrors.candidates(
+                "https://samehadaku.li/blue-lock-episode-12.5-subtitle-indonesia/",
+            ).contains("https://v2.samehadaku.how/blue-lock-episode-12.5/"),
         )
     }
 

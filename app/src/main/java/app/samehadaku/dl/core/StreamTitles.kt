@@ -36,6 +36,6 @@ object StreamTitles {
             ?: return null
         val name = Names.fromSlug(anime)
         val number = KuramanimeUrls.episodeNumber(url) ?: return name
-        return "$name Episode $number"
+        return "$name Episode ${EpisodeNumbers.format(number)}"
     }
 }

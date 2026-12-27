@@ -33,6 +33,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import app.samehadaku.dl.core.EpisodeNumbers
 
 @AndroidEntryPoint
 class DownloadService : Service() {
@@ -64,8 +65,10 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         stopping = false
         // A new download session starts clean: the previous session's result
-        // notification must not sit next to the new progress notification.
+        // notification and the boot resume prompt must not stay next to the new
+        // progress notification.
         NotificationManagerCompat.from(this).cancel(RESULT_NOTIFICATION_ID)
+        DownloadResumeNotifier.cancel(this)
         when (intent?.action) {
             ACTION_PAUSE_ALL -> queue.pauseAll()
             ACTION_RESUME_ALL -> queue.resumeAll()
@@ -77,7 +80,7 @@ class DownloadService : Service() {
         val current = queue.tasks.value
         rememberSessionTasks(current)
         val relevant = sessionTasks(current)
-        startAsForeground(
+        val started = startAsForeground(
             when {
                 relevant.any { it.state.isActive } -> buildProgressNotification(relevant)
                 relevant.any { it.state == DownloadState.PAUSED } ->
@@ -86,6 +89,9 @@ class DownloadService : Service() {
                 else -> emptyNotification()
             },
         )
+        if (!started) return START_NOT_STICKY
+        running = true
+        queue.setServiceActive(true)
 
         if (collectJob == null) {
             collectJob = scope.launch {
@@ -97,7 +103,21 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /**
+     * Android 15+ limits dataSync foreground services to six hours per day and
+     * calls this instead of killing the process. Pause every task (the `.part`
+     * files stay resumable) and leave the foreground immediately; not calling
+     * stopSelf() here would crash with RemoteServiceException.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Timber.w("DownloadService timeout (startId=%d, fgsType=%d)", startId, fgsType)
+        queue.pauseAll()
+        stopForegroundAndSelf()
+    }
+
     override fun onDestroy() {
+        running = false
+        queue.setServiceActive(false)
         collectJob?.cancel()
         scope.cancel()
         super.onDestroy()
@@ -146,8 +166,8 @@ class DownloadService : Service() {
     private fun sessionTasks(tasks: List<DownloadTask>): List<DownloadTask> =
         tasks.filter { it.id in sessionTaskIds }
 
-    private fun startAsForeground(notification: Notification) {
-        try {
+    private fun startAsForeground(notification: Notification): Boolean {
+        return try {
             ServiceCompat.startForeground(
                 this,
                 PROGRESS_NOTIFICATION_ID,
@@ -158,9 +178,13 @@ class DownloadService : Service() {
                     0
                 },
             )
+            true
         } catch (error: Exception) {
             Timber.w(error, "startForeground failed")
+            running = false
+            queue.setServiceActive(false)
             stopSelf()
+            false
         }
     }
 
@@ -241,6 +265,8 @@ class DownloadService : Service() {
         NotificationManagerCompat.from(this).cancel(PROGRESS_NOTIFICATION_ID)
         notify(RESULT_NOTIFICATION_ID, notification)
         stopping = true
+        running = false
+        queue.setServiceActive(false)
         scope.launch {
             runCatching {
                 inbox.add(
@@ -353,7 +379,8 @@ class DownloadService : Service() {
     private fun DownloadTask.titleLine(): String =
         "${Names.fromSlug(animeSlug)} • ${episodeLine()}"
 
-    private fun DownloadTask.episodeLine(): String = "Episode $episodeNumber"
+    private fun DownloadTask.episodeLine(): String =
+        "Episode ${EpisodeNumbers.format(episodeNumber)}"
 
     private fun DownloadTask.metaLine(): String = buildString {
         append("${format.label} ${resolution.uppercase()}")
@@ -449,8 +476,9 @@ class DownloadService : Service() {
     }
 
     private fun stopForegroundAndSelf() {
-        if (stopping) return
         stopping = true
+        running = false
+        queue.setServiceActive(false)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -468,7 +496,7 @@ class DownloadService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "downloads"
+        const val CHANNEL_ID = "downloads"
         private const val PROGRESS_NOTIFICATION_ID = 2001
         private const val RESULT_NOTIFICATION_ID = 2002
         private const val REQUEST_OPEN = 3001
@@ -486,5 +514,10 @@ class DownloadService : Service() {
             val intent = Intent(context, DownloadService::class.java)
             ContextCompat.startForegroundService(context, intent)
         }
+
+        @Volatile
+        private var running = false
+
+        fun isRunning(): Boolean = running
     }
 }

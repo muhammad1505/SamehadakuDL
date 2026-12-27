@@ -1,5 +1,6 @@
 package app.samehadaku.dl.data.parser
 
+import app.samehadaku.dl.core.EpisodeNumbers
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.domain.model.AnimeSearchResult
@@ -203,7 +204,7 @@ object SearchResultParser {
         val type: String?,
         val episodeLabel: String?,
         val isListPage: Boolean,
-        val episodeNumber: Int?,
+        val episodeNumber: Double?,
     ) {
         fun merge(other: MergedResult): MergedResult {
             val useOtherLink = other.isListPage && !isListPage
@@ -219,8 +220,8 @@ object SearchResultParser {
                 type = type ?: other.type,
                 episodeLabel = keepEpisode,
                 isListPage = isListPage || other.isListPage,
-                episodeNumber = maxOf(episodeNumber ?: -1, other.episodeNumber ?: -1)
-                    .takeIf { it >= 0 },
+                episodeNumber = maxOf(episodeNumber ?: -1.0, other.episodeNumber ?: -1.0)
+                    .takeIf { it >= 0.0 },
             )
         }
     }
@@ -302,9 +303,9 @@ object SearchResultParser {
         return if (EPISODE_SPECIAL.containsMatchIn(raw)) "Special" else null
     }
 
-    private fun episodeNumber(label: String?): Int? {
+    private fun episodeNumber(label: String?): Double? {
         val raw = label ?: return null
-        return EPISODE_NUMBER.find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        return EPISODE_NUMBER.find(raw)?.groupValues?.getOrNull(1)?.let(EpisodeNumbers::parse)
     }
 
     private fun cleanTitle(raw: String): String = raw

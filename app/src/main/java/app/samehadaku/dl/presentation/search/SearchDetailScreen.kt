@@ -77,6 +77,7 @@ import app.samehadaku.dl.presentation.theme.TextMuted
 import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
 import app.samehadaku.dl.presentation.theme.Warning
+import app.samehadaku.dl.core.EpisodeNumbers
 
 @Composable
 fun SearchDetailScreen(
@@ -134,7 +135,7 @@ fun SearchDetailScreen(
                     )
                     GlassTextField(
                         value = lastEpisode,
-                        onValueChange = { lastEpisode = it.filter(Char::isDigit) },
+                        onValueChange = { lastEpisode = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
                         placeholder = "Episode terakhir (0 jika belum ada)",
                         leadingIcon = Icons.Rounded.Tag,
                         keyboardOptions = KeyboardOptions(
@@ -506,7 +507,7 @@ private fun EpisodeStreamRow(episode: Episode, onPlay: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = episode.number.toString(),
+                text = EpisodeNumbers.format(episode.number),
                 color = BrandMint,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
@@ -515,7 +516,7 @@ private fun EpisodeStreamRow(episode: Episode, onPlay: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Episode ${episode.number}",
+                text = "Episode ${EpisodeNumbers.format(episode.number)}",
                 color = TextPrimary,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
@@ -530,7 +531,7 @@ private fun EpisodeStreamRow(episode: Episode, onPlay: () -> Unit) {
         }
         Icon(
             imageVector = Icons.Rounded.PlayArrow,
-            contentDescription = "Putar episode ${episode.number}",
+            contentDescription = "Putar episode ${EpisodeNumbers.format(episode.number)}",
             tint = BrandPrimary,
             modifier = Modifier.size(22.dp),
         )

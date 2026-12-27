@@ -108,6 +108,7 @@ import app.samehadaku.dl.presentation.theme.TextPrimary
 import app.samehadaku.dl.presentation.theme.TextSecondary
 import app.samehadaku.dl.presentation.util.formatPlaybackClock
 import java.util.Locale
+import app.samehadaku.dl.core.EpisodeNumbers
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1011,7 +1012,7 @@ private fun DownloadProgressCard(
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val title = task.fileName ?: "${Names.fromSlug(task.animeSlug)} Ep ${task.episodeNumber}"
+    val title = task.fileName ?: "${Names.fromSlug(task.animeSlug)} Ep ${EpisodeNumbers.format(task.episodeNumber)}"
     GlassCard(
         modifier = modifier
             .fillMaxWidth()

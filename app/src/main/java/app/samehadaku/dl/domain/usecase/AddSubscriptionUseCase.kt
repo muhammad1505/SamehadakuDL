@@ -24,7 +24,7 @@ class AddSubscriptionUseCase @Inject constructor(
 
     suspend operator fun invoke(
         url: String,
-        lastEpisode: Int = 0,
+        lastEpisode: Double = 0.0,
         name: String? = null,
     ): Subscription {
         return fromDetection(detectEpisodes(url), lastEpisode, name)
@@ -32,9 +32,9 @@ class AddSubscriptionUseCase @Inject constructor(
 
     suspend fun fromDetection(
         detection: DetectionResult,
-        lastEpisode: Int = 0,
+        lastEpisode: Double = 0.0,
         name: String? = null,
-        downloadedEpisodes: Set<Int>? = null,
+        downloadedEpisodes: Set<Double>? = null,
     ): Subscription {
         if (!detection.isListPage || detection.episodes.size <= 1) {
             throw FetchFailureException(
@@ -86,7 +86,7 @@ class AddSubscriptionUseCase @Inject constructor(
                 ?: Names.fromSlug(slug),
             animeUrl = UrlUtils.normalizeUrl(detection.finalUrl),
             slug = slug,
-            lastEpisode = lastEpisode.coerceAtLeast(0),
+            lastEpisode = lastEpisode.coerceAtLeast(0.0),
             totalEpisodes = totalEpisodes,
             availableEpisodeCount = availableEpisodeCount,
             aniListId = lookup?.media?.id,

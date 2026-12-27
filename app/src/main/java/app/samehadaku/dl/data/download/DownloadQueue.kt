@@ -14,6 +14,7 @@ import app.samehadaku.dl.domain.model.Host
 import app.samehadaku.dl.domain.model.VideoFormat
 import app.samehadaku.dl.domain.repository.SiteRepository
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -31,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
+import app.samehadaku.dl.core.EpisodeNumbers
 
 @Singleton
 class DownloadQueue @Inject constructor(
@@ -46,6 +48,8 @@ class DownloadQueue @Inject constructor(
     private val schedulerMutex = Mutex()
     private val persistMutex = Mutex()
     private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val activeTokens = ConcurrentHashMap<String, Any>()
+    private val serviceActive = AtomicBoolean(false)
 
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
@@ -77,6 +81,16 @@ class DownloadQueue @Inject constructor(
                 if (restoredActive) {
                     runCatching { queueStore.save(normalized) }
                 }
+            }
+            runCatching {
+                val keep = _tasks.value
+                    .filter { task ->
+                        task.state != DownloadState.DONE &&
+                            task.state != DownloadState.CANCELED
+                    }
+                    .map { task -> task.id }
+                    .toSet()
+                downloader.cleanupOrphanPartials(keep)
             }
             ready.complete(Unit)
             schedule()
@@ -123,6 +137,7 @@ class DownloadQueue @Inject constructor(
             .toSet()
         if (expired.isEmpty()) return 0
         _tasks.update { tasks -> tasks.filterNot { task -> task.id in expired } }
+        expired.forEach { taskId -> runCatching { downloader.discardPartial(taskId) } }
         persist()
         Timber.i(
             "Riwayat: %d entri lebih lama dari %d hari dibersihkan",
@@ -145,6 +160,16 @@ class DownloadQueue @Inject constructor(
     suspend fun restoredTasks(): List<DownloadTask> {
         ready.await()
         return _tasks.value
+    }
+
+    /**
+     * Downloads only run while the foreground service is alive. Without this gate a
+     * process started in the background (boot receiver, periodic worker) would begin
+     * writing files with no visible notification and get killed halfway.
+     */
+    fun setServiceActive(active: Boolean) {
+        if (serviceActive.getAndSet(active) == active) return
+        if (active) schedule()
     }
 
     /**
@@ -178,10 +203,28 @@ class DownloadQueue @Inject constructor(
     suspend fun enqueue(newTasks: List<DownloadTask>) {
         if (newTasks.isEmpty()) return
         ready.await()
-        _tasks.update { it + newTasks }
+        val existing = _tasks.value
+        val occupied = existing
+            .filter { task -> task.state.isActive || task.state == DownloadState.PAUSED }
+            .map { task -> task.dedupeKey() }
+            .toMutableSet()
+        val accepted = mutableListOf<DownloadTask>()
+        for (task in newTasks) {
+            val key = task.dedupeKey()
+            if (!occupied.add(key)) {
+                Timber.i("Antrean: episode %s sudah ada, duplikat dilewati", task.episodeUrl)
+                continue
+            }
+            accepted += task
+        }
+        if (accepted.isEmpty()) return
+        _tasks.update { it + accepted }
         persist()
         schedule()
     }
+
+    private fun DownloadTask.dedupeKey(): String =
+        UrlUtils.normalizeUrl(episodeUrl)
 
     fun pauseAll() {
         scope.launch {
@@ -233,10 +276,12 @@ class DownloadQueue @Inject constructor(
         scope.launch {
             ready.await()
             val jobsToCancel = mutableListOf<Job>()
+            val canceledIds = mutableListOf<String>()
             _tasks.update { tasks ->
                 tasks.map { task ->
                     if (task.state.isActive || task.state == DownloadState.PAUSED) {
                         activeJobs[task.id]?.let { jobsToCancel.add(it) }
+                        canceledIds += task.id
                         task.copy(
                             state = DownloadState.CANCELED,
                             speedBytesPerSecond = 0L,
@@ -248,6 +293,8 @@ class DownloadQueue @Inject constructor(
                 }
             }
             jobsToCancel.forEach { it.cancel() }
+            jobsToCancel.forEach { job -> job.join() }
+            canceledIds.forEach { taskId -> runCatching { downloader.discardPartial(taskId) } }
             persist()
         }
     }
@@ -255,9 +302,11 @@ class DownloadQueue @Inject constructor(
     fun cancel(id: String) {
         scope.launch {
             ready.await()
+            var shouldDiscard = false
             _tasks.update { tasks ->
                 tasks.map { task ->
                     if (task.id == id && !task.state.isFinished) {
+                        shouldDiscard = true
                         task.copy(
                             state = DownloadState.CANCELED,
                             speedBytesPerSecond = 0L,
@@ -268,7 +317,10 @@ class DownloadQueue @Inject constructor(
                     }
                 }
             }
-            activeJobs[id]?.cancel()
+            val job = activeJobs[id]
+            job?.cancel()
+            job?.join()
+            if (shouldDiscard) runCatching { downloader.discardPartial(id) }
             persist()
         }
     }
@@ -322,9 +374,12 @@ class DownloadQueue @Inject constructor(
     fun remove(id: String) {
         scope.launch {
             ready.await()
+            var removed = false
             _tasks.update { tasks ->
+                removed = tasks.any { task -> task.id == id && task.state.isFinished }
                 tasks.filterNot { task -> task.id == id && task.state.isFinished }
             }
+            if (removed) runCatching { downloader.discardPartial(id) }
             persist()
         }
     }
@@ -430,7 +485,12 @@ class DownloadQueue @Inject constructor(
     fun clearFinished() {
         scope.launch {
             ready.await()
-            _tasks.update { tasks -> tasks.filterNot { it.state.isFinished } }
+            val removedIds = mutableListOf<String>()
+            _tasks.update { tasks ->
+                removedIds += tasks.filter { it.state.isFinished }.map { it.id }
+                tasks.filterNot { it.state.isFinished }
+            }
+            removedIds.forEach { taskId -> runCatching { downloader.discardPartial(taskId) } }
             persist()
         }
     }
@@ -439,17 +499,21 @@ class DownloadQueue @Inject constructor(
         scope.launch {
             ready.await()
             schedulerMutex.withLock {
+                if (!serviceActive.get()) return@withLock
                 while (activeJobs.size < concurrency) {
-                    val next = _tasks.value.firstOrNull { it.state == DownloadState.QUEUED } ?: break
-                    startTask(next)
+                    val next = _tasks.value.firstOrNull { task ->
+                        task.state == DownloadState.QUEUED && !activeJobs.containsKey(task.id)
+                    } ?: break
+                    if (!startTask(next)) break
                 }
             }
         }
     }
 
-    private fun startTask(task: DownloadTask) {
-        val current = _tasks.value.firstOrNull { it.id == task.id } ?: return
-        if (current.state != DownloadState.QUEUED) return
+    private fun startTask(task: DownloadTask): Boolean {
+        val current = _tasks.value.firstOrNull { it.id == task.id } ?: return false
+        if (current.state != DownloadState.QUEUED) return false
+        if (activeJobs.containsKey(task.id)) return false
 
         _tasks.update { tasks ->
             tasks.map {
@@ -470,24 +534,28 @@ class DownloadQueue @Inject constructor(
             }
         }
 
+        val token = Any()
+        activeTokens[task.id] = token
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            runTask(task.id)
+            runTask(task.id, token)
         }
         activeJobs[task.id] = job
         job.invokeOnCompletion {
-            activeJobs.remove(task.id)
+            activeJobs.remove(task.id, job)
+            activeTokens.remove(task.id, token)
             schedule()
         }
         job.start()
+        return true
     }
 
-    private suspend fun runTask(taskId: String) {
+    private suspend fun runTask(taskId: String, token: Any) {
         val initial = _tasks.value.firstOrNull { it.id == taskId } ?: return
         if (!initial.state.isActive) return
 
         Timber.i(
-            "Start episode %d (%s): requested %s %s via %s",
-            initial.episodeNumber,
+            "Start episode %s (%s): requested %s %s via %s",
+            EpisodeNumbers.format(initial.episodeNumber),
             initial.episodeUrl,
             initial.format.label,
             initial.resolution,
@@ -499,6 +567,7 @@ class DownloadQueue @Inject constructor(
             if (links == null || links.isEmpty) {
                 finish(
                     taskId = taskId,
+                    token = token,
                     state = DownloadState.SKIPPED,
                     reasons = listOf("Tautan unduhan tidak ditemukan atau episode belum rilis"),
                 )
@@ -513,8 +582,8 @@ class DownloadQueue @Inject constructor(
                 ?.let(UrlUtils::hostOf)
                 ?.takeIf { served -> !served.equals(requestedHost, ignoreCase = true) }
             Timber.i(
-                "Episode %d links from %s (requested host %s)",
-                initial.episodeNumber,
+                "Episode %s links from %s (requested host %s)",
+                EpisodeNumbers.format(initial.episodeNumber),
                 links.sourceUrl ?: initial.episodeUrl,
                 requestedHost ?: "unknown",
             )
@@ -553,7 +622,7 @@ class DownloadQueue @Inject constructor(
             ): DownloadOutcome {
                 if (candidates.isEmpty()) return DownloadOutcome.Skipped("Kualitas tidak tersedia")
                 return downloader.download(initial, linkSet, { progress ->
-                    updateProgress(taskId, progress)
+                    updateProgress(taskId, token, progress)
                 }, candidates)
             }
 
@@ -573,8 +642,8 @@ class DownloadQueue @Inject constructor(
             )
             remember(outcome)
             Timber.i(
-                "Episode %d exact preferred-host attempt: %s",
-                initial.episodeNumber,
+                "Episode %s exact preferred-host attempt: %s",
+                EpisodeNumbers.format(initial.episodeNumber),
                 outcome.logLabel(),
             )
 
@@ -584,7 +653,11 @@ class DownloadQueue @Inject constructor(
                 runCatching { siteRepository.loadMirrorLinks(initial.episodeUrl) }
                     .getOrDefault(emptyList())
             }
-            Timber.i("Episode %d mirrors to try: %d", initial.episodeNumber, mirrorSets.size)
+            Timber.i(
+                "Episode %s mirrors to try: %d",
+                EpisodeNumbers.format(initial.episodeNumber),
+                mirrorSets.size,
+            )
 
             for (mirrorLinks in mirrorSets) {
                 if (outcome is DownloadOutcome.Done) break
@@ -645,7 +718,10 @@ class DownloadQueue @Inject constructor(
             }
 
             if (outcome !is DownloadOutcome.Done && allowQualityFallback) {
-                Timber.i("Episode %d trying same-resolution format fallback", initial.episodeNumber)
+                Timber.i(
+                    "Episode %s trying same-resolution format fallback",
+                    EpisodeNumbers.format(initial.episodeNumber),
+                )
                 val fallback = attempt(links, candidatesFor(links, fallbackFormat = true))
                 remember(fallback)
                 if (fallback is DownloadOutcome.Done) {
@@ -679,7 +755,10 @@ class DownloadQueue @Inject constructor(
                 (allowQualityFallback ||
                     !HostSelector.resolutionAvailable(links, initial.resolution))
             ) {
-                Timber.i("Episode %d trying alternate-resolution fallback", initial.episodeNumber)
+                Timber.i(
+                    "Episode %s trying alternate-resolution fallback",
+                    EpisodeNumbers.format(initial.episodeNumber),
+                )
 
                 val fallbackSources = listOf(links) +
                     mirrorSets.filter { mirrorLinks -> mirrorLinks.data != links.data }
@@ -733,6 +812,7 @@ class DownloadQueue @Inject constructor(
             when (outcome) {
                 is DownloadOutcome.Done -> finish(
                     taskId = taskId,
+                    token = token,
                     state = DownloadState.DONE,
                     note = buildList {
                         if (outcome.adjusted) {
@@ -762,11 +842,13 @@ class DownloadQueue @Inject constructor(
                 )
                 is DownloadOutcome.Failed -> finish(
                     taskId = taskId,
+                    token = token,
                     state = DownloadState.FAILED,
                     reasons = outcome.reasons,
                 )
                 is DownloadOutcome.Skipped -> finish(
                     taskId = taskId,
+                    token = token,
                     state = DownloadState.SKIPPED,
                     reasons = listOf(outcome.reason),
                 )
@@ -776,6 +858,7 @@ class DownloadQueue @Inject constructor(
         } catch (verification: NeedsVerificationException) {
             finish(
                 taskId = taskId,
+                token = token,
                 state = DownloadState.FAILED,
                 reasons = listOf(
                     "Perlu verifikasi Cloudflare. Buka halaman utama lalu tekan Verifikasi, " +
@@ -786,6 +869,7 @@ class DownloadQueue @Inject constructor(
             Timber.w(error, "Download task failed: %s", taskId)
             finish(
                 taskId = taskId,
+                token = token,
                 state = DownloadState.FAILED,
                 reasons = listOf("Terjadi kesalahan: ${error.message ?: "tidak diketahui"}"),
             )
@@ -800,7 +884,8 @@ class DownloadQueue @Inject constructor(
         is DownloadOutcome.Skipped -> "skipped: $reason"
     }
 
-    private fun updateProgress(taskId: String, progress: DownloadProgress) {
+    private fun updateProgress(taskId: String, token: Any, progress: DownloadProgress) {
+        if (activeTokens[taskId] !== token) return
         _tasks.update { tasks ->
             tasks.map { task ->
                 if (task.id == taskId && task.state.isActive) {
@@ -821,6 +906,7 @@ class DownloadQueue @Inject constructor(
 
     private fun finish(
         taskId: String,
+        token: Any,
         state: DownloadState,
         reasons: List<String> = emptyList(),
         note: String? = null,
@@ -831,6 +917,7 @@ class DownloadQueue @Inject constructor(
         host: Host? = null,
         mirrorSource: String? = null,
     ) {
+        if (activeTokens[taskId] !== token) return
         var finishedTask: DownloadTask? = null
         _tasks.update { tasks ->
             tasks.map { task ->

@@ -1,6 +1,7 @@
 package app.samehadaku.dl.data.playback
 
 import app.samehadaku.dl.core.EpisodeFiles
+import app.samehadaku.dl.core.EpisodeNumbers
 import app.samehadaku.dl.core.KuramanimeUrls
 import app.samehadaku.dl.core.Names
 import app.samehadaku.dl.core.SiteMirrors
@@ -107,17 +108,17 @@ object ContinueWatchingPolicy {
     }
 
     /** Episode number for a download or stream; null when the name or URL has none. */
-    fun episodeNumber(progress: PlaybackProgress): Int? {
+    fun episodeNumber(progress: PlaybackProgress): Double? {
         if (progress.isStream) {
             return streamEpisodeNumber(progress.episodeUrl)
-                ?: EPISODE_IN_TITLE.find(progress.title)?.groupValues?.get(1)?.toIntOrNull()
+                ?: EPISODE_IN_TITLE.find(progress.title)?.groupValues?.get(1)?.let(EpisodeNumbers::parse)
         }
         return episodeNumberOf(progress.fileName)
     }
 
     /** `Episode 12` from the file name or episode URL; `Lanjutkan` when unknown. */
     fun episodeLabel(progress: PlaybackProgress): String {
-        episodeNumber(progress)?.let { number -> return "Episode $number" }
+        episodeNumber(progress)?.let { number -> return "Episode ${EpisodeNumbers.format(number)}" }
         if (progress.isStream) return "Streaming"
         val base = progress.fileName.substringBeforeLast('.')
         return FILE_QUALITY.find(base)?.let { match ->
@@ -126,9 +127,9 @@ object ContinueWatchingPolicy {
     }
 
     /** Episode number from an app download file name; null for old names without one. */
-    fun episodeNumberOf(fileName: String): Int? {
+    fun episodeNumberOf(fileName: String): Double? {
         val base = fileName.substringBeforeLast('.')
-        return FILE_EPISODE.find(base)?.groupValues?.get(1)?.toIntOrNull()
+        return FILE_EPISODE.find(base)?.groupValues?.get(1)?.let(EpisodeNumbers::parse)
     }
 
     /**
@@ -178,16 +179,16 @@ object ContinueWatchingPolicy {
         return null
     }
 
-    private fun streamEpisodeNumber(url: String): Int? {
+    private fun streamEpisodeNumber(url: String): Double? {
         if (url.isBlank()) return null
         KuramanimeUrls.episodeNumber(url)?.let { return it }
         SiteMirrors.episodeRef(url)?.number?.let { return it }
         return null
     }
 
-    private val EPISODE_SUFFIX = Regex("\\s+Episode\\s+\\d+$", RegexOption.IGNORE_CASE)
-    private val EPISODE_IN_TITLE = Regex("\\bepisode\\s*[- ]?(\\d+)", RegexOption.IGNORE_CASE)
-    private val FILE_EPISODE = Regex("[ _-]episode[ _-]?(\\d{1,4})(?:[ _-]|$)", RegexOption.IGNORE_CASE)
+    private val EPISODE_SUFFIX = Regex("\\s+Episode\\s+\\d+(?:[.,]\\d+)?$", RegexOption.IGNORE_CASE)
+    private val EPISODE_IN_TITLE = Regex("\\bepisode\\s*[- ]?(\\d+(?:[.,]\\d+)?)", RegexOption.IGNORE_CASE)
+    private val FILE_EPISODE = Regex("[ _-]episode[ _-]?(\\d{1,4}(?:[.,]\\d+)?)(?:[ _-]|$)", RegexOption.IGNORE_CASE)
     private val FILE_QUALITY = Regex("_(MKV|MP4|X265)_(360p|480p|720p|1080p|HD)$", RegexOption.IGNORE_CASE)
 
     private const val COMPLETED_RATIO = 0.9f

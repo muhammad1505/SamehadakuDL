@@ -35,7 +35,7 @@ object EpisodeSitemapParser {
      */
     fun episodes(xml: String, animeSlug: String): List<Episode> {
         if (xml.isBlank() || animeSlug.isBlank()) return emptyList()
-        val episodes = linkedMapOf<Int, Episode>()
+        val episodes = linkedMapOf<Double, Episode>()
         for (url in urls(xml)) {
             val host = UrlUtils.hostOf(url) ?: continue
             if (!UrlUtils.isSamehadakuHost(host)) continue

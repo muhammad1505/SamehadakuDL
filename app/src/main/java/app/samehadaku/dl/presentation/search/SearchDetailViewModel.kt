@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import app.samehadaku.dl.core.EpisodeNumbers
 
 data class SearchDetailUiState(
     val result: AnimeSearchResult? = null,
@@ -191,7 +192,7 @@ class SearchDetailViewModel @Inject constructor(
 
     fun subscribe(lastEpisodeText: String) {
         val selected = result ?: return
-        val lastEpisode = lastEpisodeText.trim().toIntOrNull()
+        val lastEpisode = EpisodeNumbers.parse(lastEpisodeText)
         if (lastEpisode == null) {
             _state.update { it.copy(error = "Masukkan episode terakhir, gunakan 0 jika belum ada.") }
             return
@@ -202,7 +203,7 @@ class SearchDetailViewModel @Inject constructor(
             try {
                 val subscription = addSubscription(
                     selected.url,
-                    lastEpisode.coerceAtLeast(0),
+                    lastEpisode.coerceAtLeast(0.0),
                     name = selected.title,
                 )
                 _state.update {

@@ -9,7 +9,7 @@ data class Subscription(
     val name: String,
     val animeUrl: String,
     val slug: String,
-    val lastEpisode: Int,
+    val lastEpisode: Double,
     /** Site/AniList-reported or manually entered season total. 0 means unknown. */
     val totalEpisodes: Int = 0,
     /** Number of distinct episodes currently listed by the source site. */
@@ -23,7 +23,7 @@ data class Subscription(
     /** True only after the site reports completion or the user confirms a total. */
     val seriesFinished: Boolean = false,
     /** Episode numbers successfully downloaded, kept to avoid treating gaps as complete. */
-    val downloadedEpisodes: Set<Int> = emptySet(),
+    val downloadedEpisodes: Set<Double> = emptySet(),
     val addedAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 ) {

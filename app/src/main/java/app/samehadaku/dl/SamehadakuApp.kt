@@ -5,8 +5,6 @@ import android.os.Build
 import android.webkit.WebView
 import app.samehadaku.dl.core.AppLog
 import app.samehadaku.dl.data.autocheck.AutoCheckScheduler
-import app.samehadaku.dl.data.download.DownloadQueue
-import app.samehadaku.dl.data.download.DownloadService
 import app.samehadaku.dl.data.network.CloudflareSession
 import app.samehadaku.dl.data.smartstorage.SmartStorageScheduler
 import app.samehadaku.dl.data.update.UpdateCheckScheduler
@@ -38,9 +36,6 @@ class SamehadakuApp : Application() {
     @Inject
     lateinit var updateCheckScheduler: UpdateCheckScheduler
 
-    @Inject
-    lateinit var downloadQueue: DownloadQueue
-
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -66,13 +61,10 @@ class SamehadakuApp : Application() {
             // A release published while the app is closed is announced by a
             // notification instead of waiting for the next manual launch.
             runCatching { updateCheckScheduler.sync() }
-            // Downloads interrupted by an Android kill come back as queued; start
-            // the foreground service so they continue instead of waiting for the
-            // user to open Unduhan.
-            runCatching {
-                val pending = downloadQueue.restoredTasks().any { task -> task.state.isActive }
-                if (pending) DownloadService.start(this@SamehadakuApp)
-            }
+            // Downloads interrupted by an Android kill come back as queued; the
+            // foreground service is started from MainActivity once the activity is
+            // visible (Android 15+ rejects background dataSync starts) or from the
+            // boot receiver/notification flow.
             // The due check runs from MainActivity's ON_RESUME. Doing it here as
             // well made a cold start enqueue the same check twice.
         }

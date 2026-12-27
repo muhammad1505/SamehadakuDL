@@ -124,6 +124,7 @@ import app.samehadaku.dl.presentation.util.shortDateTime
 import app.samehadaku.dl.presentation.util.stateLabel
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import app.samehadaku.dl.core.EpisodeNumbers
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -241,7 +242,7 @@ fun QueueScreen(
             containerColor = SlateSurface,
             titleContentColor = TextPrimary,
             textContentColor = TextSecondary,
-            title = { Text("Hapus file episode ${task.episodeNumber}?") },
+            title = { Text("Hapus file episode ${EpisodeNumbers.format(task.episodeNumber)}?") },
             text = {
                 Text(
                     "File ${task.fileName.orEmpty()} akan dihapus permanen dari " +
@@ -771,7 +772,7 @@ private fun QueueTaskCard(
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Episode ${task.episodeNumber}",
+                    text = "Episode ${EpisodeNumbers.format(task.episodeNumber)}",
                     color = TextPrimary,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
@@ -813,7 +814,7 @@ private fun QueueTaskCard(
                             task.state == DownloadState.RESOLVING -> {
                             GlassIconButton(
                                 icon = Icons.Rounded.Pause,
-                                contentDescription = "Jeda Episode ${task.episodeNumber}",
+                                contentDescription = "Jeda Episode ${EpisodeNumbers.format(task.episodeNumber)}",
                                 onClick = onPause,
                                 tint = Warning,
                                 size = 28.dp,
@@ -821,7 +822,7 @@ private fun QueueTaskCard(
                             )
                             GlassIconButton(
                                 icon = Icons.Rounded.Close,
-                                contentDescription = "Batalkan Episode ${task.episodeNumber}",
+                                contentDescription = "Batalkan Episode ${EpisodeNumbers.format(task.episodeNumber)}",
                                 onClick = onCancel,
                                 tint = Danger,
                                 size = 28.dp,
@@ -831,7 +832,7 @@ private fun QueueTaskCard(
                         task.state == DownloadState.PAUSED -> {
                             GlassIconButton(
                                 icon = Icons.Rounded.PlayArrow,
-                                contentDescription = "Lanjutkan Episode ${task.episodeNumber}",
+                                contentDescription = "Lanjutkan Episode ${EpisodeNumbers.format(task.episodeNumber)}",
                                 onClick = onResume,
                                 tint = BrandMint,
                                 size = 28.dp,
@@ -839,7 +840,7 @@ private fun QueueTaskCard(
                             )
                             GlassIconButton(
                                 icon = Icons.Rounded.Close,
-                                contentDescription = "Batalkan Episode ${task.episodeNumber}",
+                                contentDescription = "Batalkan Episode ${EpisodeNumbers.format(task.episodeNumber)}",
                                 onClick = onCancel,
                                 tint = Danger,
                                 size = 28.dp,
@@ -849,7 +850,7 @@ private fun QueueTaskCard(
                         task.state == DownloadState.DONE && task.fileName != null -> {
                             GlassIconButton(
                                 icon = Icons.Rounded.PlayArrow,
-                                contentDescription = "Putar Episode ${task.episodeNumber}",
+                                contentDescription = "Putar Episode ${EpisodeNumbers.format(task.episodeNumber)}",
                                 onClick = onOpen,
                                 tint = BrandMint,
                                 size = 28.dp,
@@ -857,7 +858,7 @@ private fun QueueTaskCard(
                             )
                             GlassIconButton(
                                 icon = Icons.Rounded.Share,
-                                contentDescription = "Bagikan Episode ${task.episodeNumber}",
+                                contentDescription = "Bagikan Episode ${EpisodeNumbers.format(task.episodeNumber)}",
                                 onClick = onShare,
                                 tint = TextSecondary,
                                 size = 28.dp,
@@ -865,7 +866,7 @@ private fun QueueTaskCard(
                             )
                             GlassIconButton(
                                 icon = Icons.Rounded.DeleteForever,
-                                contentDescription = "Hapus file Episode ${task.episodeNumber}",
+                                contentDescription = "Hapus file Episode ${EpisodeNumbers.format(task.episodeNumber)}",
                                 onClick = onDeleteFile,
                                 tint = Danger,
                                 size = 28.dp,
@@ -885,7 +886,7 @@ private fun QueueTaskCard(
                         else -> {
                             GlassIconButton(
                                 icon = Icons.Rounded.Refresh,
-                                contentDescription = "Ulangi Episode ${task.episodeNumber}",
+                                contentDescription = "Ulangi Episode ${EpisodeNumbers.format(task.episodeNumber)}",
                                 onClick = onRetry,
                                 tint = BrandGold,
                                 size = 28.dp,

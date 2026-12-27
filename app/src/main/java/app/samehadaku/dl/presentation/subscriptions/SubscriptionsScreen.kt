@@ -101,6 +101,7 @@ import app.samehadaku.dl.presentation.theme.Warning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.samehadaku.dl.core.EpisodeNumbers
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -295,7 +296,7 @@ fun SubscriptionsScreen(
 
     pendingLast?.let { subscription ->
         var number by remember(subscription.slug) {
-            mutableStateOf(subscription.lastEpisode.toString())
+            mutableStateOf(EpisodeNumbers.format(subscription.lastEpisode))
         }
         AlertDialog(
             onDismissRequest = { pendingLast = null },
@@ -313,7 +314,7 @@ fun SubscriptionsScreen(
                     )
                     GlassTextField(
                         value = number,
-                        onValueChange = { number = it.filter(Char::isDigit) },
+                        onValueChange = { number = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
                         placeholder = "0",
                         leadingIcon = Icons.Rounded.Tag,
                         keyboardOptions = KeyboardOptions(
@@ -326,7 +327,7 @@ fun SubscriptionsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val value = number.toIntOrNull() ?: 0
+                        val value = EpisodeNumbers.parse(number) ?: 0.0
                         pendingLast = null
                         viewModel.setLastEpisode(subscription, value)
                     },
@@ -620,7 +621,7 @@ fun SubscriptionsScreen(
                     }
                     checkReport.upToDate.forEach { subscription ->
                         Text(
-                            text = "• ${subscription.name} — Ep ${subscription.lastEpisode}",
+                            text = "• ${subscription.name} — Ep ${EpisodeNumbers.format(subscription.lastEpisode)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted,
                         )
@@ -1001,10 +1002,11 @@ private fun intervalLabel(minutes: Int): String =
 private fun episodesLabel(episodes: List<Episode>): String {
     if (episodes.isEmpty()) return "Tidak ada episode"
     val numbers = episodes.map { it.number }.sorted()
-    val consecutive = numbers.zipWithNext().all { (first, second) -> second == first + 1 }
+    val consecutive = numbers.zipWithNext().all { (first, second) -> second == first + 1.0 }
     return when {
-        numbers.size == 1 -> "Ep ${numbers.first()}"
-        consecutive -> "Ep ${numbers.first()}–${numbers.last()} • ${numbers.size} episode"
-        else -> numbers.joinToString(", ") { "Ep $it" }
+        numbers.size == 1 -> "Ep ${EpisodeNumbers.format(numbers.first())}"
+        consecutive -> "Ep ${EpisodeNumbers.format(numbers.first())}–" +
+            "${EpisodeNumbers.format(numbers.last())} • ${numbers.size} episode"
+        else -> numbers.joinToString(", ") { "Ep ${EpisodeNumbers.format(it)}" }
     }
 }

@@ -1,5 +1,6 @@
 package app.samehadaku.dl.data.parser
 
+import app.samehadaku.dl.core.EpisodeNumbers
 import app.samehadaku.dl.core.KuramanimeUrls
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.domain.model.Episode
@@ -25,7 +26,7 @@ object KuramanimeEpisodeParser {
         RegexOption.IGNORE_CASE,
     )
     private val EPISODE_NUMBER = Regex(
-        """(?:episode|ep)\s*[-_]?\s*(\d+)""",
+        """(?:episode|ep)\s*[-_]?\s*(\d+(?:[.,]\d+)?)""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -38,7 +39,7 @@ object KuramanimeEpisodeParser {
 
     fun parse(html: String, pageUrl: String): List<Episode> {
         val document = Jsoup.parse(html, pageUrl)
-        val collected = linkedMapOf<String, Int?>()
+        val collected = linkedMapOf<String, Double?>()
 
         fun add(rawUrl: String?, text: String = "") {
             val trimmed = rawUrl?.trim().orEmpty()
@@ -83,10 +84,10 @@ object KuramanimeEpisodeParser {
         // that is already used, and one episode number is kept once even when the page
         // links it through two different URLs.
         val used = collected.values.filterNotNull().toMutableSet()
-        var next = 1
+        var next = 1.0
         val withNumbers = collected.map { (url, number) ->
             val resolved = number ?: run {
-                while (next in used) next++
+                while (next in used) next += 1.0
                 used += next
                 next
             }
@@ -168,10 +169,10 @@ object KuramanimeEpisodeParser {
         .replace(Regex("""\s+"""), " ")
         .trim()
 
-    private fun numberFromText(text: String): Int? =
-        Regex("""\b(?:episode|ep)\s*[-_.]?\s*(\d+)\b""", RegexOption.IGNORE_CASE)
+    private fun numberFromText(text: String): Double? =
+        Regex("""\b(?:episode|ep)\s*[-_.]?\s*(\d+(?:[.,]\d+)?)\b""", RegexOption.IGNORE_CASE)
             .find(text)
             ?.groupValues
             ?.get(1)
-            ?.toIntOrNull()
+            ?.let(EpisodeNumbers::parse)
 }

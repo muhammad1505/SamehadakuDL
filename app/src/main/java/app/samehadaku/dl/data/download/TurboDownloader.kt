@@ -10,7 +10,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -61,14 +60,29 @@ private fun splitEvenly(totalBytes: Long, count: Int): List<Segment> {
     return segments
 }
 
+/** Size and validators returned by a one-byte range probe. */
+data class TurboProbe(
+    val totalBytes: Long,
+    val etag: String?,
+    val lastModified: String?,
+)
+
+sealed interface TurboResult {
+    data object Done : TurboResult
+    /** The server cannot serve ranges (or the file changed); discard the part. */
+    data object Unsupported : TurboResult
+    /** Network stopped mid-transfer; the part and segment progress stay for resume. */
+    data class Interrupted(val reason: String) : TurboResult
+}
+
 /**
  * Downloads one file over several byte ranges at once.
  *
  * A single TCP connection rarely saturates a modern mobile link, so a large episode
  * is fetched as up to [MAX_TURBO_CONNECTIONS] parallel ranges and written into the
- * same `.part` file at fixed offsets. Everything here is best-effort: when the host
- * ignores `Range`, answers with another code, or any segment fails, the caller falls
- * back to the ordinary single-connection download instead of surfacing an error.
+ * same `.part` file at fixed offsets. Segment progress is stored in the sidecar
+ * metadata; a paused or killed download resumes only the missing bytes instead of
+ * trusting the preallocated file length.
  */
 @Singleton
 class TurboDownloader @Inject constructor(
@@ -76,65 +90,127 @@ class TurboDownloader @Inject constructor(
 ) {
 
     /** Total size when the host honours byte ranges, otherwise null. */
-    suspend fun probe(url: String, headers: Map<String, String>): Long? =
+    suspend fun probe(url: String, headers: Map<String, String>): TurboProbe? =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()
                 .url(url)
                 .apply { headers.forEach { (name, value) -> header(name, value) } }
                 .header("Range", "bytes=0-0")
                 .build()
+            val call = clients.downloadClient.newCall(request)
+            val watcher = cancelCallOnCancellation(call)
             try {
-                clients.downloadClient.newCall(request).execute().use { response ->
+                call.execute().use { response ->
                     if (response.code != 206) {
                         Timber.i("Turbo dilewati: HTTP %d untuk %s", response.code, url)
                         return@withContext null
                     }
-                    val contentRange = response.header("Content-Range").orEmpty()
-                    CONTENT_RANGE.find(contentRange)
-                        ?.groupValues
-                        ?.getOrNull(1)
-                        ?.toLongOrNull()
-                        ?.takeIf { total -> total > 0L }
+                    val range = parseContentRange(response.header("Content-Range"))
+                    val total = range?.takeIf { it.start == 0L }
+                        ?.totalBytes
+                        ?.takeIf { it > 0L }
+                    if (total == null) {
+                        Timber.i("Turbo dilewati: Content-Range tidak valid untuk %s", url)
+                        return@withContext null
+                    }
+                    TurboProbe(
+                        totalBytes = total,
+                        etag = response.header("ETag"),
+                        lastModified = response.header("Last-Modified"),
+                    )
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
                 Timber.w(error, "Probe turbo gagal untuk %s", url)
                 null
+            } finally {
+                watcher.cancel()
             }
         }
 
     /**
-     * Fetches [totalBytes] of [url] into [partFile] over [connections] ranges.
-     *
-     * Returns false and removes the partial file when the host or the network cannot
-     * finish the job, so the caller can retry with one connection.
+     * Fetches the remaining ranges of [meta] into [partFile]. Progress is persisted
+     * to the sidecar as segments advance, so the same call after pause/resume skips
+     * finished ranges and never exposes a preallocated but empty file as complete.
      */
     suspend fun download(
         url: String,
         headers: Map<String, String>,
         partFile: File,
-        totalBytes: Long,
+        meta: PartialDownloadMeta,
         connections: Int,
         host: Host,
         fileName: String,
         listener: DownloadProgressListener,
-    ): Boolean = withContext(Dispatchers.IO) {
-        val segments = planSegments(totalBytes, connections)
-        if (segments.size <= 1) return@withContext false
+    ): TurboResult = withContext(Dispatchers.IO) {
+        val totalBytes = meta.totalBytes
+        // A preallocated `.part` can end up shorter than the file after a kill or a
+        // filesystem hiccup. Segment progress recorded before that cannot be trusted:
+        // extending the file would leave holes that look like finished ranges.
+        val hasRecordedProgress = meta.segments.any { it.written > 0L }
+        val fileIntact = if (!hasRecordedProgress) {
+            true
+        } else {
+            partFile.isFile && partFile.length() >= totalBytes
+        }
+        val segments = if (fileIntact &&
+            PartialDownloads.segmentsCover(meta.segments, totalBytes) &&
+            meta.segments.size > 1
+        ) {
+            meta.segments
+        } else {
+            planSegments(totalBytes, connections)
+                .map { PartialSegment(it.start, it.endInclusive, 0L) }
+        }
+        if (segments.size <= 1) return@withContext TurboResult.Unsupported
 
         partFile.parentFile?.mkdirs()
-        partFile.delete()
-        RandomAccessFile(partFile, "rw").use { file -> file.setLength(totalBytes) }
+        try {
+            RandomAccessFile(partFile, "rw").use { file ->
+                if (file.length() != totalBytes) file.setLength(totalBytes)
+            }
+        } catch (error: Exception) {
+            Timber.w(error, "Tidak dapat menyiapkan file turbo %s", fileName)
+            return@withContext TurboResult.Unsupported
+        }
 
-        val downloaded = AtomicLong(0L)
+        val lock = Any()
+        val progress = LongArray(segments.size) { segments[it].written.coerceIn(0L, segments[it].length) }
+
+        fun snapshot(): PartialDownloadMeta = synchronized(lock) {
+            PartialDownloadMeta(
+                sourceId = meta.sourceId,
+                totalBytes = totalBytes,
+                encrypted = false,
+                turbo = true,
+                etag = meta.etag,
+                lastModified = meta.lastModified,
+                segments = segments.mapIndexed { index, segment ->
+                    segment.copy(written = progress[index].coerceIn(0L, segment.length))
+                },
+            )
+        }
+
+        fun persist() {
+            synchronized(lock) {
+                PartialDownloads.save(partFile, snapshot())
+            }
+        }
+
+        persist()
+        val downloaded = AtomicLong(progress.sum())
+        var unsupported = false
+        var interruptedReason: String? = null
+
         try {
             coroutineScope {
                 val reporter = launch {
-                    var lastBytes = 0L
+                    var lastBytes = downloaded.get()
                     var lastAt = System.currentTimeMillis()
                     while (isActive) {
                         delay(PROGRESS_INTERVAL_MS)
+                        persist()
                         val current = downloaded.get()
                         val now = System.currentTimeMillis()
                         val elapsed = (now - lastAt).coerceAtLeast(1L)
@@ -147,9 +223,19 @@ class TurboDownloader @Inject constructor(
                     }
                 }
                 try {
-                    segments.map { segment ->
+                    segments.mapIndexed { index, segment ->
                         async {
-                            fetchSegment(url, headers, partFile, segment) { bytes ->
+                            fetchSegment(
+                                url = url,
+                                headers = headers,
+                                partFile = partFile,
+                                segment = segment,
+                                progress = progress,
+                                lock = lock,
+                                index = index,
+                                totalBytes = totalBytes,
+                                meta = meta,
+                            ) { bytes ->
                                 downloaded.addAndGet(bytes)
                             }
                         }
@@ -159,49 +245,102 @@ class TurboDownloader @Inject constructor(
                 }
             }
         } catch (cancellation: CancellationException) {
-            partFile.delete()
             throw cancellation
+        } catch (unsupportedError: RangeUnsupportedException) {
+            Timber.i(
+                "Unduhan turbo tidak didukung untuk %s: %s",
+                fileName,
+                unsupportedError.message,
+            )
+            unsupported = true
+        } catch (changed: SourceChangedException) {
+            Timber.i("Sumber turbo berubah untuk %s: %s", fileName, changed.message)
+            unsupported = true
         } catch (error: Exception) {
-            Timber.w(error, "Unduhan turbo gagal, memakai satu koneksi untuk %s", fileName)
-            partFile.delete()
-            return@withContext false
+            Timber.w(error, "Unduhan turbo terputus untuk %s", fileName)
+            interruptedReason = error.message ?: "koneksi terputus"
+        } finally {
+            persist()
         }
 
-        if (partFile.length() != totalBytes) {
-            partFile.delete()
-            return@withContext false
+        if (unsupported) return@withContext TurboResult.Unsupported
+        val complete = synchronized(lock) {
+            segments.indices.all { index -> progress[index] >= segments[index].length }
+        }
+        if (!complete) {
+            return@withContext TurboResult.Interrupted(
+                interruptedReason ?: "Unduhan turbo belum selesai",
+            )
+        }
+        runCatching {
+            RandomAccessFile(partFile, "rw").use { it.fd.sync() }
         }
         listener.onProgress(DownloadProgress(totalBytes, totalBytes, 0L, host, fileName))
-        true
+        return@withContext TurboResult.Done
     }
 
     private suspend fun fetchSegment(
         url: String,
         headers: Map<String, String>,
         partFile: File,
-        segment: Segment,
+        segment: PartialSegment,
+        progress: LongArray,
+        lock: Any,
+        index: Int,
+        totalBytes: Long,
+        meta: PartialDownloadMeta,
         onBytes: (Long) -> Unit,
     ) {
-        var written = 0L
+        var written = synchronized(lock) { progress[index] }
+            .coerceIn(0L, segment.length)
+        var failures = 0
         var lastError: Exception? = null
-        for (attempt in 1..SEGMENT_ATTEMPTS) {
+
+        while (written < segment.length) {
             val start = segment.start + written
-            if (start > segment.endInclusive) return
             val request = Request.Builder()
                 .url(url)
                 .apply { headers.forEach { (name, value) -> header(name, value) } }
                 .header("Range", "bytes=$start-${segment.endInclusive}")
                 .build()
             val call = clients.downloadClient.newCall(request)
-            val cancellationHandle = currentCoroutineContext()[Job]?.invokeOnCompletion {
-                call.cancel()
-            }
+            val watcher = cancelCallOnCancellation(call)
             try {
                 call.execute().use { response ->
                     if (response.code != 206) {
-                        throw IOException("Host menolak rentang byte (HTTP ${response.code})")
+                        if (response.code == 200 || response.code == 416 ||
+                            response.code == 404 || response.code == 410 ||
+                            response.code == 451
+                        ) {
+                            throw RangeUnsupportedException(
+                                "Host menolak rentang byte (HTTP ${response.code})",
+                            )
+                        }
+                        throw IOException("HTTP ${response.code}")
+                    }
+                    val range = parseContentRange(response.header("Content-Range"))
+                        ?: throw SourceChangedException("Content-Range tidak valid")
+                    if (range.start != start) {
+                        throw SourceChangedException("Rentang byte tidak cocok")
+                    }
+                    if (range.totalBytes == null || range.totalBytes != totalBytes) {
+                        throw SourceChangedException("Ukuran file di server berubah")
+                    }
+                    if (range.endInclusive > segment.endInclusive ||
+                        range.endInclusive < range.start
+                    ) {
+                        throw SourceChangedException("Rentang byte di luar segmen")
+                    }
+                    if (!meta.validatorsMatch(
+                            response.header("ETag"),
+                            response.header("Last-Modified"),
+                        )
+                    ) {
+                        throw SourceChangedException("File di server berubah")
                     }
                     val body = response.body ?: throw IOException("Respons kosong dari host")
+                    val expectedBytes = range.endInclusive - range.start + 1L
+                    var received = 0L
                     body.byteStream().use { input ->
                         RandomAccessFile(partFile, "rw").use { file ->
                             file.seek(start)
@@ -210,36 +349,64 @@ class TurboDownloader @Inject constructor(
                                 currentCoroutineContext().ensureActive()
                                 val read = input.read(buffer)
                                 if (read == -1) break
+                                if (written + read > segment.length) {
+                                    throw SourceChangedException("Data melebihi rentang byte")
+                                }
                                 file.write(buffer, 0, read)
                                 written += read
+                                received += read
+                                synchronized(lock) { progress[index] = written }
                                 onBytes(read.toLong())
+                            }
+                            if (written >= segment.length) {
+                                runCatching { file.fd.sync() }
                             }
                         }
                     }
+                    if (received != expectedBytes) {
+                        throw IOException("Segmen terputus sebelum selesai")
+                    }
                 }
                 if (written >= segment.length) return
-                throw IOException("Segmen berhenti sebelum selesai")
+                // A valid 206 that covered fewer bytes than requested still made
+                // progress; ask for the rest right away without spending a retry.
+                failures = 0
             } catch (cancellation: CancellationException) {
                 throw cancellation
+            } catch (unsupported: RangeUnsupportedException) {
+                throw unsupported
+            } catch (changed: SourceChangedException) {
+                throw changed
             } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
                 lastError = error
+                failures++
                 Timber.w(
                     error,
                     "Segmen %d-%d gagal pada percobaan %d",
                     segment.start,
                     segment.endInclusive,
-                    attempt,
+                    failures,
                 )
+                if (failures >= SEGMENT_ATTEMPTS) {
+                    throw IOException(
+                        lastError?.message ?: "Segmen tidak dapat diunduh",
+                        lastError,
+                    )
+                }
+                delay(RETRY_DELAY_MS)
             } finally {
-                cancellationHandle?.dispose()
+                watcher.cancel()
             }
         }
-        throw IOException(lastError?.message ?: "Segmen tidak dapat diunduh")
     }
 
+    private class RangeUnsupportedException(message: String) : Exception(message)
+    private class SourceChangedException(message: String) : Exception(message)
+
     private companion object {
-        val CONTENT_RANGE = Regex("""/(\d{1,18})""")
-        const val SEGMENT_ATTEMPTS = 2
+        const val SEGMENT_ATTEMPTS = 3
+        const val RETRY_DELAY_MS = 400L
         const val BUFFER_SIZE = 64 * 1024
         const val PROGRESS_INTERVAL_MS = 500L
     }

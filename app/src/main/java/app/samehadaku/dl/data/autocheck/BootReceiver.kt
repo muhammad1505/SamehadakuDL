@@ -3,7 +3,9 @@ package app.samehadaku.dl.data.autocheck
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import app.samehadaku.dl.data.download.DownloadQueue
+import app.samehadaku.dl.data.download.DownloadResumeNotifier
 import app.samehadaku.dl.data.download.DownloadService
 import app.samehadaku.dl.data.smartstorage.SmartStorageScheduler
 import app.samehadaku.dl.data.update.UpdateCheckScheduler
@@ -54,9 +56,23 @@ class BootReceiver : BroadcastReceiver() {
                 runCatching { autoCheckScheduler.runNowIfDue() }
                 val pendingDownloads = runCatching { downloadQueue.restoredTasks() }
                     .getOrDefault(emptyList())
-                    .any { task -> task.state.isActive }
-                if (pendingDownloads) {
-                    runCatching { DownloadService.start(appContext) }
+                    .count { task -> task.state.isActive }
+                if (pendingDownloads > 0) {
+                    if (Build.VERSION.SDK_INT >= 35) {
+                        // Android 15+ forbids starting a dataSync foreground service
+                        // directly from BOOT_COMPLETED. Keep the tasks queued (the
+                        // queue does not run without the service) and prompt the user;
+                        // tapping opens the app in the foreground where starting the
+                        // service is allowed and resumes from the saved partial file.
+                        DownloadResumeNotifier.notifyPending(appContext, pendingDownloads)
+                    } else {
+                        try {
+                            DownloadService.start(appContext)
+                        } catch (error: Exception) {
+                            Timber.w(error, "Gagal memulai unduhan setelah boot")
+                            DownloadResumeNotifier.notifyPending(appContext, pendingDownloads)
+                        }
+                    }
                 }
             } finally {
                 pending.finish()

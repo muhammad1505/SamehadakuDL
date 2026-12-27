@@ -1,5 +1,7 @@
 package app.samehadaku.dl.core
 
+import kotlin.math.floor
+
 /**
  * Pure rules for the optional automatic unsubscribe of a finished anime.
  *
@@ -24,21 +26,22 @@ object SubscriptionPolicy {
         siteTotal: String?,
         aniListTotal: Int?,
         seriesFinished: Boolean,
-        availableEpisodeNumbers: Iterable<Int>,
+        availableEpisodeNumbers: Iterable<Double>,
     ): Int {
         parseTotalEpisodes(siteTotal).takeIf { it > 0 }?.let { return it }
         normalizeTotalEpisodes(aniListTotal ?: 0).takeIf { it > 0 }?.let { return it }
         if (!seriesFinished) return 0
         return availableEpisodeNumbers.asSequence()
-            .filter { it > 0 }
+            .filter { it > 0.0 && it.isFinite() }
             .maxOrNull()
+            ?.let { floor(it).toInt() }
             ?.let(::normalizeTotalEpisodes)
             ?: 0
     }
 
     /** Counts the distinct numbered episodes the source currently lists. */
-    fun availableEpisodeCount(episodeNumbers: Iterable<Int>): Int = episodeNumbers.asSequence()
-        .filter { it > 0 }
+    fun availableEpisodeCount(episodeNumbers: Iterable<Double>): Int = episodeNumbers.asSequence()
+        .filter { it > 0.0 && it.isFinite() }
         .distinct()
         .count()
         .let(::normalizeTotalEpisodes)
@@ -67,34 +70,38 @@ object SubscriptionPolicy {
 
     /**
      * Old records only kept the highest downloaded episode, which was understood as
-     * every episode through that number. New records keep exact completed numbers.
+     * every episode through that number. New records keep exact completed numbers,
+     * including fractional specials such as `12.5`.
      */
-    fun normalizeDownloadedEpisodes(episodes: Iterable<Int>?, lastEpisode: Int): Set<Int> {
-        if (episodes == null) return episodeRange(lastEpisode)
-        return episodes.filter { it in 1..MAX_TRACKED_EPISODE }.toSet()
+    fun normalizeDownloadedEpisodes(episodes: Iterable<Double>?, lastEpisode: Double): Set<Double> {
+        if (episodes == null) return EpisodeNumbers.through(lastEpisode)
+        return episodes
+            .filter { it.isFinite() && it >= 1.0 && it <= EpisodeNumbers.MAX_TRACKED }
+            .toSet()
     }
 
-    fun hasAllEpisodes(totalEpisodes: Int, downloadedEpisodes: Set<Int>): Boolean {
+    fun hasAllEpisodes(totalEpisodes: Int, downloadedEpisodes: Set<Double>): Boolean {
         val total = normalizeTotalEpisodes(totalEpisodes)
         if (total <= 0) return false
-        return (1..total).all { it in downloadedEpisodes }
+        return (1..total).all { it.toDouble() in downloadedEpisodes }
     }
 
     fun isFinished(
         totalEpisodes: Int,
-        lastEpisode: Int,
+        lastEpisode: Double,
         remainingFiles: Int,
     ): Boolean {
         val total = normalizeTotalEpisodes(totalEpisodes)
         if (total <= 0) return false
-        if (lastEpisode < total) return false
+        if (!lastEpisode.isFinite() || lastEpisode < total.toDouble()) return false
         return remainingFiles <= 0
     }
 
-    /** Short label used in the subscription list, e.g. `Ep 7/12`. */
-    fun progressLabel(lastEpisode: Int, totalEpisodes: Int): String {
+    /** Short label used in the subscription list, e.g. `Ep 7/12` or `Ep 12.5/12`. */
+    fun progressLabel(lastEpisode: Double, totalEpisodes: Int): String {
         val total = normalizeTotalEpisodes(totalEpisodes)
-        return if (total <= 0) "Ep $lastEpisode" else "Ep $lastEpisode/$total"
+        val label = EpisodeNumbers.format(lastEpisode)
+        return if (total <= 0) "Ep $label" else "Ep $label/$total"
     }
 
     private val TOTAL_EPISODES = Regex("\\b(\\d{1,4})\\b")
@@ -102,9 +109,4 @@ object SubscriptionPolicy {
         "\\b(?:belum|tidak|bukan|not|never|incomplete|unfinished)\\b",
     )
     private val COMPLETION = Regex("\\b(?:tamat|selesai|complete|completed|finished|ended)\\b")
-
-    private fun episodeRange(lastEpisode: Int): Set<Int> =
-        (1..lastEpisode.coerceIn(0, MAX_TRACKED_EPISODE)).toSet()
-
-    private const val MAX_TRACKED_EPISODE = 5000
 }

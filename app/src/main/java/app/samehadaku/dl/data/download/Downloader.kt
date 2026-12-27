@@ -24,13 +24,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import okhttp3.Response
 import timber.log.Timber
+import app.samehadaku.dl.core.EpisodeNumbers
 
 data class DownloadProgress(
     val bytesDone: Long,
@@ -127,6 +128,7 @@ class Downloader @Inject constructor(
                 listOf("Folder sementara tidak dapat dibuat"),
             )
         }
+        val partFile = File(downloadDir, partFileName(task.id))
 
         val reasons = mutableListOf<String>()
 
@@ -168,7 +170,7 @@ class Downloader @Inject constructor(
                         fileName = fileName,
                         animeSlug = task.animeSlug,
                         listener = listener,
-                        downloadDir = downloadDir,
+                        partFile = partFile,
                     )
                 ) {
                     is SingleOutcome.Success -> {
@@ -193,6 +195,13 @@ class Downloader @Inject constructor(
                         reasons += "${target.host.label}: ${result.reason}"
                         continue
                     }
+                    is SingleOutcome.Resumable -> {
+                        Timber.w("Host %s interrupted: %s", target.host.label, result.reason)
+                        reasons += "${target.host.label}: ${result.reason}"
+                        // Keep the verified `.part` for this host: moving to another
+                        // mirror would discard the bytes already downloaded.
+                        return@withContext DownloadOutcome.Failed(reasons.distinct())
+                    }
                     is SingleOutcome.LocalFailure -> {
                         reasons += "${target.host.label}: ${result.reason}"
                         return@withContext DownloadOutcome.Failed(reasons.toList())
@@ -204,6 +213,29 @@ class Downloader @Inject constructor(
         DownloadOutcome.Failed(reasons.toList())
     }
 
+    /** Deletes the resumable cache files of one task, e.g. after an explicit cancel. */
+    fun discardPartial(taskId: String) {
+        val dir = File(context.cacheDir, "downloads")
+        PartialDownloads.delete(File(dir, partFileName(taskId)))
+    }
+
+    /** Removes partial files no queued, paused or failed task can resume. */
+    fun cleanupOrphanPartials(keepTaskIds: Set<String>) {
+        val dir = File(context.cacheDir, "downloads")
+        val files = dir.listFiles() ?: return
+        val keepNames = keepTaskIds.mapTo(HashSet()) { partFileName(it) }
+        for (file in files) {
+            if (!file.name.contains(".part")) continue
+            val partName = when {
+                file.name.endsWith(".part") -> file.name
+                ".part." in file.name -> file.name.substringBefore(".part.") + ".part"
+                else -> file.name
+            }
+            if (partName in keepNames) continue
+            runCatching { file.delete() }
+        }
+    }
+
     private suspend fun downloadSingle(
         host: Host,
         directUrl: String,
@@ -212,50 +244,103 @@ class Downloader @Inject constructor(
         fileName: String,
         animeSlug: String,
         listener: DownloadProgressListener,
-        downloadDir: File,
+        partFile: File,
     ): SingleOutcome {
-        val partFile = File(downloadDir, "$fileName.part")
+        val sourceId = PartialDownloads.sourceId(host, directUrl)
+        var meta = PartialDownloads.load(partFile)
 
-        // Encrypted hosts always start over: the CTR counter has to begin at zero, so a
-        // .part written by an earlier attempt cannot be resumed safely.
-        if (aesCtr != null && partFile.exists()) partFile.delete()
+        if (aesCtr != null) {
+            PartialDownloads.delete(partFile)
+            meta = null
+        } else if (partFile.exists()) {
+            if (meta == null || meta.encrypted || meta.sourceId != sourceId ||
+                meta.totalBytes <= 0L
+            ) {
+                // Legacy or unverifiable partial: discard instead of risking holes.
+                PartialDownloads.delete(partFile)
+                meta = null
+            }
+        } else if (meta != null) {
+            PartialDownloads.delete(partFile)
+            meta = null
+        }
 
-        // A large episode over one TCP connection leaves most of the link idle.
-        // Turbo pulls it over several byte ranges; anything the host cannot serve
-        // that way falls straight through to the ordinary path below.
-        if (aesCtr == null && !partFile.exists() &&
-            runCatching { settings.currentTurboDownloads() }.getOrDefault(true)
-        ) {
-            val totalBytes = turbo.probe(directUrl, headers)
-            if (totalBytes != null && totalBytes >= MIN_TURBO_TOTAL_BYTES) {
-                if (storageWriter.existsWithSize(animeSlug, fileName, totalBytes)) {
-                    partFile.delete()
-                    return SingleOutcome.Success(alreadyExisted = true)
-                }
-                Timber.i(
-                    "Turbo: %s over %d connections (%.1f MB)",
-                    fileName,
-                    TURBO_CONNECTIONS,
-                    totalBytes / 1024.0 / 1024.0,
-                )
-                val completed = turbo.download(
+        val turboEnabled = runCatching { settings.currentTurboDownloads() }.getOrDefault(true)
+
+        if (aesCtr == null && meta != null && meta.turbo) {
+            if (!turboEnabled) {
+                PartialDownloads.delete(partFile)
+                meta = null
+            } else {
+                val resumed = turbo.download(
                     url = directUrl,
                     headers = headers,
                     partFile = partFile,
-                    totalBytes = totalBytes,
+                    meta = meta,
                     connections = TURBO_CONNECTIONS,
                     host = host,
                     fileName = fileName,
                     listener = listener,
                 )
-                if (completed) {
-                    val saved = storageWriter.save(partFile, animeSlug, fileName)
-                    if (!saved) {
-                        partFile.delete()
-                        return SingleOutcome.LocalFailure("Gagal menyimpan file ke folder tujuan")
+                when (resumed) {
+                    TurboResult.Done -> return saveCompleted(partFile, animeSlug, fileName)
+                    is TurboResult.Interrupted -> return SingleOutcome.Resumable(
+                        "Koneksi ke host gagal: ${resumed.reason}",
+                    )
+                    TurboResult.Unsupported -> {
+                        PartialDownloads.delete(partFile)
+                        meta = null
                     }
-                    partFile.delete()
-                    return SingleOutcome.Success(alreadyExisted = false)
+                }
+            }
+        } else if (aesCtr == null && meta == null && !partFile.exists() && turboEnabled) {
+            val probe = turbo.probe(directUrl, headers)
+            if (probe != null && probe.totalBytes >= MIN_TURBO_TOTAL_BYTES) {
+                if (storageWriter.existsWithSize(animeSlug, fileName, probe.totalBytes)) {
+                    PartialDownloads.delete(partFile)
+                    return SingleOutcome.Success(alreadyExisted = true)
+                }
+                val freshMeta = PartialDownloadMeta(
+                    sourceId = sourceId,
+                    totalBytes = probe.totalBytes,
+                    encrypted = false,
+                    turbo = true,
+                    etag = probe.etag.orEmpty(),
+                    lastModified = probe.lastModified.orEmpty(),
+                    segments = planSegments(probe.totalBytes, TURBO_CONNECTIONS)
+                        .map { PartialSegment(it.start, it.endInclusive, 0L) },
+                )
+                if (freshMeta.segments.size > 1) {
+                    PartialDownloads.save(partFile, freshMeta)
+                    Timber.i(
+                        "Turbo: %s over %d connections (%.1f MB)",
+                        fileName,
+                        freshMeta.segments.size,
+                        probe.totalBytes / 1024.0 / 1024.0,
+                    )
+                    when (
+                        val result = turbo.download(
+                            url = directUrl,
+                            headers = headers,
+                            partFile = partFile,
+                            meta = freshMeta,
+                            connections = TURBO_CONNECTIONS,
+                            host = host,
+                            fileName = fileName,
+                            listener = listener,
+                        )
+                    ) {
+                        TurboResult.Done -> return saveCompleted(partFile, animeSlug, fileName)
+                        is TurboResult.Interrupted -> return SingleOutcome.Resumable(
+                            "Koneksi ke host gagal: ${result.reason}",
+                        )
+                        TurboResult.Unsupported -> {
+                            PartialDownloads.delete(partFile)
+                            meta = null
+                        }
+                    }
+                } else {
+                    PartialDownloads.delete(partFile)
                 }
             }
         }
@@ -264,8 +349,24 @@ class Downloader @Inject constructor(
 
         while (attempt < MAX_ATTEMPTS) {
             attempt++
-            if (aesCtr != null && partFile.exists()) partFile.delete()
-            val resumeFrom = if (aesCtr == null && partFile.exists()) partFile.length() else 0L
+            if (aesCtr != null) PartialDownloads.delete(partFile)
+            var currentMeta = PartialDownloads.load(partFile)
+            val resumable = aesCtr == null && partFile.isFile && currentMeta != null &&
+                !currentMeta.encrypted && !currentMeta.turbo &&
+                currentMeta.sourceId == sourceId && currentMeta.totalBytes > 0L
+            if (partFile.exists() && !resumable) {
+                PartialDownloads.delete(partFile)
+                currentMeta = null
+            }
+            var resumeFrom = if (resumable) partFile.length() else 0L
+            if (resumable && resumeFrom > currentMeta!!.totalBytes) {
+                PartialDownloads.delete(partFile)
+                currentMeta = null
+                resumeFrom = 0L
+            }
+            if (currentMeta != null && resumable && resumeFrom == currentMeta.totalBytes) {
+                return saveCompleted(partFile, animeSlug, fileName)
+            }
             val request = Request.Builder()
                 .url(directUrl)
                 .apply {
@@ -274,9 +375,7 @@ class Downloader @Inject constructor(
                 }
                 .build()
             val call = clients.downloadClient.newCall(request)
-            val cancellationHandle = currentCoroutineContext()[Job]?.invokeOnCompletion {
-                call.cancel()
-            }
+            val watcher = cancelCallOnCancellation(call)
 
             var responseOutcome: ResponseOutcome? = null
             try {
@@ -289,6 +388,8 @@ class Downloader @Inject constructor(
                         host = host,
                         listener = listener,
                         resumeFrom = resumeFrom,
+                        resumeMeta = currentMeta,
+                        sourceId = sourceId,
                         aesCtr = aesCtr,
                     )
                 }
@@ -296,20 +397,29 @@ class Downloader @Inject constructor(
                 throw cancellation
             } catch (error: IOException) {
                 currentCoroutineContext().ensureActive()
-                if (attempt >= MAX_ATTEMPTS) {
-                    partFile.delete()
-                    return SingleOutcome.HostFailure(
-                        "Koneksi ke host gagal: ${error.message ?: "tidak diketahui"}",
-                    )
+                Timber.w(
+                    error,
+                    "Koneksi terputus saat mengunduh %s (percobaan %d)",
+                    fileName,
+                    attempt,
+                )
+                if (attempt < MAX_ATTEMPTS) {
+                    delay(RETRY_DELAY_MS * attempt)
+                    continue
                 }
+                val reason = "Koneksi ke host gagal: ${error.message ?: "tidak diketahui"}"
+                if (aesCtr == null && partFile.isFile && partFile.length() > 0L) {
+                    return SingleOutcome.Resumable(reason)
+                }
+                return SingleOutcome.HostFailure(reason)
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                partFile.delete()
+                PartialDownloads.delete(partFile)
                 return SingleOutcome.HostFailure(
                     "Gagal mengunduh dari host: ${error.message ?: "kesalahan tidak diketahui"}",
                 )
             } finally {
-                cancellationHandle?.dispose()
+                watcher.cancel()
             }
 
             when (val outcome = responseOutcome) {
@@ -319,8 +429,21 @@ class Downloader @Inject constructor(
             }
         }
 
-        partFile.delete()
         return SingleOutcome.HostFailure("Unduhan gagal setelah beberapa percobaan")
+    }
+
+    private suspend fun saveCompleted(
+        partFile: File,
+        animeSlug: String,
+        fileName: String,
+    ): SingleOutcome {
+        val saved = storageWriter.save(partFile, animeSlug, fileName)
+        if (!saved) {
+            // Keep the verified part so a retry does not download the episode again.
+            return SingleOutcome.LocalFailure("Gagal menyimpan file ke folder tujuan")
+        }
+        PartialDownloads.delete(partFile)
+        return SingleOutcome.Success(alreadyExisted = false)
     }
 
     private suspend fun handleResponse(
@@ -331,15 +454,25 @@ class Downloader @Inject constructor(
         host: Host,
         listener: DownloadProgressListener,
         resumeFrom: Long,
+        resumeMeta: PartialDownloadMeta?,
+        sourceId: String,
         aesCtr: AesCtrKey?,
     ): ResponseOutcome {
         if (response.code == 416 && resumeFrom > 0L) {
-            partFile.delete()
+            val total = response.header("Content-Range")
+                ?.substringAfter("*/", "")
+                ?.toLongOrNull()
+            if (total != null && partFile.length() == total) {
+                return ResponseOutcome.Complete(saveCompleted(partFile, animeSlug, fileName))
+            }
+            PartialDownloads.delete(partFile)
             return ResponseOutcome.Retry
         }
 
         if (!response.isSuccessful) {
-            partFile.delete()
+            if (response.code == 404 || response.code == 410 || response.code == 451) {
+                PartialDownloads.delete(partFile)
+            }
             return ResponseOutcome.Complete(
                 SingleOutcome.HostFailure(httpReason(response.code)),
             )
@@ -347,7 +480,7 @@ class Downloader @Inject constructor(
 
         val contentType = response.header("Content-Type").orEmpty().lowercase()
         if ("text/html" in contentType) {
-            partFile.delete()
+            PartialDownloads.delete(partFile)
             return ResponseOutcome.Complete(
                 SingleOutcome.HostFailure("Host mengirim halaman web, bukan file"),
             )
@@ -355,29 +488,75 @@ class Downloader @Inject constructor(
 
         val body = response.body
         if (body == null) {
-            partFile.delete()
             return ResponseOutcome.Complete(
                 SingleOutcome.HostFailure("Respons kosong dari host"),
             )
         }
 
-        val partial = response.code == 206
+        val partial = response.code == 206 && aesCtr == null
+        val range = if (partial) parseContentRange(response.header("Content-Range")) else null
+        if (partial) {
+            if (range == null || range.start != resumeFrom) {
+                PartialDownloads.delete(partFile)
+                return ResponseOutcome.Retry
+            }
+            val expectedTotal = resumeMeta?.totalBytes
+            if (range.totalBytes == null ||
+                (expectedTotal != null && range.totalBytes != expectedTotal)
+            ) {
+                PartialDownloads.delete(partFile)
+                return ResponseOutcome.Retry
+            }
+            if (resumeMeta != null && !resumeMeta.validatorsMatch(
+                    response.header("ETag"),
+                    response.header("Last-Modified"),
+                )
+            ) {
+                PartialDownloads.delete(partFile)
+                return ResponseOutcome.Retry
+            }
+        }
+
         val contentLength = body.contentLength()
-        var totalBytes = if (partial && contentLength >= 0L) {
-            resumeFrom + contentLength
-        } else if (!partial && contentLength >= 0L) {
-            contentLength
-        } else {
-            0L
+        var totalBytes = when {
+            partial -> range!!.totalBytes!!
+            contentLength >= 0L -> contentLength
+            else -> 0L
+        }
+        if (partial) {
+            val expectedLength = range!!.endInclusive - range.start + 1L
+            if (contentLength >= 0L && contentLength != expectedLength) {
+                PartialDownloads.delete(partFile)
+                return ResponseOutcome.Retry
+            }
         }
 
         if (totalBytes > 0L && storageWriter.existsWithSize(animeSlug, fileName, totalBytes)) {
-            partFile.delete()
+            PartialDownloads.delete(partFile)
             return ResponseOutcome.Complete(SingleOutcome.Success(alreadyExisted = true))
         }
 
-        val startBytes = if (partial) resumeFrom else 0L
-        if (!partial) partFile.delete()
+        val append = partial && resumeFrom > 0L && resumeMeta != null && aesCtr == null
+        val startBytes = if (append) resumeFrom else 0L
+        if (!append) runCatching { partFile.delete() }
+
+        if (totalBytes > 0L) {
+            PartialDownloads.save(
+                partFile,
+                PartialDownloadMeta(
+                    sourceId = sourceId,
+                    totalBytes = totalBytes,
+                    encrypted = aesCtr != null,
+                    turbo = false,
+                    etag = response.header("ETag")?.takeIf { it.isNotBlank() }
+                        ?: resumeMeta?.etag.orEmpty(),
+                    lastModified = response.header("Last-Modified")?.takeIf { it.isNotBlank() }
+                        ?: resumeMeta?.lastModified.orEmpty(),
+                ),
+            )
+        } else {
+            runCatching { PartialDownloads.metaFile(partFile).delete() }
+        }
 
         listener.onProgress(
             DownloadProgress(
@@ -399,14 +578,14 @@ class Downloader @Inject constructor(
                     )
                 }
             } catch (error: Exception) {
-                partFile.delete()
+                PartialDownloads.delete(partFile)
                 return ResponseOutcome.Complete(
                     SingleOutcome.HostFailure("Gagal menyiapkan dekripsi MEGA"),
                 )
             }
         }
 
-        FileOutputStream(partFile, partial).use { output ->
+        FileOutputStream(partFile, append).use { output ->
             body.byteStream().use { input ->
                 val buffer = ByteArray(BUFFER_SIZE)
                 var written = startBytes
@@ -443,6 +622,7 @@ class Downloader @Inject constructor(
                     if (tail != null && tail.isNotEmpty()) output.write(tail)
                 }
                 output.flush()
+                runCatching { output.fd.sync() }
             }
         }
 
@@ -453,13 +633,13 @@ class Downloader @Inject constructor(
             return ResponseOutcome.Retry
         }
         if (totalBytes > 0L && finalSize > totalBytes) {
-            partFile.delete()
+            PartialDownloads.delete(partFile)
             return ResponseOutcome.Complete(
                 SingleOutcome.HostFailure("Ukuran file tidak cocok dengan server"),
             )
         }
         if (finalSize == 0L) {
-            partFile.delete()
+            PartialDownloads.delete(partFile)
             return ResponseOutcome.Complete(
                 SingleOutcome.HostFailure("Host mengirim file kosong"),
             )
@@ -469,16 +649,7 @@ class Downloader @Inject constructor(
             DownloadProgress(finalSize, totalBytes, 0L, host, fileName),
         )
 
-        val saved = storageWriter.save(partFile, animeSlug, fileName)
-        if (!saved) {
-            partFile.delete()
-            return ResponseOutcome.Complete(
-                SingleOutcome.LocalFailure("Gagal menyimpan file ke folder tujuan"),
-            )
-        }
-
-        partFile.delete()
-        return ResponseOutcome.Complete(SingleOutcome.Success(alreadyExisted = false))
+        return ResponseOutcome.Complete(saveCompleted(partFile, animeSlug, fileName))
     }
 
     /**
@@ -491,7 +662,7 @@ class Downloader @Inject constructor(
         val title = UrlUtils.fileNameSafe(
             Names.fromSlug(task.animeSlug.ifBlank { "anime" }),
         ).trim('.').ifBlank { "Anime" }
-        return "$title Episode ${task.episodeNumber}.$extension"
+        return "$title Episode ${EpisodeNumbers.format(task.episodeNumber)}.$extension"
     }
 
     private fun extensionFor(format: VideoFormat, directUrl: String): String {
@@ -503,6 +674,11 @@ class Downloader @Inject constructor(
             extension = "zip"
         }
         return extension
+    }
+
+    private fun partFileName(taskId: String): String {
+        val safe = UrlUtils.fileNameSafe(taskId).ifBlank { "download" }
+        return "task-$safe.part"
     }
 
     private fun httpReason(code: Int): String = when (code) {
@@ -520,11 +696,14 @@ class Downloader @Inject constructor(
     private sealed interface SingleOutcome {
         data class Success(val alreadyExisted: Boolean) : SingleOutcome
         data class HostFailure(val reason: String) : SingleOutcome
+        /** Network dropped mid-transfer; keep the `.part` instead of switching mirrors. */
+        data class Resumable(val reason: String) : SingleOutcome
         data class LocalFailure(val reason: String) : SingleOutcome
     }
 
     private companion object {
-        const val MAX_ATTEMPTS = 2
+        const val MAX_ATTEMPTS = 3
+        const val RETRY_DELAY_MS = 500L
         const val BUFFER_SIZE = 64 * 1024
         const val PROGRESS_INTERVAL_MS = 500L
     }

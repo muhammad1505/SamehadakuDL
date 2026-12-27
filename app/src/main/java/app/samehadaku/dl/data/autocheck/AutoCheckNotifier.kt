@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.samehadaku.dl.MainActivity
+import app.samehadaku.dl.core.EpisodeNumbers
 import app.samehadaku.dl.R
 import app.samehadaku.dl.data.notifications.NotificationRepository
 import app.samehadaku.dl.domain.model.AppNotificationKind
@@ -122,10 +123,10 @@ class AutoCheckNotifier @Inject constructor(
             val numbers = check.newEpisodes.map { it.number }.sorted()
             val label = when {
                 numbers.isEmpty() -> "tanpa episode baru"
-                numbers.size == 1 -> "Ep ${numbers.first()}"
-                numbers.zipWithNext().all { (first, second) -> second == first + 1 } ->
-                    "Ep ${numbers.first()}–${numbers.last()}"
-                else -> numbers.joinToString(", ") { "Ep $it" }
+                numbers.size == 1 -> "Ep ${EpisodeNumbers.format(numbers.first())}"
+                numbers.zipWithNext().all { (first, second) -> second == first + 1.0 } ->
+                    "Ep ${EpisodeNumbers.format(numbers.first())}–${EpisodeNumbers.format(numbers.last())}"
+                else -> numbers.joinToString(", ") { "Ep ${EpisodeNumbers.format(it)}" }
             }
             "${check.subscription.name}: $label"
         }

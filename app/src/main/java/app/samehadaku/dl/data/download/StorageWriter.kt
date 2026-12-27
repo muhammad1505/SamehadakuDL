@@ -28,6 +28,7 @@ import app.samehadaku.dl.data.smartstorage.SmartStorageRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -1218,27 +1219,56 @@ class StorageWriter @Inject constructor(
             ?: tree.createDirectory(animeSlug)
             ?: return false
 
-        val existing = directory.findFile(fileName)
-        if (existing != null) {
-            if (existing.isFile && existing.length() == partFile.length()) return true
-            if (!existing.delete()) return false
+        // Write the new file completely before touching the previous one. The old
+        // episode is only moved aside once the replacement is verified on disk.
+        // Keep the original extension on both names so providers that derive the
+        // extension from the MIME type do not append another one on rename.
+        val tempName = pendingName(fileName)
+        directory.findFile(tempName)?.delete()
+        val temp = directory.createFile(MimeTypes.forFile(fileName), tempName) ?: return false
+        val copied = try {
+            val output = context.contentResolver.openOutputStream(temp.uri)
+            if (output == null) {
+                false
+            } else {
+                output.use { out ->
+                    partFile.inputStream().use { input ->
+                        input.copyTo(out, BUFFER_SIZE)
+                    }
+                    out.flush()
+                }
+                temp.length() == partFile.length()
+            }
+        } catch (_: Exception) {
+            false
+        }
+        if (!copied) {
+            runCatching { temp.delete() }
+            return false
         }
 
-        val target = directory.createFile(MimeTypes.forFile(fileName), fileName) ?: return false
-        val output = context.contentResolver.openOutputStream(target.uri)
-            ?: run {
-                target.delete()
+        val existing = directory.findFile(fileName)
+        if (existing != null && !existing.isFile) {
+            runCatching { temp.delete() }
+            return false
+        }
+        val backup = backupName(fileName)
+        if (existing != null) {
+            directory.findFile(backup)?.delete()
+            if (!existing.renameTo(backup)) {
+                runCatching { temp.delete() }
                 return false
             }
-        val copied = output.use { out ->
-            partFile.inputStream().use { input ->
-                input.copyTo(out, BUFFER_SIZE)
-            }
-            true
         }
-        if (!copied || target.length() != partFile.length()) {
-            target.delete()
+        if (!temp.renameTo(fileName)) {
+            if (existing != null) {
+                directory.findFile(backup)?.renameTo(fileName)
+            }
+            runCatching { temp.delete() }
             return false
+        }
+        if (existing != null) {
+            runCatching { directory.findFile(backup)?.delete() }
         }
         return true
     }
@@ -1413,40 +1443,154 @@ class StorageWriter @Inject constructor(
         }
     }
 
-    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private data class MediaRow(
+        val id: Long,
+        val displayName: String?,
+    )
+
+    private fun pendingName(fileName: String): String = ".pending-$fileName"
+
+    private fun backupName(fileName: String): String = ".backup-$fileName"
+
+    private fun backupName(fileName: String, rowId: Long): String = ".backup-$rowId-$fileName"
+
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun saveToMediaStore(
         partFile: File,
         animeSlug: String,
         fileName: String,
     ): Boolean {
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$APP_FOLDER/$animeSlug/"
-        deleteMediaStoreEntry(fileName, mediaRelativePaths(animeSlug))
         val resolver = context.contentResolver
-
+        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$APP_FOLDER/$animeSlug/"
+        val tempName = ".pending-${System.nanoTime()}-$fileName"
         val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.DISPLAY_NAME, tempName)
             put(MediaStore.Downloads.MIME_TYPE, MimeTypes.forFile(fileName))
             put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
-
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        val newUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: return false
 
-        return try {
-            resolver.openOutputStream(uri)?.use { output ->
-                partFile.inputStream().use { input -> input.copyTo(output, BUFFER_SIZE) }
-            } ?: throw IOException("Tidak dapat membuka file tujuan")
-
-            val complete = ContentValues().apply {
-                put(MediaStore.Downloads.IS_PENDING, 0)
+        val copied = try {
+            var bytes = 0L
+            val output = resolver.openOutputStream(newUri)
+                ?: throw IOException("Tidak dapat membuka file tujuan")
+            output.use { out ->
+                partFile.inputStream().use { input ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        out.write(buffer, 0, read)
+                        bytes += read
+                    }
+                }
+                out.flush()
             }
-            resolver.update(uri, complete, null, null)
-            true
+            bytes == partFile.length()
         } catch (_: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
             false
         }
+        if (!copied) {
+            runCatching { resolver.delete(newUri, null, null) }
+            return false
+        }
+
+        val newId = runCatching { ContentUris.parseId(newUri) }.getOrDefault(-1L)
+        val oldRows = findMediaRows(fileName, mediaRelativePaths(animeSlug))
+            .filter { row -> row.id != newId }
+        val backedUp = mutableListOf<MediaRow>()
+        for (row in oldRows) {
+            val backup = backupName(fileName, row.id)
+            val updated = runCatching {
+                resolver.update(
+                    ContentUris.withAppendedId(mediaFileCollection(), row.id),
+                    ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, backup) },
+                    null,
+                    null,
+                )
+            }.getOrDefault(0)
+            if (updated <= 0) {
+                restoreMediaNames(backedUp)
+                runCatching { resolver.delete(newUri, null, null) }
+                return false
+            }
+            backedUp += row
+        }
+
+        val published = runCatching {
+            resolver.update(
+                newUri,
+                ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.IS_PENDING, 0)
+                },
+                null,
+                null,
+            )
+        }.getOrDefault(0) > 0
+        if (!published) {
+            restoreMediaNames(backedUp)
+            runCatching { resolver.delete(newUri, null, null) }
+            return false
+        }
+        for (row in backedUp) {
+            runCatching {
+                resolver.delete(
+                    ContentUris.withAppendedId(mediaFileCollection(), row.id),
+                    null,
+                    null,
+                )
+            }
+        }
+        return true
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun restoreMediaNames(rows: List<MediaRow>) {
+        for (row in rows) {
+            val original = row.displayName ?: continue
+            runCatching {
+                context.contentResolver.update(
+                    ContentUris.withAppendedId(mediaFileCollection(), row.id),
+                    ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, original)
+                    },
+                    null,
+                    null,
+                )
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun findMediaRows(fileName: String, relativePaths: List<String>): List<MediaRow> {
+        val collection = mediaFileCollection()
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+        )
+        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (${placeholders(relativePaths.size)})"
+        val rows = mutableListOf<MediaRow>()
+        context.contentResolver.query(
+            collection,
+            projection,
+            selection,
+            arrayOf(fileName, *relativePaths.toTypedArray()),
+            null,
+        )?.use { cursor ->
+            val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val nameIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                rows += MediaRow(
+                    id = cursor.getLong(idIndex),
+                    displayName = if (nameIndex >= 0) cursor.getString(nameIndex) else null,
+                )
+            }
+        }
+        return rows
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
@@ -1470,33 +1614,6 @@ class StorageWriter @Inject constructor(
         } ?: false
     }
 
-    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-    private fun deleteMediaStoreEntry(fileName: String, relativePaths: List<String>) {
-        val collection = mediaFileCollection()
-        val projection = arrayOf(MediaStore.MediaColumns._ID)
-        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
-            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (${placeholders(relativePaths.size)})"
-        val ids = mutableListOf<Long>()
-        context.contentResolver.query(
-            collection,
-            projection,
-            selection,
-            arrayOf(fileName, *relativePaths.toTypedArray()),
-            null,
-        )?.use { cursor ->
-            while (cursor.moveToNext()) ids.add(cursor.getLong(0))
-        }
-        for (id in ids) {
-            runCatching {
-                context.contentResolver.delete(
-                    android.content.ContentUris.withAppendedId(collection, id),
-                    null,
-                    null,
-                )
-            }
-        }
-    }
-
     private fun saveToLegacyFolder(
         partFile: File,
         animeSlug: String,
@@ -1505,10 +1622,38 @@ class StorageWriter @Inject constructor(
         val directory = File(legacyBase(), "$APP_FOLDER/$animeSlug").apply { mkdirs() }
         if (!directory.isDirectory) return false
         val target = File(directory, fileName)
-        if (target.exists() && target.length() == partFile.length()) return true
-        partFile.inputStream().use { input ->
-            target.outputStream().use { output -> input.copyTo(output, BUFFER_SIZE) }
+        val temp = File(directory, pendingName(fileName))
+        val backup = File(directory, backupName(fileName))
+        temp.delete()
+        val copied = try {
+            FileOutputStream(temp).use { output ->
+                partFile.inputStream().use { input ->
+                    input.copyTo(output, BUFFER_SIZE)
+                }
+                output.flush()
+                runCatching { output.fd.sync() }
+            }
+            temp.length() == partFile.length()
+        } catch (_: Exception) {
+            false
         }
+        if (!copied) {
+            temp.delete()
+            return false
+        }
+        if (target.exists()) {
+            backup.delete()
+            if (!target.isFile || !target.renameTo(backup)) {
+                temp.delete()
+                return false
+            }
+        }
+        if (!temp.renameTo(target)) {
+            if (backup.exists()) runCatching { backup.renameTo(target) }
+            temp.delete()
+            return false
+        }
+        runCatching { backup.delete() }
         return target.length() == partFile.length()
     }
 

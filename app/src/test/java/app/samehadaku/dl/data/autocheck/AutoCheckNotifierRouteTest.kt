@@ -14,10 +14,10 @@ class AutoCheckNotifierRouteTest {
         name = name,
         animeUrl = "https://samehadaku.how/anime/${name.lowercase()}/",
         slug = name.lowercase(),
-        lastEpisode = 3,
+        lastEpisode = 3.0,
     )
 
-    private fun episode(number: Int) = Episode(
+    private fun episode(number: Double) = Episode(
         number = number,
         url = "https://samehadaku.how/${number}-episode/",
         slug = "",
@@ -29,11 +29,11 @@ class AutoCheckNotifierRouteTest {
             checks = listOf(
                 SubscriptionCheck(
                     subscription("Blue Lock"),
-                    listOf(episode(4), episode(5)),
+                    listOf(episode(4.0), episode(5.0)),
                 ),
                 SubscriptionCheck(
                     subscription("Ao Ashi"),
-                    listOf(episode(2)),
+                    listOf(episode(2.0)),
                 ),
             ),
         )
@@ -51,7 +51,7 @@ class AutoCheckNotifierRouteTest {
             checks = listOf(
                 SubscriptionCheck(
                     subscription("Blue Lock"),
-                    listOf(Episode(number = 5, url = " ", slug = "")),
+                    listOf(Episode(number = 5.0, url = " ", slug = "")),
                 ),
             ),
         )
