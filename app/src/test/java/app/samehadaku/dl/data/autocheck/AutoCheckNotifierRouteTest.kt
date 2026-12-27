@@ -1,5 +1,6 @@
 package app.samehadaku.dl.data.autocheck
 
+import app.samehadaku.dl.core.EpisodeNumbers
 import app.samehadaku.dl.domain.model.Episode
 import app.samehadaku.dl.domain.model.Subscription
 import app.samehadaku.dl.domain.usecase.SubscriptionCheck
@@ -19,7 +20,7 @@ class AutoCheckNotifierRouteTest {
 
     private fun episode(number: Double) = Episode(
         number = number,
-        url = "https://samehadaku.how/${number}-episode/",
+        url = "https://samehadaku.how/${EpisodeNumbers.format(number)}-episode/",
         slug = "",
     )
 

@@ -96,7 +96,9 @@ class SubscriptionPolicyTest {
 
         assertEquals(setOf(11.0, 12.5), episodes)
         assertFalse(SubscriptionPolicy.hasAllEpisodes(12, episodes))
-        assertTrue(SubscriptionPolicy.hasAllEpisodes(12, episodes + 12.0))
+        assertFalse(SubscriptionPolicy.hasAllEpisodes(12, episodes + 12.0))
+        val allWholeEpisodes = (1..12).map { it.toDouble() }.toSet()
+        assertTrue(SubscriptionPolicy.hasAllEpisodes(12, allWholeEpisodes + 12.5))
         assertTrue(SubscriptionPolicy.isFinished(12, 12.5, 0))
         assertFalse(SubscriptionPolicy.isFinished(12, 12.5, 1))
     }

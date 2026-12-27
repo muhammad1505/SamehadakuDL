@@ -87,8 +87,8 @@ class SubscriptionRepositoryTest {
         val saved = JSONArray(store.data.first()[key])
             .getJSONObject(0)
             .getJSONArray("downloadedEpisodes")
-        val savedValues = (0 until saved.length()).map { saved.get(it) }
-        assertTrue(savedValues.containsAll(listOf(12, 12.5)))
+        val savedValues = (0 until saved.length()).map { saved.getDouble(it) }
+        assertEquals(setOf(12.0, 12.5), savedValues.toSet())
         assertEquals(12.5, saved.getDouble(saved.length() - 1), 0.0)
     }
 
