@@ -1588,6 +1588,29 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
   cepat, dan menghapus file atau folder ikut membersihkan posisi serta riwayat
   Lanjut Nontonnya.
 
+## Rilis 2.7.86
+
+- **Unduhan bisa dilanjutkan tanpa mengulang dari nol**: menjeda unduhan atau
+  saat koneksi putus menyimpan kemajuan file sementara, sehingga hanya sisa
+  bagian yang diunduh ulang. Mode turbo aktif secara bawaan.
+- **Unduhan tidak lagi tercatat selesai padahal belum lengkap**: kemajuan
+  tiap bagian turbo dicatat terpisah, dan file sementara dari server berbeda
+  atau versi lama tidak dipakai lagi.
+- **Video lama lebih aman saat mengunduh ulang**: file baru ditulis dan
+  diperiksa lebih dulu, video lama baru diganti setelah file baru benar-benar
+  tersimpan.
+- **Antrean unduhan lebih rapi**: episode yang sama tidak masuk dua kali,
+  unduhan paralel tidak saling menimpa, jeda saat koneksi macet lebih cepat
+  bereaksi, dan file sementara unduhan yang dibatalkan ikut dibersihkan.
+- **Unduhan latar belakang lebih andal**: layanan unduhan menangani batas waktu
+  sistem di Android 15+ dan unduhan bisa dilanjutkan setelah perangkat
+  dinyalakan ulang melalui notifikasi.
+- **Tautan streaming lebih aman**: tautan non-web di pemutar streaming tidak
+  lagi membuka aplikasi lain.
+- **Episode spesial desimal**: episode seperti `12.5` dikenali terpisah dan
+  tidak lagi dianggap episode `12`, sementara riwayat, antrean, dan langganan
+  lama tetap terbaca.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
