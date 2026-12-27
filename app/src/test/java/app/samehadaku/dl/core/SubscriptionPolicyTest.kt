@@ -72,11 +72,11 @@ class SubscriptionPolicyTest {
 
     @Test
     fun `official totals take priority and available episodes are separate`() {
-        assertEquals(0, SubscriptionPolicy.detectedTotalEpisodes(null, null, false, listOf(1, 8, 12)))
-        assertEquals(12, SubscriptionPolicy.detectedTotalEpisodes(null, 12, false, listOf(1, 8)))
-        assertEquals(24, SubscriptionPolicy.detectedTotalEpisodes("24 episode", 12, false, listOf(1, 8)))
-        assertEquals(12, SubscriptionPolicy.detectedTotalEpisodes(null, null, true, listOf(1, 8, 12)))
-        assertEquals(3, SubscriptionPolicy.availableEpisodeCount(listOf(1, 8, 12, 12, 0)))
+        assertEquals(0, SubscriptionPolicy.detectedTotalEpisodes(null, null, false, listOf(1.0, 8.0, 12.0)))
+        assertEquals(12, SubscriptionPolicy.detectedTotalEpisodes(null, 12, false, listOf(1.0, 8.0)))
+        assertEquals(24, SubscriptionPolicy.detectedTotalEpisodes("24 episode", 12, false, listOf(1.0, 8.0)))
+        assertEquals(12, SubscriptionPolicy.detectedTotalEpisodes(null, null, true, listOf(1.0, 8.0, 12.0)))
+        assertEquals(3, SubscriptionPolicy.availableEpisodeCount(listOf(1.0, 8.0, 12.0, 12.0, 0.0)))
         assertEquals(0, SubscriptionPolicy.detectedTotalEpisodes("?", null, false, emptyList()))
     }
 

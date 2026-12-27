@@ -84,7 +84,7 @@ class SubscriptionRepositoryTest {
 
         assertEquals(12.5, subscription.lastEpisode, 0.0)
         assertEquals(setOf(12.0, 12.5), subscription.downloadedEpisodes)
-        val saved = JSONObject(store.data.first()[key])
+        val saved = JSONArray(store.data.first()[key])
             .getJSONObject(0)
             .getJSONArray("downloadedEpisodes")
         val savedValues = (0 until saved.length()).map { saved.get(it) }
@@ -134,7 +134,7 @@ class SubscriptionRepositoryTest {
             ),
         )
 
-        val saved = JSONObject(store.data.first()[key]).getJSONObject(0)
+        val saved = JSONArray(store.data.first()[key]).getJSONObject(0)
         assertEquals(12, saved.get("last"))
         assertEquals(12, saved.getJSONArray("downloadedEpisodes").get(11))
 
