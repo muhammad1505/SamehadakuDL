@@ -19,7 +19,7 @@ class CloudflareInterceptor @Inject constructor(
 
         val builder = request.newBuilder()
             .header("User-Agent", snapshot.userAgent)
-            .header("Cookie", snapshot.cookies)
+            .header("Cookie", mergeCookieHeaders(request.header("Cookie"), snapshot.cookies))
         if (request.header("Referer") == null) {
             builder.header("Referer", "https://${snapshot.host}/")
         }
