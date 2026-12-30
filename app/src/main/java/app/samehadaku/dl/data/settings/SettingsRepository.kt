@@ -1,5 +1,6 @@
 package app.samehadaku.dl.data.settings
 
+import app.samehadaku.dl.data.download.DownloadRule
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -136,6 +137,10 @@ class SettingsRepository @Inject constructor(
      * How many days finished downloads stay in the history list; 0 keeps every
      * entry. Only the list is trimmed, downloaded files are never deleted here.
      */
+    val downloadRule: Flow<DownloadRule> = dataStore.data.map { preferences ->
+        DownloadRule.fromName(preferences[KEY_DOWNLOAD_RULE])
+    }
+
     val historyAutoClearDays: Flow<Int> = dataStore.data.map { preferences ->
         HistoryRetention.normalizedDays(preferences[KEY_HISTORY_AUTO_CLEAR_DAYS] ?: 0)
     }
@@ -241,6 +246,10 @@ class SettingsRepository @Inject constructor(
     }
 
     suspend fun currentFailedRetryEnabled(): Boolean = failedRetryEnabled.first()
+
+    suspend fun setDownloadRule(rule: DownloadRule) {
+        dataStore.edit { it[KEY_DOWNLOAD_RULE] = rule.name }
+    }
 
     suspend fun setHistoryAutoClearDays(days: Int) {
         dataStore.edit {
@@ -385,6 +394,7 @@ class SettingsRepository @Inject constructor(
         put("auto_check_interval_minutes", currentAutoCheckIntervalMinutes())
         put("failed_retry_enabled", currentFailedRetryEnabled())
         put("turbo_downloads", currentTurboDownloads())
+        put("download_rule", downloadRule.first().name)
         put("history_auto_clear_days", currentHistoryAutoClearDays())
         put("history_clear_on_done", currentHistoryClearOnDone())
         put("auto_unsubscribe_finished", currentAutoUnsubscribeFinished())
@@ -430,6 +440,9 @@ class SettingsRepository @Inject constructor(
         if (root.has("turbo_downloads")) {
             setTurboDownloads(root.optBoolean("turbo_downloads", true))
             applied++
+        }
+        if (root.has("download_rule")) {
+            setDownloadRule(DownloadRule.fromName(root.optString("download_rule")))
         }
         if (root.has("history_auto_clear_days")) {
             setHistoryAutoClearDays(root.optInt("history_auto_clear_days", 0))
@@ -504,6 +517,7 @@ class SettingsRepository @Inject constructor(
         val KEY_SUPPORT_REMINDER_DAY = longPreferencesKey("support_reminder_day")
         val KEY_SUPPORT_REMINDER_COUNT = intPreferencesKey("support_reminder_count")
         val KEY_FAILED_RETRY_ENABLED = booleanPreferencesKey("failed_retry_enabled")
+        val KEY_DOWNLOAD_RULE = stringPreferencesKey("download_rule")
         val KEY_HISTORY_AUTO_CLEAR_DAYS = intPreferencesKey("history_auto_clear_days")
         val KEY_HISTORY_CLEAR_ON_DONE = booleanPreferencesKey("history_clear_on_done")
         val KEY_AUTO_UNSUBSCRIBE_FINISHED = booleanPreferencesKey("auto_unsubscribe_finished")

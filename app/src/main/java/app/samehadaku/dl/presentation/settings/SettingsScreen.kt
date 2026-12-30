@@ -1,5 +1,7 @@
 package app.samehadaku.dl.presentation.settings
 
+import androidx.compose.material.icons.rounded.Wifi
+import app.samehadaku.dl.data.download.DownloadRule
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -622,6 +624,29 @@ fun SettingsScreen(
                             "Server yang tidak mendukung unduhan terpisah otomatis kembali " +
                             "ke satu koneksi, dan file kecil tetap memakai satu koneksi. " +
                             "Matikan bila operator atau server membatasi koneksi bersamaan.",
+                    )
+                }
+            }
+
+            item {
+                SettingSection(
+                    title = "Jaringan unduhan",
+                    subtitle = "Hemat kuota data seluler",
+                    icon = Icons.Rounded.Wifi,
+                    tint = BrandMint,
+                    badge = state.downloadRule.label,
+                ) {
+                    SegmentedTabs(
+                        tabs = DownloadRule.entries.map { SegmentTab(label = it.label) },
+                        selectedIndex = state.downloadRule.ordinal,
+                        onSelect = { index ->
+                            viewModel.setDownloadRule(DownloadRule.entries[index])
+                        },
+                    )
+                    Spacer(Modifier.height(9.dp))
+                    Caption(
+                        "Wi-Fi selalu boleh. 00–06 dan 01–06 juga mengizinkan data seluler " +
+                            "pada jam itu. Selama menunggu, HP tetap terjaga, jadi sebaiknya dicas.",
                     )
                 }
             }

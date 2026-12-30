@@ -1,5 +1,6 @@
 package app.samehadaku.dl.presentation.settings
 
+import app.samehadaku.dl.data.download.DownloadRule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.samehadaku.dl.core.SmartStoragePolicy
@@ -37,6 +38,7 @@ data class SettingsUiState(
     val autoCheckIntervalMinutes: Int = 60,
     val failedRetryEnabled: Boolean = true,
     val historyAutoClearDays: Int = 0,
+    val downloadRule: DownloadRule = DownloadRule.ANY,
     val historyClearOnDone: Boolean = false,
     val autoUnsubscribeFinished: Boolean = true,
     val turboDownloads: Boolean = true,
@@ -119,6 +121,11 @@ class SettingsViewModel @Inject constructor(
                         loading = false,
                     )
                 }
+            }
+        }
+        viewModelScope.launch {
+            settings.downloadRule.collect { rule ->
+                _state.update { it.copy(downloadRule = rule) }
             }
         }
         viewModelScope.launch {
@@ -342,6 +349,10 @@ class SettingsViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    fun setDownloadRule(rule: DownloadRule) {
+        viewModelScope.launch { settings.setDownloadRule(rule) }
     }
 
     fun setHistoryAutoClearDays(days: Int) {

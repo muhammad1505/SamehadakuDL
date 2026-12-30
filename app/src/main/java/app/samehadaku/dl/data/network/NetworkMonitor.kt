@@ -1,5 +1,7 @@
 package app.samehadaku.dl.data.network
 
+import kotlinx.coroutines.flow.StateFlow
+import android.net.NetworkCapabilities
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -19,6 +21,11 @@ class NetworkMonitor @Inject constructor(
     @Volatile
     private var current: Network? = manager?.activeNetwork
     private val state = MutableStateFlow(current != null)
+    private val unmeteredState = MutableStateFlow(
+        current?.let { manager?.getNetworkCapabilities(it) }
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true,
+    )
+    val unmetered: StateFlow<Boolean> get() = unmeteredState
 
     val isOnline: Boolean get() = state.value
 
@@ -37,14 +44,23 @@ class NetworkMonitor @Inject constructor(
                         state.value = true
                     }
 
+                    override fun onCapabilitiesChanged(
+                        network: Network,
+                        networkCapabilities: NetworkCapabilities,
+                    ) {
+                        unmeteredState.value = networkCapabilities
+                            .hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                    }
+
                     override fun onLost(network: Network) {
+                        unmeteredState.value = false
                         current = null
                         changes++
                         state.value = false
                     }
                 },
             )
-        }.onFailure { state.value = true } // never block downloads without a callback
+        }.onFailure { state.value = true; unmeteredState.value = true } // never block downloads without a callback
     }
 
     suspend fun awaitOnline() {

@@ -1,5 +1,14 @@
 package app.samehadaku.dl.data.download
 
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
+import java.time.LocalTime
 import app.samehadaku.dl.core.HistoryRetention
 import app.samehadaku.dl.core.SiteMirrors
 import app.samehadaku.dl.core.UrlUtils
@@ -38,6 +47,8 @@ import timber.log.Timber
 import app.samehadaku.dl.core.EpisodeNumbers
 
 private const val WAITING_NOTE = "Menunggu jaringan…"
+private const val RULE_NOTE = "Menunggu Wi-Fi atau jadwal unduh…"
+private const val RULE_TICK_MS = 30_000L
 private const val NETWORK_WAIT_MS = 30 * 60 * 1000L
 private const val NETWORK_SETTLE_MS = 3_000L
 
@@ -563,43 +574,80 @@ class DownloadQueue @Inject constructor(
         return true
     }
 
-    /** Runs a task again when it only failed because the network did. */
+    /** True while the user's download rule allows the current network and hour. */
+    private fun ruleAllows(): Flow<Boolean> {
+        val ticks = flow {
+            while (true) {
+                emit(Unit)
+                delay(RULE_TICK_MS)
+            }
+        }
+        return combine(settings.downloadRule, network.unmetered, ticks) { rule, unmetered, _ ->
+            rule.allows(unmetered, LocalTime.now().hour)
+        }.distinctUntilChanged()
+    }
+
+    /** Returns false when the rule stopped the run, e.g. Wi-Fi changed to mobile data. */
+    private suspend fun runWhileAllowed(taskId: String, run: RunToken): Boolean = coroutineScope {
+        val work = async { runTask(taskId, run) }
+        val guard = launch {
+            ruleAllows().first { allowed -> !allowed }
+            work.cancel()
+        }
+        try {
+            work.await()
+            true
+        } catch (stopped: CancellationException) {
+            ensureActive()
+            false
+        } finally {
+            guard.cancel()
+        }
+    }
+
+    /** Waits for the download rule, and runs again when only the network failed. */
     private suspend fun runWithNetworkRetry(taskId: String, run: RunToken) {
         try {
-            while (true) {
+            while (_tasks.value.any { it.id == taskId && it.state.isActive }) {
+                if (!ruleAllows().first()) {
+                    markWaiting(taskId, RULE_NOTE)
+                    ruleAllows().first { allowed -> allowed }
+                    markWaiting(taskId, null)
+                }
                 run.changesAtStart = network.changes
                 run.retryRequested = false
-                runTask(taskId, run)
+                if (!runWhileAllowed(taskId, run)) continue
                 if (!run.retryRequested) return
                 run.retries++
                 Timber.i("Menunggu jaringan untuk %s (percobaan %d)", taskId, run.retries)
-                markWaiting(taskId, true)
+                markWaiting(taskId, WAITING_NOTE)
                 if (withTimeoutOrNull(NETWORK_WAIT_MS) { network.awaitOnline() } == null) {
                     run.retries = DownloadQueuePolicy.MAX_NETWORK_RETRIES
                     finish(taskId, run, DownloadState.FAILED, listOf("Jaringan terputus lebih dari 30 menit"))
                     return
                 }
                 delay(NETWORK_SETTLE_MS)
-                markWaiting(taskId, false)
+                markWaiting(taskId, null)
             }
         } finally {
             // Pause and cancel interrupt the wait; do not leave the note behind.
-            markWaiting(taskId, false)
+            markWaiting(taskId, null)
         }
     }
 
-    private fun markWaiting(taskId: String, waiting: Boolean) {
+    /** Shows [note] on a waiting task; null removes a waiting note. */
+    private fun markWaiting(taskId: String, note: String?) {
         var changed = false
         _tasks.update { tasks ->
             tasks.map { task ->
                 when {
                     task.id != taskId -> task
-                    waiting && task.state.isActive -> task.copy(
+                    note != null && task.state.isActive -> task.copy(
                         state = DownloadState.RESOLVING,
                         speedBytesPerSecond = 0L,
-                        note = WAITING_NOTE,
+                        note = note,
                     ).also { changed = true }
-                    !waiting && task.note == WAITING_NOTE ->
+                    note == null && (task.note == WAITING_NOTE || task.note == RULE_NOTE) ->
                         task.copy(note = null).also { changed = true }
                     else -> task
                 }
