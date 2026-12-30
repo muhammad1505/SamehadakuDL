@@ -445,7 +445,7 @@ class DownloadService : Service() {
         }
         when (state) {
             DownloadState.QUEUED -> append(" • menunggu")
-            DownloadState.RESOLVING -> append(" • menyiapkan tautan")
+            DownloadState.RESOLVING -> append(" • ${note ?: "menyiapkan tautan"}")
             DownloadState.DOWNLOADING -> {
                 if (totalBytes > 0L) {
                     append(" • ")

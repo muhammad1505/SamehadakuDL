@@ -39,4 +39,17 @@ object DownloadQueuePolicy {
         }
         return batch
     }
+
+    const val MAX_NETWORK_RETRIES = 5
+
+    /** A failure during a lost or switched network is worth another try. */
+    fun shouldRetryForNetwork(
+        state: DownloadState,
+        online: Boolean,
+        networkChanged: Boolean,
+        retries: Int,
+    ): Boolean =
+        (state == DownloadState.FAILED || state == DownloadState.SKIPPED) &&
+            (!online || networkChanged) &&
+            retries < MAX_NETWORK_RETRIES
 }

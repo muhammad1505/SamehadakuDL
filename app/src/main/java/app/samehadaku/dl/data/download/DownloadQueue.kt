@@ -4,6 +4,7 @@ import app.samehadaku.dl.core.HistoryRetention
 import app.samehadaku.dl.core.SiteMirrors
 import app.samehadaku.dl.core.UrlUtils
 import app.samehadaku.dl.data.network.NeedsVerificationException
+import app.samehadaku.dl.data.network.NetworkMonitor
 import app.samehadaku.dl.data.parser.HostSelector
 import app.samehadaku.dl.data.settings.SettingsRepository
 import app.samehadaku.dl.data.subscriptions.SubscriptionRepository
@@ -24,6 +25,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +37,17 @@ import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import app.samehadaku.dl.core.EpisodeNumbers
 
+private const val WAITING_NOTE = "Menunggu jaringan…"
+private const val NETWORK_WAIT_MS = 30 * 60 * 1000L
+private const val NETWORK_SETTLE_MS = 3_000L
+
+/** Identity of one run of a task, plus its network retry bookkeeping. */
+private class RunToken {
+    var changesAtStart = 0
+    var retries = 0
+    var retryRequested = false
+}
+
 @Singleton
 class DownloadQueue @Inject constructor(
     private val downloader: Downloader,
@@ -41,6 +55,7 @@ class DownloadQueue @Inject constructor(
     private val settings: SettingsRepository,
     private val queueStore: QueueStore,
     private val subscriptions: SubscriptionRepository,
+    private val network: NetworkMonitor,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -533,10 +548,10 @@ class DownloadQueue @Inject constructor(
             }
         }
 
-        val token = Any()
+        val token = RunToken()
         activeTokens[task.id] = token
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            runTask(task.id, token)
+            runWithNetworkRetry(task.id, token)
         }
         activeJobs[task.id] = job
         job.invokeOnCompletion {
@@ -546,6 +561,51 @@ class DownloadQueue @Inject constructor(
         }
         job.start()
         return true
+    }
+
+    /** Runs a task again when it only failed because the network did. */
+    private suspend fun runWithNetworkRetry(taskId: String, run: RunToken) {
+        try {
+            while (true) {
+                run.changesAtStart = network.changes
+                run.retryRequested = false
+                runTask(taskId, run)
+                if (!run.retryRequested) return
+                run.retries++
+                Timber.i("Menunggu jaringan untuk %s (percobaan %d)", taskId, run.retries)
+                markWaiting(taskId, true)
+                if (withTimeoutOrNull(NETWORK_WAIT_MS) { network.awaitOnline() } == null) {
+                    run.retries = DownloadQueuePolicy.MAX_NETWORK_RETRIES
+                    finish(taskId, run, DownloadState.FAILED, listOf("Jaringan terputus lebih dari 30 menit"))
+                    return
+                }
+                delay(NETWORK_SETTLE_MS)
+                markWaiting(taskId, false)
+            }
+        } finally {
+            // Pause and cancel interrupt the wait; do not leave the note behind.
+            markWaiting(taskId, false)
+        }
+    }
+
+    private fun markWaiting(taskId: String, waiting: Boolean) {
+        var changed = false
+        _tasks.update { tasks ->
+            tasks.map { task ->
+                when {
+                    task.id != taskId -> task
+                    waiting && task.state.isActive -> task.copy(
+                        state = DownloadState.RESOLVING,
+                        speedBytesPerSecond = 0L,
+                        note = WAITING_NOTE,
+                    ).also { changed = true }
+                    !waiting && task.note == WAITING_NOTE ->
+                        task.copy(note = null).also { changed = true }
+                    else -> task
+                }
+            }
+        }
+        if (changed) persist()
     }
 
     private suspend fun runTask(taskId: String, token: Any) {
@@ -917,6 +977,17 @@ class DownloadQueue @Inject constructor(
         mirrorSource: String? = null,
     ) {
         if (activeTokens[taskId] !== token) return
+        val run = token as RunToken
+        val retry = DownloadQueuePolicy.shouldRetryForNetwork(
+            state = state,
+            online = network.isOnline,
+            networkChanged = network.changes != run.changesAtStart,
+            retries = run.retries,
+        )
+        if (retry) {
+            run.retryRequested = true
+            return
+        }
         var finishedTask: DownloadTask? = null
         _tasks.update { tasks ->
             tasks.map { task ->
