@@ -1,5 +1,7 @@
 package app.samehadaku.dl.presentation.player
 
+import app.samehadaku.dl.data.skip.SkipInterval
+import app.samehadaku.dl.data.skip.AniSkipRepository
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -132,7 +134,12 @@ class PlayerViewModel @Inject constructor(
     private val positions: PlaybackPositionStore,
     private val repository: SiteRepository,
     private val picker: StreamLinkPicker,
+    private val aniSkip: AniSkipRepository,
 ) : ViewModel() {
+
+    /** Opening and ending ranges of the current episode; empty when unknown. */
+    suspend fun skipIntervals(durationMs: Long): List<SkipInterval> =
+        aniSkip.find(_state.value.title, _state.value.folderLabel, durationMs)
 
     private val folderName: String = savedStateHandle.get<String>("folder").orEmpty()
     private val fileName: String = savedStateHandle.get<String>("file").orEmpty()

@@ -19,6 +19,7 @@ data class AniListAnimeMetadata(
     val title: String,
     val totalEpisodes: Int,
     val status: String? = null,
+    val malId: Int = 0,
 ) {
     /** AniList marks a season FINISHED only after its last episode aired. */
     val isFinishedAiring: Boolean
@@ -191,6 +192,7 @@ class AniListMetadataRepository @Inject constructor(
             .orEmpty()
         return AniListAnimeMetadata(
             id = id,
+            malId = optInt("idMal", 0),
             title = title,
             totalEpisodes = optInt("episodes", 0).coerceIn(0, MAX_EPISODES),
             status = optString("status")
@@ -216,7 +218,7 @@ class AniListMetadataRepository @Inject constructor(
         val ID_QUERY = """
             query EpisodeMetadata(${'$'}id: Int) {
               Media(id: ${'$'}id, type: ANIME) {
-                id title { romaji english native userPreferred } episodes status
+                id idMal title { romaji english native userPreferred } episodes status
               }
             }
         """.trimIndent()
@@ -225,6 +227,7 @@ class AniListMetadataRepository @Inject constructor(
               Page(page: 1, perPage: 10) {
                 media(search: ${'$'}search, type: ANIME, isAdult: false, sort: SEARCH_MATCH) {
                   id
+                  idMal
                   title { romaji english native userPreferred }
                   synonyms
                   episodes

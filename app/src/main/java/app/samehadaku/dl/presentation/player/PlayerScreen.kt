@@ -2,6 +2,7 @@
 
 package app.samehadaku.dl.presentation.player
 
+import app.samehadaku.dl.data.skip.SkipInterval
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -270,6 +271,11 @@ fun PlayerScreen(
     var ended by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var skipRanges by remember { mutableStateOf(emptyList<SkipInterval>()) }
+    LaunchedEffect(state.mediaIdentity, durationMs / 1000) {
+        skipRanges = emptyList()
+        if (durationMs > 0L) skipRanges = viewModel.skipIntervals(durationMs)
+    }
     var bufferedMs by remember { mutableLongStateOf(0L) }
     var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
     var loadedUri by remember { mutableStateOf<Uri?>(null) }
@@ -2446,6 +2452,24 @@ fun PlayerScreen(
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
+            }
+
+            val activeSkip = skipRanges.firstOrNull {
+                positionMs >= it.startMs && positionMs < it.endMs - 2_000L
+            }
+            if (activeSkip != null && !ended && !locked && panelTab == null && !PlayerPip.inPip) {
+                Text(
+                    text = activeSkip.label,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 20.dp, bottom = 150.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black.copy(alpha = 0.75f))
+                        .clickable { seekTo(activeSkip.endMs) }
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                )
             }
 
             // Zone 4: 285dp panel with four tabs, sliding in from the right
