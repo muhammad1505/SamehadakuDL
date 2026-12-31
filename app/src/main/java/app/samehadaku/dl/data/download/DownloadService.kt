@@ -191,7 +191,9 @@ class DownloadService : Service() {
             }.getOrNull()
         }
         runCatching {
-            if (wakeLock?.isHeld != true) wakeLock?.acquire()
+            // The timeout is only a safety net against a leaked lock. It outlasts the
+            // longest wait for a night schedule, and the next queue update takes it again.
+            if (wakeLock?.isHeld != true) wakeLock?.acquire(24 * 60 * 60 * 1000L)
         }
         if (wifiLock == null) {
             wifiLock = runCatching {

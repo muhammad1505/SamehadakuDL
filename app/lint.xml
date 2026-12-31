@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- The player uses Media3 UnstableApi on purpose. -->
+    <issue id="UnsafeOptInUsageError">
+        <option name="opt-in" value="androidx.media3.common.util.UnstableApi" />
+    </issue>
+
+    <!-- These notify() calls are wrapped in runCatching, which lint cannot see. -->
+    <issue id="MissingPermission">
+        <ignore path="src/main/java/app/samehadaku/dl/data/autocheck/AutoCheckNotifier.kt" />
+        <ignore path="src/main/java/app/samehadaku/dl/data/smartstorage/SmartStorageNotifier.kt" />
+        <ignore path="src/main/java/app/samehadaku/dl/data/update/UpdateNotifier.kt" />
+    </issue>
+
+    <!-- The "Buka dengan" video filter has no web URL on purpose. -->
+    <issue id="AppLinkUrlError">
+        <ignore path="src/main/AndroidManifest.xml" />
+    </issue>
+</lint>

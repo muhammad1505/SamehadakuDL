@@ -62,9 +62,7 @@ jobs:
       - name: Build release (cek R8)
         run: ./gradlew assembleRelease --stacktrace
 
-      # Belum memblokir CI sampai temuan lama dibereskan.
       - name: Lint
-        continue-on-error: true
         run: ./gradlew lintDebug --stacktrace
 
       - name: Unggah laporan lint
