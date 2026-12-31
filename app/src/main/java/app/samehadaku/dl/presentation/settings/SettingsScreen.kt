@@ -155,6 +155,19 @@ fun SettingsScreen(
         }
     }
 
+    val linked by viewModel.aniListAccount.connected.collectAsStateWithLifecycle()
+    val weekly by viewModel.weeklyBackup.enabled.collectAsStateWithLifecycle(initialValue = false)
+    val backupStatus by viewModel.weeklyBackup.message.collectAsStateWithLifecycle()
+    val backupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                viewModel.weeklyBackup.start(uri)
+            } catch (_: SecurityException) {
+                showBackgroundMessage("Folder tidak memberikan izin tulis permanen. Pilih folder lain.")
+            }
+        }
+    }
+
     var pendingBackup by remember { mutableStateOf<String?>(null) }
 
     val backupExportLauncher = rememberLauncherForActivityResult(
@@ -1080,6 +1093,27 @@ fun SettingsScreen(
 
             item {
                 SettingSection(
+                    title = "AniList",
+                    subtitle = "Kirim progres episode setelah selesai ditonton di pemutar SaKura",
+                    icon = Icons.Rounded.Sync,
+                    tint = BrandMint,
+                    badge = if (linked) "Terhubung" else "Opsional",
+                ) {
+                    GlassButton(
+                        text = if (linked) "Putuskan akun" else "Hubungkan AniList",
+                        onClick = {
+                            if (linked) viewModel.aniListAccount.disconnect()
+                            else try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, viewModel.aniListAccount.authorizationUri()))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                showBackgroundMessage("Browser untuk login AniList tidak tersedia.")
+                            }
+                        },
+                    )
+                }
+            }
+            item {
+                SettingSection(
                     title = "Backup & pemulihan",
                     subtitle = "Pengaturan, riwayat tonton, dan langganan",
                     icon = Icons.Rounded.Restore,
@@ -1105,6 +1139,14 @@ fun SettingsScreen(
                             height = 44.dp,
                         )
                     }
+                    GlassButton(
+                        text = if (weekly) "Matikan backup mingguan" else "Aktifkan backup mingguan",
+                        onClick = {
+                            if (weekly) viewModel.weeklyBackup.stop() else backupFolder.launch(null)
+                        },
+                    )
+                    Caption("Backup otomatis membuat file JSON baru setiap minggu di folder pilihanmu.")
+                    if (backupStatus.isNotEmpty()) Caption(backupStatus)
                     Spacer(Modifier.height(7.dp))
                     Caption(
                         "Satu file JSON berisi pengaturan, riwayat Lanjut Nonton, dan " +

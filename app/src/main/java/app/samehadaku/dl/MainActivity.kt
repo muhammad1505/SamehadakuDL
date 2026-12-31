@@ -1,5 +1,6 @@
 package app.samehadaku.dl
 
+import app.samehadaku.dl.data.anilist.AniListAccount
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -73,6 +74,8 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var updateCoordinator: UpdateCoordinator
 
+    @Inject lateinit var aniListAccount: AniListAccount
+
     private var sharedUrl by mutableStateOf<String?>(null)
     private var pendingRoute by mutableStateOf<String?>(null)
     private var externalVideoUri by mutableStateOf<String?>(null)
@@ -82,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleAniList(intent)
         sharedUrl = extractSharedUrl(intent)
         pendingRoute = intent?.getStringExtra(EXTRA_OPEN_ROUTE)
         externalVideoUri = extractVideoUri(intent)
@@ -267,11 +271,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleAniList(intent)
         setIntent(intent)
         sharedUrl = extractSharedUrl(intent)
         pendingRoute = intent.getStringExtra(EXTRA_OPEN_ROUTE)
         externalVideoUri = extractVideoUri(intent)
         pendingUpdateCheck = intent.getBooleanExtra(EXTRA_CHECK_UPDATE, false)
+    }
+
+    private fun handleAniList(intent: Intent) {
+        val uri = intent.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "sakura") return
+        intent.data = null
+        val message = if (aniListAccount.accept(uri)) "AniList terhubung."
+            else "Login AniList gagal atau kedaluwarsa. Coba hubungkan lagi."
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
     }
 
     override fun onPictureInPictureModeChanged(

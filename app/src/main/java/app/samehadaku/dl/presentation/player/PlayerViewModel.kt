@@ -1,5 +1,7 @@
 package app.samehadaku.dl.presentation.player
 
+import app.samehadaku.dl.data.playback.PlaybackProgress
+import app.samehadaku.dl.data.anilist.AniListAccount
 import app.samehadaku.dl.data.skip.SkipInterval
 import app.samehadaku.dl.data.skip.AniSkipRepository
 import android.content.Context
@@ -134,6 +136,7 @@ class PlayerViewModel @Inject constructor(
     private val positions: PlaybackPositionStore,
     private val repository: SiteRepository,
     private val picker: StreamLinkPicker,
+    private val aniListAccount: AniListAccount,
     private val aniSkip: AniSkipRepository,
 ) : ViewModel() {
 
@@ -701,6 +704,13 @@ class PlayerViewModel @Inject constructor(
         if (completed || !isCurrentMedia(mediaIdentity)) return
         val entry = _state.value.current ?: return
         completed = true
+        if (!externalSource && aniListAccount.connected.value) {
+            val progress = PlaybackProgress(
+                folderName, entry.fileName, 0, 0, 0, entry.title,
+                episodeUrl = if (streamSource) entry.fileName else "",
+            )
+            aniListAccount.completed(ContinueWatchingPolicy.animeTitle(progress), ContinueWatchingPolicy.episodeNumber(progress))
+        }
         knownPositions[entry.fileName.lowercase()] = 0L
         if (streamSource) {
             // A finished stream leaves "Lanjut Nonton" instead of resuming at the end.

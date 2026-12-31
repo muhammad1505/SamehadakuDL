@@ -17,6 +17,13 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
+-keep class app.samehadaku.dl.data.backup.WeeklyBackupWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class app.samehadaku.dl.data.anilist.AniListProgressWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
 # Enum names are persisted as JSON (download state, host, notification kind,
 # cleanup reason). Renaming the constants would make existing history unreadable.
 -keepclassmembers enum app.samehadaku.dl.** {

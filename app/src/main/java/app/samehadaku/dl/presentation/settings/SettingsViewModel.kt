@@ -1,5 +1,7 @@
 package app.samehadaku.dl.presentation.settings
 
+import app.samehadaku.dl.data.backup.WeeklyBackup
+import app.samehadaku.dl.data.anilist.AniListAccount
 import app.samehadaku.dl.data.download.DownloadRule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -73,6 +75,8 @@ class SettingsViewModel @Inject constructor(
     private val smartStorageScheduler: SmartStorageScheduler,
     private val covers: AnimeCoverRepository,
     private val updates: UpdateCoordinator,
+    val weeklyBackup: WeeklyBackup,
+    val aniListAccount: AniListAccount,
     private val backup: BackupRepository,
 ) : ViewModel() {
 

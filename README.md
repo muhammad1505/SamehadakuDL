@@ -7,6 +7,12 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 
 ## Fitur
 
+- Hubungkan akun AniList dari Pengaturan untuk mengirim progres episode yang
+  selesai diputar di SaKura. Sinkron berjalan saat ada jaringan, untuk nomor
+  episode bulat dan season yang cocok.
+- Backup mingguan opsional menyimpan pengaturan, riwayat tonton, dan langganan
+  sebagai file JSON baru di folder pilihan. Gunakan **Pulihkan** untuk membacanya.
+
 - Beranda bergaya katalog dengan aksi cepat, **Anime Terbaru**, **Anime Populer**
   dari Samehadaku dan Kuramanime, kartu **Lanjut Nonton** per judul anime dari
   riwayat tontonan terakhir, jadwal **Rilis hari ini**, poster anime, dan progres
