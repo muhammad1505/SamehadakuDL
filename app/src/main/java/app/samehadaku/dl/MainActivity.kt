@@ -282,6 +282,8 @@ class MainActivity : ComponentActivity() {
     private fun handleAniList(intent: Intent) {
         val uri = intent.data ?: return
         if (intent.action != Intent.ACTION_VIEW || uri.scheme != "sakura") return
+        // Reopening from Recents replays the old login link; it is not a new attempt.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         intent.data = null
         val message = if (aniListAccount.accept(uri)) "AniList terhubung."
             else "Login AniList gagal atau kedaluwarsa. Coba hubungkan lagi."

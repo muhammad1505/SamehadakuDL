@@ -22,24 +22,24 @@ class AniListAccount @Inject constructor(@ApplicationContext private val context
     val connected = active.asStateFlow()
 
     fun authorizationUri(): Uri {
-        val state = UUID.randomUUID().toString()
-        prefs.edit().putString("state", state).putLong("started", System.currentTimeMillis()).apply()
-        // The implicit grant uses the callback registered for this client on AniList.
+        prefs.edit().putLong("started", System.currentTimeMillis()).apply()
+        // AniList documents only client_id and response_type for the implicit grant and
+        // does not promise to return a state value, so none is sent or required.
         return Uri.parse("https://anilist.co/api/v2/oauth/authorize").buildUpon()
             .appendQueryParameter("client_id", "62411")
-            .appendQueryParameter("response_type", "token")
-            .appendQueryParameter("state", state).build()
+            .appendQueryParameter("response_type", "token").build()
     }
 
     @Synchronized
     fun accept(uri: Uri): Boolean {
-        if (uri.scheme != "sakura" || uri.encodedAuthority != "anilist" || !uri.path.isNullOrEmpty()) return false
-        val expected = prefs.getString("state", null) ?: return false
+        if (uri.scheme != "sakura" || uri.encodedAuthority != "anilist") return false
+        if (uri.path.orEmpty().trim('/').isNotEmpty()) return false
+        // Only accept a token shortly after the user tapped "Hubungkan", and only once.
+        val started = prefs.getLong("started", 0L)
+        if (started == 0L || System.currentTimeMillis() - started !in 0L..900_000L) return false
         val params = Uri.parse("https://localhost/?" + uri.encodedFragment.orEmpty())
-        if ((params.getQueryParameter("state") ?: uri.getQueryParameter("state")) != expected) return false
-        prefs.edit().remove("state").apply()
-        if (System.currentTimeMillis() - prefs.getLong("started", 0) !in 0L..900_000L) return false
         val token = params.getQueryParameter("access_token")?.takeIf { it.isNotBlank() } ?: return false
+        prefs.edit().remove("started").apply()
         prefs.edit().putString("token", token).putString("session", UUID.randomUUID().toString()).apply()
         active.value = true
         return true
