@@ -100,8 +100,8 @@ jobs:
           set -euo pipefail
           VERSION="$(sed -n 's/^[[:space:]]*versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -1)"
           test -n "$VERSION"
-          if ! grep -q "^## Rilis ${VERSION}$" README.md; then
-            echo "README.md belum punya bagian ## Rilis ${VERSION}."
+          if ! grep -q "^## Rilis ${VERSION}$" CHANGELOG.md; then
+            echo "CHANGELOG.md belum punya bagian ## Rilis ${VERSION}."
             exit 1
           fi
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
@@ -165,16 +165,16 @@ jobs:
           sha256sum "$ASSET" > SHA256SUMS
 
           # The in-app updater lists the bullets of the release body, so publish
-          # the README section for this version instead of GitHub's generated
+          # the CHANGELOG section for this version instead of GitHub's generated
           # commit links. Falls back to generated notes when no section exists.
           VERSION="${TAG#v}"
           awk -v heading="## Rilis ${VERSION}" '
             $0 == heading { found = 1; next }
             found && /^## / { exit }
             found { print }
-          ' README.md > release-notes.md
+          ' CHANGELOG.md > release-notes.md
           if [ ! -s release-notes.md ]; then
-            echo "Catatan rilis ${VERSION} tidak ditemukan di README; memakai catatan otomatis"
+            echo "Catatan rilis ${VERSION} tidak ditemukan di CHANGELOG; memakai catatan otomatis"
           fi
 
           if gh release view "$TAG" > /dev/null 2>&1; then

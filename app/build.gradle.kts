@@ -23,11 +23,11 @@ fun signingValue(property: String, envName: String): String? =
 val releaseKeystoreFile = signingValue("storeFile", "KEYSTORE_FILE")
     ?.let { path -> if (File(path).isAbsolute) file(path) else rootProject.file(path) }
 
-// README is the single source of truth for release notes. Package its release
+// CHANGELOG is the single source of truth for release notes. Package its release
 // sections into the APK so the About screen follows every documented release.
 val generatedChangelogDir = layout.buildDirectory.dir("generated/assets/changelog")
 val generateChangelogAsset = tasks.register("generateChangelogAsset") {
-    val readme = rootProject.file("README.md")
+    val readme = rootProject.file("CHANGELOG.md")
     inputs.file(readme)
     outputs.dir(generatedChangelogDir)
     doLast {

@@ -153,3 +153,5 @@ git push origin v<versi>
 gh release view v<versi> --json tagName,assets
 sha256sum -c SHA256SUMS
 ```
+
+- Catatan rilis (`## Rilis <versi>`) sekarang ditulis di CHANGELOG.md, bukan README.md.
