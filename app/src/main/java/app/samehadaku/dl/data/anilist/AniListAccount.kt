@@ -24,10 +24,10 @@ class AniListAccount @Inject constructor(@ApplicationContext private val context
     fun authorizationUri(): Uri {
         val state = UUID.randomUUID().toString()
         prefs.edit().putString("state", state).putLong("started", System.currentTimeMillis()).apply()
+        // The implicit grant uses the callback registered for this client on AniList.
         return Uri.parse("https://anilist.co/api/v2/oauth/authorize").buildUpon()
             .appendQueryParameter("client_id", "62411")
             .appendQueryParameter("response_type", "token")
-            .appendQueryParameter("redirect_uri", "sakura://anilist")
             .appendQueryParameter("state", state).build()
     }
 
