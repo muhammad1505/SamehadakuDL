@@ -1641,6 +1641,12 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Akun AniList bisa dihubungkan dari Pengaturan. Setelah episode selesai ditonton di pemutar SaKura, progres dikirim saat ada jaringan jika season cocok dan nomor episode bulat. Progres yang lebih tinggi di AniList tetap tersimpan.
 - Backup mingguan bisa diaktifkan untuk menyimpan pengaturan, riwayat tonton, dan langganan ke file JSON baru di folder pilihan. File ini bisa dibuka lewat tombol **Pulihkan**.
 
+## Rilis 2.7.89
+
+- Proses login AniList diperbaiki: aplikasi memakai alamat kembali yang terdaftar, dan hanya menerima hasil login sesaat setelah tombol **Hubungkan AniList** ditekan.
+- Membuka ulang aplikasi dari daftar aplikasi terbaru tidak lagi memproses tautan login lama.
+- Layanan unduhan kini membatasi lamanya perangkat ditahan tetap terjaga (maksimal 24 jam) sebagai pengaman baterai.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
