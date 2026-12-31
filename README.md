@@ -1647,6 +1647,11 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - Membuka ulang aplikasi dari daftar aplikasi terbaru tidak lagi memproses tautan login lama.
 - Layanan unduhan kini membatasi lamanya perangkat ditahan tetap terjaga (maksimal 24 jam) sebagai pengaman baterai.
 
+## Rilis 2.7.90
+
+- Koleksi di Android 14 ke atas kini menangani pilihan **video tertentu**: ada keterangan dan tombol **Ubah izin video**, serta dialog izin tidak dibuka otomatis selama sebagian video sudah diizinkan.
+- Pustaka pendukung diperbarui, antara lain Compose, Navigation, WorkManager, DataStore, dan Jsoup.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
