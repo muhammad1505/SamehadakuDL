@@ -1,78 +1,75 @@
+<div align="center">
+
+<img src="docs/logo.svg" width="128" alt="Logo SaKura">
+
 # SaKura (Samehadaku DL)
 
-Aplikasi Android untuk menemukan, mengunduh, dan memutar episode anime
-Samehadaku/Kuramanime dengan antarmuka **SaKura Neon Glassmorphism**: tema gelap,
-aksen magenta/ungu, Plus Jakarta Sans, dan ilustrasi samurai-rubah api yang dipakai
-bersama di seluruh layar (splash, beranda, dan halaman episode).
+**Cari, unduh, dan tonton anime subtitle Indonesia dalam satu aplikasi Android.**
+
+[![Rilis](https://img.shields.io/github/v/release/muhammad1505/SamehadakuDL?label=rilis&color=ff5fa2)](https://github.com/muhammad1505/SamehadakuDL/releases/latest)
+[![CI](https://github.com/muhammad1505/SamehadakuDL/actions/workflows/build.yml/badge.svg)](https://github.com/muhammad1505/SamehadakuDL/actions/workflows/build.yml)
+![Android](https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff?logo=kotlin&logoColor=white)
+
+[**Unduh APK**](https://github.com/muhammad1505/SamehadakuDL/releases/latest) ·
+[Fitur](#fitur) · [Instalasi](#instalasi) · [Izin](#penyimpanan-dan-izin) ·
+[Build](#build) · [Riwayat rilis](https://github.com/muhammad1505/SamehadakuDL/releases)
+
+</div>
+
+> Proyek tidak resmi untuk penggunaan pribadi. Tidak berafiliasi dengan Samehadaku,
+> Kuramanime, AniList, maupun pemegang hak anime mana pun, dan tidak meng-host konten.
 
 ## Fitur
 
-- Hubungkan akun AniList dari Pengaturan untuk mengirim progres episode yang
-  selesai diputar di SaKura. Sinkron berjalan saat ada jaringan, untuk nomor
-  episode bulat dan season yang cocok.
-- Backup mingguan opsional menyimpan pengaturan, riwayat tonton, dan langganan
-  sebagai file JSON baru di folder pilihan. Gunakan **Pulihkan** untuk membacanya.
+### Jelajah
 
-- Beranda bergaya katalog dengan aksi cepat, **Anime Terbaru**, **Anime Populer**
-  dari Samehadaku dan Kuramanime, kartu **Lanjut Nonton** per judul anime dari
-  riwayat tontonan terakhir, jadwal **Rilis hari ini**, poster anime, dan progres
-  unduhan yang sedang berjalan.
-- Deteksi episode dari URL daftar anime maupun episode tunggal, untuk Samehadaku
-  dan Kuramanime.
-- Pencarian anime menampilkan hasil dari Samehadaku dan Kuramanime sekaligus, dengan
-  label sumber di setiap kartu dan poster langsung dari kartu pencarian.
-- Layar **Download Manager** khusus untuk menempel URL, melihat URL terakhir, dan
-  membaca tips. Link yang dibagikan dari browser/aplikasi lain langsung membuka
-  layar ini dengan URL terisi.
-- Pemilihan episode cepat lewat daftar, pilih semua, atau rentang (`1-12, 15`).
-- Pemilihan format (MKV/MP4/X265), resolusi, dan server
-  (Pixeldrain/Mediafire/Gofile/Acefile/Filedon, plus kDrive/kTurbo/MEGA dari
-  Kuramanime) dengan fallback.
-- Satu layar Unduhan untuk antrean berjalan sekaligus riwayat (Semua/Selesai/Gagal),
-  dengan konkurensi 1–3, jeda/lanjut per episode maupun massal.
-- Progres, kecepatan, ukuran, server aktif, dan alasan kegagalan per task.
-- Satu notifikasi unduhan yang berubah dari progres ke jeda lalu selesai, lengkap
-  dengan judul anime, episode, kualitas, server, ukuran, kecepatan, dan alasan gagal.
-- **Tonton Streaming** langsung dari daftar episode tanpa mengunduh lebih dulu,
-  memakai player situs di dalam aplikasi.
-- Koleksi per judul anime: tampilan folder ringkas, ketuk untuk memutar file terakhir,
-  tekan lama untuk aksi berbagi atau menghapus folder.
-- Pemberitahuan saat file episode yang sama sudah ada sehingga tidak diunduh ulang.
-- Aksi terpisah untuk membersihkan riwayat (file tetap ada) dan menghapus file permanen,
-  masing-masing dengan konfirmasi.
-- Riwayat unduhan bisa dibersihkan otomatis setelah 7/14/30 hari; hanya catatan riwayat
-  yang hilang, file episode tetap tersimpan.
-- Penyimpanan fleksibel: folder pilihan (SAF), MediaStore, atau penyimpanan aplikasi.
-- File `video/*` dari file manager atau aplikasi lain bisa dibuka langsung di pemutar
-  internal lewat dialog “Buka dengan”, lengkap dengan resume dan kontrolnya.
-- Pemutar internal Media3/ExoPlayer dengan resume posisi tonton, tanda tonton otomatis
-  setelah 90% video, playlist episode otomatis, kecepatan 0.5x–2x, mode layar
-  FIT/ZOOM/FILL, siklus decoder Auto/HW/SW, Picture-in-Picture, pemutar langsung
-  terbuka singkat dalam landscape lalu rotasi mengikuti arah HP (portrait maupun
-  landscape) walau auto-rotate HP dimatikan, gesture
-  kecerahan/volume/scrub, smart screen lock,
-  sleep timer, equalizer (preset dan lima band kustom) + loudness boost, serta mode
-  “Jangan ganggu” selama menonton.
-  Background play memakai MediaSessionService foreground dengan kontrol di
-  notifikasi dan jendela PiP, lalu berhenti saat aplikasi digeser keluar dari Recents.
-  Subtitle bawaan dan file eksternal SRT/VTT/SSA-ASS
-  digabung dalam satu daftar dengan pemilihan track presisi dan sinkronisasi
-  ±0.1s; pemutar eksternal tetap tersedia dari menu folder.
-- Screenshot frame video langsung dari kontrol pemutar. Hasilnya disimpan ke
-  `Pictures/SaKura` dan muncul di galeri tanpa menjeda tontonan.
-- Smart Storage opsional: menandai episode yang sudah ditonton dan menghapus videonya
-  otomatis setelah masa tenggang 1/3/7/14 hari, atau langsung lewat tombol manual
-  dengan konfirmasi. Batas penyimpanan 5/10/20 GB dapat diaktifkan, dan layar
-  “Kelola episode” menampilkan alasan file yang tertahan agar bisa ditindaklanjuti.
-- Panel latar belakang & autostart yang ringkas: ringkasan “x/y siap” dan status
-  per baris, baris izin bisa diketuk langsung ke pengaturan sistem, dan panduan OEM
-  dibuka hanya saat dibutuhkan.
-- Sesi Cloudflare dengan WebView verifikasi, reset sesi, dan verifikasi ulang otomatis.
-- Pengaturan unduhan paralel dan fallback kualitas terdekat.
-- Unduhan turbo: file besar dipecah menjadi beberapa rentang byte dan diunduh lewat
-  4 koneksi sekaligus, dengan fallback otomatis ke satu koneksi pada server yang
-  tidak mendukung `Range`.
-- Splash screen atmosferik, bottom navigation, dan transisi antar layar.
+- Katalog anime terbaru dan populer, jadwal rilis hari ini, serta lanjut nonton.
+- Pencarian Samehadaku dan Kuramanime sekaligus, atau tempel dan bagikan URL.
+- Verifikasi Cloudflare lewat WebView di dalam aplikasi.
+
+### Unduhan
+
+- Pilih episode, format, resolusi, dan server dengan fallback otomatis.
+- Antrean 1–3 unduhan paralel, mode turbo multi-koneksi, jeda dan lanjut.
+- Menunggu jaringan saat koneksi putus, lalu lanjut sendiri.
+- Aturan jaringan: bebas, hanya Wi-Fi, atau data seluler khusus jam malam.
+
+### Menonton
+
+- Streaming tanpa mengunduh, atau putar file lokal dan “Buka dengan”.
+- Resume, subtitle SRT/VTT/SSA-ASS, kecepatan, Picture-in-Picture, dan equalizer.
+- Tombol lewati opening/ending dari data komunitas AniSkip.
+
+### Koleksi dan data
+
+- Folder per judul, Smart Storage, dan pembersihan riwayat otomatis.
+- Sinkron progres tontonan ke AniList.
+- Backup manual dan mingguan, serta pemulihan.
+
+## Instalasi
+
+1. Unduh APK terbaru dari [Releases](https://github.com/muhammad1505/SamehadakuDL/releases/latest).
+2. Cocokkan hash-nya dengan `SHA256SUMS` (lihat [Verifikasi APK](#verifikasi-apk)).
+3. Izinkan instalasi dari sumber tersebut saat Android memintanya, lalu pasang.
+
+Butuh Android 8.0 (API 26) atau lebih baru.
+
+## Privasi
+
+Aplikasi terhubung ke situs sumber dan host file yang dipilih, AniList (poster,
+info, dan progres bila akun dihubungkan), AniSkip (ID anime, nomor, dan durasi
+episode), serta GitHub (pembaruan). Token AniList disimpan di perangkat.
+
+## Teknologi
+
+| Bagian | Pustaka |
+| --- | --- |
+| UI | Jetpack Compose, Material 3 |
+| Arsitektur | Hilt, Coroutines, Flow |
+| Jaringan | OkHttp, Jsoup |
+| Pemutar | Media3 (ExoPlayer) |
+| Latar belakang dan data | WorkManager, DataStore |
 
 ## Rilis 2.6.0
 
