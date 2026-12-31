@@ -1632,6 +1632,15 @@ bersama di seluruh layar (splash, beranda, dan halaman episode).
 - **Layanan berhenti dengan aman**: perintah berhenti memakai `stopSelf(startId)`
   sehingga perintah unduhan baru tidak ikut terhenti.
 
+## Rilis 2.7.88
+
+- Cookie sesi situs kini dikirim bersama cookie verifikasi Cloudflare agar keduanya tetap tersedia saat membuka halaman.
+- Saat koneksi terputus, unduhan menunggu jaringan dan bisa lanjut otomatis setelah koneksi kembali.
+- Di Pengaturan, unduhan bisa dibatasi ke jaringan tanpa kuota (biasanya Wi-Fi). Untuk jaringan berkuota, tersedia jadwal malam pukul 00.00–06.00 atau 01.00–06.00.
+- Pemutar menampilkan tombol untuk melewati opening dan ending saat penanda waktunya tersedia untuk episode yang ditonton.
+- Akun AniList bisa dihubungkan dari Pengaturan. Setelah episode selesai ditonton di pemutar SaKura, progres dikirim saat ada jaringan jika season cocok dan nomor episode bulat. Progres yang lebih tinggi di AniList tetap tersimpan.
+- Backup mingguan bisa diaktifkan untuk menyimpan pengaturan, riwayat tonton, dan langganan ke file JSON baru di folder pilihan. File ini bisa dibuka lewat tombol **Pulihkan**.
+
 ## Penyimpanan dan izin
 
 Koleksi memakai tiga sumber:
