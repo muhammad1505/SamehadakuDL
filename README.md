@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.svg" width="128" alt="Logo SaKura">
+<img src="app/src/main/res/drawable-xxxhdpi/ic_brand_mark.webp" width="180" alt="Logo SaKura">
 
 # SaKura (Samehadaku DL)
 
