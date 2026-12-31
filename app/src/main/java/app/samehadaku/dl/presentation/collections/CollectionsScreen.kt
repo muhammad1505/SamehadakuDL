@@ -1,5 +1,6 @@
 package app.samehadaku.dl.presentation.collections
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.app.Activity
 import android.Manifest
 import android.content.Intent
@@ -137,21 +138,31 @@ fun CollectionsScreen(
             Manifest.permission.WRITE_EXTERNAL_STORAGE
         else -> Manifest.permission.READ_EXTERNAL_STORAGE
     }
-    var storageDenied by rememberSaveable { mutableStateOf(false) }
+    var access by remember { mutableStateOf(videoAccess(context, readPermission)) }
+    val storageDenied = access == VideoAccess.NONE
     val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        storageDenied = !granted
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        access = videoAccess(context, readPermission)
         viewModel.refresh()
+    }
+    val requestAccess: () -> Unit = {
+        permissionLauncher.launch(permissionsToRequest(readPermission))
     }
 
     LaunchedEffect(Unit) {
-        val granted = ContextCompat.checkSelfPermission(context, readPermission) ==
-            PackageManager.PERMISSION_GRANTED
-        storageDenied = !granted
-        if (!granted) {
-            permissionLauncher.launch(readPermission)
+        // A partial selection is the user's choice; only ask when there is no access.
+        if (access == VideoAccess.NONE) requestAccess()
+    }
+
+    // The permission can change in system settings while the app is in the background.
+    LifecycleResumeEffect(Unit) {
+        val now = videoAccess(context, readPermission)
+        if (now != access) {
+            access = now
+            viewModel.refresh()
         }
+        onPauseOrDispose { }
     }
 
     LaunchedEffect(Unit) {
@@ -367,9 +378,16 @@ fun CollectionsScreen(
                             "baru milik aplikasi ini yang terlihat.\n\nJika dialog izin tidak " +
                             "muncul, buka Pengaturan › Aplikasi › SaKura › Izin.",
                         actionLabel = "Beri izin",
-                        onAction = {
-                            permissionLauncher.launch(readPermission)
-                        },
+                        onAction = requestAccess,
+                    )
+                } else if (access == VideoAccess.PARTIAL) {
+                    EmptyState(
+                        icon = Icons.Rounded.FolderOpen,
+                        title = "Hanya video tertentu yang diizinkan",
+                        message = "Episode lama yang tidak dipilih tidak akan muncul. " +
+                            "Tambahkan videonya atau izinkan semua video.",
+                        actionLabel = "Ubah izin video",
+                        onAction = requestAccess,
                     )
                 } else {
                     EmptyState(
@@ -416,6 +434,10 @@ fun CollectionsScreen(
                             location = state.location,
                             updatedAt = state.latestModified,
                         )
+                    }
+
+                    if (access == VideoAccess.PARTIAL) {
+                        item { PartialAccessNotice(onChange = requestAccess) }
                     }
 
                     item {
