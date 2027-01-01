@@ -1576,3 +1576,6 @@
 - Koleksi di Android 14 ke atas kini menangani pilihan **video tertentu**: ada keterangan dan tombol **Ubah izin video**, serta dialog izin tidak dibuka otomatis selama sebagian video sudah diizinkan.
 - Pustaka pendukung diperbarui, antara lain Compose, Navigation, WorkManager, DataStore, dan Jsoup.
 
+## Rilis 2.7.91
+
+- **Tambah langganan untuk anime dengan satu episode**: halaman anime yang baru menampilkan satu episode kini bisa diikuti dan tidak lagi ditolak sebagai URL episode. URL satu episode tetap ditolak dengan pesan yang jelas.
