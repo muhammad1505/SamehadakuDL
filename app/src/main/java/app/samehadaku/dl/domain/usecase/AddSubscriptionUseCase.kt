@@ -36,11 +36,7 @@ class AddSubscriptionUseCase @Inject constructor(
         name: String? = null,
         downloadedEpisodes: Set<Double>? = null,
     ): Subscription {
-        if (!detection.isListPage || detection.episodes.size <= 1) {
-            throw FetchFailureException(
-                "Tempel URL halaman anime (contoh: .../anime/judul/), bukan URL satu episode.",
-            )
-        }
+        requireFollowableListPage(detection)
         val slug = detection.animeSlug.ifBlank { UrlUtils.lastPathSegment(detection.finalUrl) }
         if (slug.isBlank()) {
             throw FetchFailureException("Slug anime tidak bisa dibaca dari URL ini.")
@@ -100,5 +96,17 @@ class AddSubscriptionUseCase @Inject constructor(
         )
         subscriptions.addOrUpdate(subscription)
         return subscription
+    }
+}
+
+/**
+ * A new or single-episode series still has an anime page that can be followed, so
+ * only the page kind is checked here; the number of listed episodes may be one.
+ */
+internal fun requireFollowableListPage(detection: DetectionResult) {
+    if (!detection.isListPage) {
+        throw FetchFailureException(
+            "Tempel URL halaman anime (contoh: .../anime/judul/), bukan URL satu episode.",
+        )
     }
 }
